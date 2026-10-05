@@ -1,0 +1,39 @@
+# Opt-in test runner for scenarios whose evidence lives at repository root.
+# The normal application services are unchanged; run with:
+# docker compose -f docker-compose.yml -f docker-compose.scenario-tests.yml run --rm scenario-tests -q <tests>
+services:
+  scenario-postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: resa_test
+      POSTGRES_PASSWORD: resa_test
+      POSTGRES_DB: resa_test
+    volumes:
+      - scenario_postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U resa_test -d resa_test"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  scenario-tests:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: zetsa-backend:latest
+    working_dir: /app
+    entrypoint: ["python", "-m", "pytest"]
+    environment:
+      ZETSA_TEST_POSTGRES_URL: postgresql+asyncpg://resa_test:resa_test@scenario-postgres:5432/resa_test
+    depends_on:
+      scenario-postgres:
+        condition: service_healthy
+    volumes:
+      - ./fixtures:/fixtures:ro
+      - ./documents:/documents:ro
+      - ./TLOG:/TLOG:ro
+      - ./.husky:/.husky:ro
+      - ./ontology:/ontology:ro
+
+volumes:
+  scenario_postgres_data:
