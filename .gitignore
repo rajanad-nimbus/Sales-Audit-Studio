@@ -1,0 +1,90 @@
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Backend
+__pycache__/
+*.py[cod]
+*$py.class
+backend/*.so
+backend/.Python
+backend/build/
+backend/develop-eggs/
+backend/dist/
+backend/downloads/
+backend/eggs/
+backend/.eggs/
+backend/lib/
+backend/lib64/
+backend/parts/
+backend/sdist/
+backend/var/
+backend/wheels/
+backend/pip-wheel-metadata/
+backend/share/python-wheels/
+backend/*.egg-info/
+backend/.installed.cfg
+backend/*.egg
+backend/MANIFEST
+backend/.venv
+backend/venv/
+backend/ENV/
+backend/env/
+
+# Frontend
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/build/
+frontend/.vercel
+frontend/.DS_Store
+frontend/yarn-error.log*
+frontend/.pnpm-debug.log*
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# OS
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+/exports/
+.artifact_runtime/
+node_modules
+
+# TypeScript incremental build cache
+*.tsbuildinfo
+
+# POS RTLOG sample files
+TLOG/
+*[Rr][Tt][Ll][Oo][Gg]*.[Dd][Aa][Tt]
+
+# Documentation and generated review artifacts are not versioned
+*.md
+*.pdf
+*.doc
+*.docx
+*.xlsx
+/docs/
+/documents/
+/.scratch/
+/e2e/results/
+
+# Keep versioned RTLOG test fixtures
+!/fixtures/rtlog/*.DAT
