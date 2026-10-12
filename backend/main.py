@@ -2,6 +2,7 @@
 
 import os
 
+from apps.request_body import RequestBodyLimitMiddleware
 from apps.router_registry import register_routes
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -19,6 +20,7 @@ cors_origins_env = os.getenv(
 cors_origins = [origin.strip() for origin in cors_origins_env.split(",") if origin.strip()]
 
 register_routes(app)
+app.add_middleware(RequestBodyLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins,

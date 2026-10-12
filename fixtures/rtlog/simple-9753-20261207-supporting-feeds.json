@@ -1,0 +1,49 @@
+{
+  "POSControl": [
+    {
+      "source_record_id": "simple-9753-20261207-pos-control",
+      "store_id": "9753",
+      "business_date": "2026-12-07",
+      "declared_count": 3,
+      "declared_total": "80.00",
+      "currency": "USD"
+    }
+  ],
+  "ERP": [
+    {
+      "source_record_id": "simple-9753-20261207-gl",
+      "record_type": "Posting",
+      "event_time": "2026-12-07T23:00:00Z",
+      "business_date": "2026-12-07",
+      "store_id": "9753",
+      "amount": "80.00",
+      "currency": "USD"
+    }
+  ],
+  "Shopify": [
+    {
+      "source_record_id": "simple-9753-20261207-order",
+      "record_type": "Order",
+      "event_time": "2026-12-07T13:00:00Z",
+      "store_id": "9753",
+      "business_date": "2026-12-07",
+      "amount": "20.00",
+      "currency": "USD",
+      "payment_reference": "SIMPLE-9753-20261207-ORDER",
+      "financial_status": "paid",
+      "transaction_number": "S9753-1",
+      "tender_type": "Card",
+      "lines": [{ "item_code": "QA-SHIRT", "quantity": "1", "unit_price": "20.00" }],
+      "tenders": [{ "tender_type": "Card", "amount": "20.00", "reference": "SIMPLE-9753-20261207-ORDER" }]
+    },
+    {
+      "source_record_id": "simple-9753-20261207-day-total",
+      "record_type": "DayTotal",
+      "store_id": "9753",
+      "business_date": "2026-12-07",
+      "currency": "USD",
+      "order_count": 1,
+      "order_total": "20.00"
+    }
+  ]
+}
