@@ -2,6 +2,7 @@
 
 import os
 
+from apps.audit.routes import list_recent_events as list_audit_events
 from apps.request_body import RequestBodyLimitMiddleware
 from apps.router_registry import register_routes
 from fastapi import FastAPI
@@ -38,4 +39,5 @@ app.add_middleware(
 
 # Keep legacy handler imports available while implementations live with their features.
 __all__ = [
+    "list_audit_events",
 ]
