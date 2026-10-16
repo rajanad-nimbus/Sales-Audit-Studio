@@ -7,6 +7,18 @@ base. Application code should import models from the feature that owns them.
 from apps.audit.models import (
     AuditEvent,
 )
+from apps.ingest.models import (
+    ReconciliationMatch,
+    ReconciliationPolicy,
+    RegisterEvent,
+    RegisterEventAdjustment,
+    ShopifyReferenceStage,
+    ShopifyReferenceSyncState,
+    SourceFeedProfile,
+    SourceRecord,
+    SourceSetting,
+    StorePosCutoff,
+)
 from apps.security.models import (
     UserPreference,
     UserRoleAssignment,
@@ -19,6 +31,16 @@ __all__ = [
     "Base",
     "utcnow",
     "AuditEvent",
+    "ReconciliationMatch",
+    "ReconciliationPolicy",
+    "RegisterEvent",
+    "RegisterEventAdjustment",
+    "ShopifyReferenceStage",
+    "ShopifyReferenceSyncState",
+    "SourceFeedProfile",
+    "SourceRecord",
+    "SourceSetting",
+    "StorePosCutoff",
     "UserPreference",
     "UserSavedViews",
     "UserRoleAssignment",
