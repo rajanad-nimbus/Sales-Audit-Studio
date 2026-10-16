@@ -4,9 +4,11 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from integrations.ontology.audit_controls import AuditRulesUnavailable
 
+from apps.audit.routes import router as audit_router
 from apps.security.middleware import ontology_authentication
 
 ROUTERS = (
+    audit_router,
 )
 
 
