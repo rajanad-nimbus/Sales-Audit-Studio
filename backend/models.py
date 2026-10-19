@@ -25,6 +25,13 @@ from apps.security.models import (
     UserSavedViews,
     VerifiedStoreUser,
 )
+from apps.transactions.models import (
+    CanonicalTransaction,
+    TransactionDiscount,
+    TransactionLine,
+    TransactionTax,
+    TransactionTender,
+)
 from model_base import Base, utcnow
 
 __all__ = [
@@ -45,4 +52,9 @@ __all__ = [
     "UserSavedViews",
     "UserRoleAssignment",
     "VerifiedStoreUser",
+    "CanonicalTransaction",
+    "TransactionDiscount",
+    "TransactionLine",
+    "TransactionTax",
+    "TransactionTender",
 ]
