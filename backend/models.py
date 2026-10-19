@@ -25,6 +25,10 @@ from apps.security.models import (
     UserSavedViews,
     VerifiedStoreUser,
 )
+from apps.system.models import (
+    Connector,
+    SystemOption,
+)
 from apps.transactions.models import (
     CanonicalTransaction,
     TransactionDiscount,
@@ -52,6 +56,8 @@ __all__ = [
     "UserSavedViews",
     "UserRoleAssignment",
     "VerifiedStoreUser",
+    "Connector",
+    "SystemOption",
     "CanonicalTransaction",
     "TransactionDiscount",
     "TransactionLine",
