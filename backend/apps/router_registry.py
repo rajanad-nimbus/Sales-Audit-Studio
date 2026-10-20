@@ -6,11 +6,13 @@ from integrations.ontology.audit_controls import AuditRulesUnavailable
 
 from apps.audit.routes import router as audit_router
 from apps.ingest.rpm_promotions import router as rpm_promotions_router
+from apps.ontology.routes import router as ontology_router
 from apps.security.middleware import ontology_authentication
 
 ROUTERS = (
     rpm_promotions_router,
     audit_router,
+    ontology_router,
 )
 
 
