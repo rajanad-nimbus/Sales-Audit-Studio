@@ -15,6 +15,9 @@ from apps.controls.foundation.models import (
 from apps.controls.rules.models import (
     ConfiguredAuditRule,
 )
+from apps.controls.rules.transaction_models import (
+    ConfiguredTransactionAuditRule,
+)
 from apps.ingest.models import (
     ReconciliationMatch,
     ReconciliationPolicy,
@@ -54,6 +57,7 @@ __all__ = [
     "StoreLocationTrait",
     "FoundationImportRun",
     "ConfiguredAuditRule",
+    "ConfiguredTransactionAuditRule",
     "ReconciliationMatch",
     "ReconciliationPolicy",
     "RegisterEvent",
