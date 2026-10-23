@@ -7,6 +7,17 @@ base. Application code should import models from the feature that owns them.
 from apps.audit.models import (
     AuditEvent,
 )
+from apps.controls.foundation.models import (
+    FoundationImportRun,
+    FoundationReference,
+    StoreLocationTrait,
+)
+from apps.controls.rules.models import (
+    ConfiguredAuditRule,
+)
+from apps.controls.rules.transaction_models import (
+    ConfiguredTransactionAuditRule,
+)
 from apps.ingest.models import (
     ReconciliationMatch,
     ReconciliationPolicy,
@@ -42,6 +53,11 @@ __all__ = [
     "Base",
     "utcnow",
     "AuditEvent",
+    "FoundationReference",
+    "StoreLocationTrait",
+    "FoundationImportRun",
+    "ConfiguredAuditRule",
+    "ConfiguredTransactionAuditRule",
     "ReconciliationMatch",
     "ReconciliationPolicy",
     "RegisterEvent",
