@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from integrations.ontology.audit_controls import AuditRulesUnavailable
 
+from apps.admin.routes import router as admin_router
 from apps.audit.routes import router as audit_router
 from apps.controls.foundation.tender_packages import router as tender_package_router
 from apps.controls.foundation.tenders import router as tender_router
@@ -27,6 +28,7 @@ ROUTERS = (
     register_event_rules_router,
     transaction_rules_router,
     ontology_router,
+    admin_router,
 )
 
 
