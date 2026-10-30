@@ -13,6 +13,7 @@ from apps.controls.rules.register_event_routes import router as register_event_r
 from apps.controls.rules.transaction_routes import router as transaction_rules_router
 from apps.ingest.rpm_promotions import router as rpm_promotions_router
 from apps.ontology.routes import router as ontology_router
+from apps.operations.routes import router as operations_router
 from apps.security.middleware import ontology_authentication
 from apps.transactions.item_summary import router as item_summary_router
 from apps.transactions.register_event_routes import router as register_event_router
@@ -29,6 +30,7 @@ ROUTERS = (
     rule_package_router,
     register_event_rules_router,
     transaction_rules_router,
+    operations_router,
     ontology_router,
     admin_router,
 )
