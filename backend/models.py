@@ -47,6 +47,11 @@ from apps.ingest.models import (
     SourceSetting,
     StorePosCutoff,
 )
+from apps.operations.models import (
+    BatchRun,
+    RetentionPolicy,
+    RetentionRun,
+)
 from apps.security.models import (
     UserPreference,
     UserRoleAssignment,
@@ -98,6 +103,9 @@ __all__ = [
     "SourceRecord",
     "SourceSetting",
     "StorePosCutoff",
+    "BatchRun",
+    "RetentionPolicy",
+    "RetentionRun",
     "UserPreference",
     "UserSavedViews",
     "UserRoleAssignment",
