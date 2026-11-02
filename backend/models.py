@@ -62,6 +62,17 @@ from apps.system.models import (
     Connector,
     SystemOption,
 )
+from apps.totals.models import (
+    AuditTotalDefinition,
+    SalesAuditErrorDefinition,
+    TotalDefinitionActivationGroup,
+)
+from apps.totals.models import (
+    ExternalTotalAdjustment as ExternalTotalAdjustment,
+)
+from apps.totals.models import (
+    ExternalTotalAdjustmentImport as ExternalTotalAdjustmentImport,
+)
 from apps.transactions.models import (
     CanonicalTransaction,
     TransactionDiscount,
@@ -112,6 +123,9 @@ __all__ = [
     "VerifiedStoreUser",
     "Connector",
     "SystemOption",
+    "AuditTotalDefinition",
+    "TotalDefinitionActivationGroup",
+    "SalesAuditErrorDefinition",
     "CanonicalTransaction",
     "TransactionDiscount",
     "TransactionLine",
