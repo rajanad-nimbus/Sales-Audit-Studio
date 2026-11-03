@@ -58,6 +58,14 @@ from apps.security.models import (
     UserSavedViews,
     VerifiedStoreUser,
 )
+from apps.store_days.models import (
+    AuditTotal,
+    PeriodClose,
+    StoreDay,
+    StoreDayClosureRequest,
+    VarianceExplanation,
+    VarianceTolerance,
+)
 from apps.system.models import (
     Connector,
     SystemOption,
@@ -123,6 +131,12 @@ __all__ = [
     "VerifiedStoreUser",
     "Connector",
     "SystemOption",
+    "AuditTotal",
+    "StoreDay",
+    "StoreDayClosureRequest",
+    "PeriodClose",
+    "VarianceExplanation",
+    "VarianceTolerance",
     "AuditTotalDefinition",
     "TotalDefinitionActivationGroup",
     "SalesAuditErrorDefinition",
