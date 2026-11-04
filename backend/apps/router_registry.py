@@ -6,6 +6,7 @@ from integrations.ontology.audit_controls import AuditRulesUnavailable
 
 from apps.admin.routes import router as admin_router
 from apps.audit.routes import router as audit_router
+from apps.controls.foundation.routes import router as foundation_router
 from apps.controls.foundation.tender_packages import router as tender_package_router
 from apps.controls.foundation.tenders import router as tender_router
 from apps.controls.rules.packages import router as rule_package_router
@@ -23,6 +24,7 @@ from apps.transactions.tender_summary import router as tender_summary_router
 ROUTERS = (
     rpm_promotions_router,
     audit_router,
+    foundation_router,
     tender_package_router,
     tender_router,
     item_summary_router,
