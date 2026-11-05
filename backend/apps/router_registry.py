@@ -11,6 +11,7 @@ from apps.controls.foundation.tender_packages import router as tender_package_ro
 from apps.controls.foundation.tenders import router as tender_router
 from apps.controls.rules.packages import router as rule_package_router
 from apps.controls.rules.register_event_routes import router as register_event_rules_router
+from apps.controls.rules.routes import router as rules_router
 from apps.controls.rules.transaction_routes import router as transaction_rules_router
 from apps.ingest.rpm_promotions import router as rpm_promotions_router
 from apps.ontology.routes import router as ontology_router
@@ -31,6 +32,7 @@ ROUTERS = (
     tender_summary_router,
     register_event_router,
     rule_package_router,
+    rules_router,
     register_event_rules_router,
     transaction_rules_router,
     operations_router,
