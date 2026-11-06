@@ -6,15 +6,23 @@ from integrations.ontology.audit_controls import AuditRulesUnavailable
 
 from apps.admin.routes import router as admin_router
 from apps.audit.routes import router as audit_router
+from apps.controls.foundation.routes import router as foundation_router
 from apps.controls.foundation.tender_packages import router as tender_package_router
 from apps.controls.foundation.tenders import router as tender_router
 from apps.controls.rules.packages import router as rule_package_router
 from apps.controls.rules.register_event_routes import router as register_event_rules_router
+from apps.controls.rules.routes import router as rules_router
 from apps.controls.rules.transaction_routes import router as transaction_rules_router
 from apps.ingest.rpm_promotions import router as rpm_promotions_router
 from apps.ontology.routes import router as ontology_router
 from apps.operations.routes import router as operations_router
 from apps.security.middleware import ontology_authentication
+from apps.security.routes import router as security_router
+from apps.store_days.sequence_gap_routes import router as sequence_gap_router
+from apps.store_days.total_history import router as total_history_router
+from apps.system.routes import router as system_router
+from apps.totals.misc_summary import router as misc_totals_router
+from apps.totals.saimpadj_imports import router as saimpadj_router
 from apps.transactions.item_summary import router as item_summary_router
 from apps.transactions.register_event_routes import router as register_event_router
 from apps.transactions.tender_summary import router as tender_summary_router
@@ -22,17 +30,25 @@ from apps.transactions.tender_summary import router as tender_summary_router
 ROUTERS = (
     rpm_promotions_router,
     audit_router,
+    sequence_gap_router,
+    total_history_router,
+    foundation_router,
     tender_package_router,
     tender_router,
     item_summary_router,
     tender_summary_router,
     register_event_router,
+    saimpadj_router,
+    misc_totals_router,
     rule_package_router,
+    rules_router,
     register_event_rules_router,
     transaction_rules_router,
     operations_router,
     ontology_router,
+    security_router,
     admin_router,
+    system_router,
 )
 
 
