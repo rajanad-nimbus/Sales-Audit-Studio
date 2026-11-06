@@ -20,6 +20,9 @@ from apps.security.middleware import ontology_authentication
 from apps.security.routes import router as security_router
 from apps.store_days.sequence_gap_routes import router as sequence_gap_router
 from apps.store_days.total_history import router as total_history_router
+from apps.system.routes import router as system_router
+from apps.totals.misc_summary import router as misc_totals_router
+from apps.totals.saimpadj_imports import router as saimpadj_router
 from apps.transactions.item_summary import router as item_summary_router
 from apps.transactions.register_event_routes import router as register_event_router
 from apps.transactions.tender_summary import router as tender_summary_router
@@ -35,6 +38,8 @@ ROUTERS = (
     item_summary_router,
     tender_summary_router,
     register_event_router,
+    saimpadj_router,
+    misc_totals_router,
     rule_package_router,
     rules_router,
     register_event_rules_router,
@@ -43,6 +48,7 @@ ROUTERS = (
     ontology_router,
     security_router,
     admin_router,
+    system_router,
 )
 
 
