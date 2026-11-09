@@ -42,6 +42,9 @@ from apps.controls.rules.transaction_models import (
 from apps.corrections.models import (
     TransactionAdjustment,
 )
+from apps.gl.models import (
+    GLCrossReference,
+)
 from apps.ingest.models import (
     ReconciliationMatch,
     ReconciliationPolicy,
@@ -124,6 +127,7 @@ __all__ = [
     "ConfiguredAuditRule",
     "ConfiguredTransactionAuditRule",
     "TransactionAdjustment",
+    "GLCrossReference",
     "ReconciliationMatch",
     "ReconciliationPolicy",
     "RegisterEvent",
