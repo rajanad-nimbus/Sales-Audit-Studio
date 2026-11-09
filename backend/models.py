@@ -98,6 +98,14 @@ from apps.transactions.models import (
     TransactionTax,
     TransactionTender,
 )
+from apps.vouchers.models import (
+    Voucher,
+    VoucherEscheatSequence,
+    VoucherIdentity,
+    VoucherOption,
+    VoucherRoutingPolicy,
+    VoucherSavoImport,
+)
 from model_base import Base, utcnow
 
 __all__ = [
@@ -151,6 +159,11 @@ __all__ = [
     "StoreDay",
     "StoreDayClosureRequest",
     "PeriodClose",
+    "Voucher",
+    "VoucherOption",
+    "VoucherIdentity",
+    "VoucherRoutingPolicy",
+    "VoucherSavoImport",
     "VarianceExplanation",
     "VarianceTolerance",
     "AuditTotalDefinition",
