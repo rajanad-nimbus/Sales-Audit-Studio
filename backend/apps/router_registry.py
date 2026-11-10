@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse
 from integrations.ontology.audit_controls import AuditRulesUnavailable
 
 from apps.admin.routes import router as admin_router
+from apps.audit.error_routes import router as audit_error_router
 from apps.audit.routes import router as audit_router
 from apps.cash.routes import router as cash_router
 from apps.controls.foundation.routes import router as foundation_router
@@ -14,6 +15,7 @@ from apps.controls.rules.packages import router as rule_package_router
 from apps.controls.rules.register_event_routes import router as register_event_rules_router
 from apps.controls.rules.routes import router as rules_router
 from apps.controls.rules.transaction_routes import router as transaction_rules_router
+from apps.corrections.routes import router as corrections_router
 from apps.ingest.rpm_promotions import router as rpm_promotions_router
 from apps.ontology.routes import router as ontology_router
 from apps.operations.routes import router as operations_router
@@ -33,6 +35,7 @@ from apps.vouchers.savo_imports import router as voucher_savo_router
 ROUTERS = (
     rpm_promotions_router,
     audit_router,
+    audit_error_router,
     sequence_gap_router,
     total_history_router,
     foundation_router,
@@ -40,6 +43,7 @@ ROUTERS = (
     tender_router,
     cash_router,
     voucher_savo_router,
+    corrections_router,
     item_summary_router,
     tender_summary_router,
     register_event_router,
