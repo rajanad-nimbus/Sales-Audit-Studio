@@ -16,7 +16,9 @@ from apps.controls.rules.register_event_routes import router as register_event_r
 from apps.controls.rules.routes import router as rules_router
 from apps.controls.rules.transaction_routes import router as transaction_rules_router
 from apps.corrections.routes import router as corrections_router
+from apps.ingest.routes import router as ingest_router
 from apps.ingest.rpm_promotions import router as rpm_promotions_router
+from apps.ingest.shopify.routes import router as shopify_router
 from apps.ontology.routes import router as ontology_router
 from apps.operations.routes import router as operations_router
 from apps.security.middleware import ontology_authentication
@@ -33,6 +35,7 @@ from apps.transactions.tender_summary import router as tender_summary_router
 from apps.vouchers.savo_imports import router as voucher_savo_router
 
 ROUTERS = (
+    ingest_router,
     rpm_promotions_router,
     audit_router,
     audit_error_router,
@@ -55,6 +58,7 @@ ROUTERS = (
     register_event_rules_router,
     transaction_rules_router,
     operations_router,
+    shopify_router,
     ontology_router,
     security_router,
     admin_router,
