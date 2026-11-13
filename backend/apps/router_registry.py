@@ -7,6 +7,7 @@ from integrations.ontology.audit_controls import AuditRulesUnavailable
 from apps.admin.routes import router as admin_router
 from apps.audit.error_routes import router as audit_error_router
 from apps.audit.routes import router as audit_router
+from apps.cash.ach_routes import router as ach_router
 from apps.cash.routes import router as cash_router
 from apps.controls.foundation.routes import router as foundation_router
 from apps.controls.foundation.tender_packages import router as tender_package_router
@@ -16,6 +17,7 @@ from apps.controls.rules.register_event_routes import router as register_event_r
 from apps.controls.rules.routes import router as rules_router
 from apps.controls.rules.transaction_routes import router as transaction_rules_router
 from apps.corrections.routes import router as corrections_router
+from apps.exports.routes import router as exports_router
 from apps.ingest.routes import router as ingest_router
 from apps.ingest.rpm_promotions import router as rpm_promotions_router
 from apps.ingest.shopify.routes import router as shopify_router
@@ -40,6 +42,7 @@ ROUTERS = (
     rpm_promotions_router,
     audit_router,
     audit_error_router,
+    exports_router,
     store_day_io_log_router,
     sequence_gap_router,
     total_history_router,
@@ -47,6 +50,7 @@ ROUTERS = (
     tender_package_router,
     tender_router,
     cash_router,
+    ach_router,
     voucher_savo_router,
     corrections_router,
     item_summary_router,
