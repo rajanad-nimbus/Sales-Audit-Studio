@@ -23,6 +23,7 @@ from apps.ontology.routes import router as ontology_router
 from apps.operations.routes import router as operations_router
 from apps.security.middleware import ontology_authentication
 from apps.security.routes import router as security_router
+from apps.store_days.io_log import router as store_day_io_log_router
 from apps.store_days.sequence_gap_routes import router as sequence_gap_router
 from apps.store_days.total_history import router as total_history_router
 from apps.system.routes import router as system_router
@@ -39,6 +40,7 @@ ROUTERS = (
     rpm_promotions_router,
     audit_router,
     audit_error_router,
+    store_day_io_log_router,
     sequence_gap_router,
     total_history_router,
     foundation_router,
