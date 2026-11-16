@@ -23,11 +23,17 @@ from apps.ingest.rpm_promotions import router as rpm_promotions_router
 from apps.ingest.shopify.routes import router as shopify_router
 from apps.ontology.routes import router as ontology_router
 from apps.operations.routes import router as operations_router
+from apps.reports.routes import router as reports_router
 from apps.security.middleware import ontology_authentication
 from apps.security.routes import router as security_router
+from apps.store_days.closures import closure_router
 from apps.store_days.io_log import router as store_day_io_log_router
+from apps.store_days.periods import router as period_router
+from apps.store_days.routes import router as store_day_router
 from apps.store_days.sequence_gap_routes import router as sequence_gap_router
+from apps.store_days.tolerance_packages import router as tolerance_package_router
 from apps.store_days.total_history import router as total_history_router
+from apps.store_days.variance_routes import explanation_router, tolerance_router
 from apps.system.routes import router as system_router
 from apps.totals.misc_summary import router as misc_totals_router
 from apps.totals.saimpadj_imports import router as saimpadj_router
@@ -43,15 +49,22 @@ ROUTERS = (
     audit_router,
     audit_error_router,
     exports_router,
+    store_day_router,
     store_day_io_log_router,
     sequence_gap_router,
     total_history_router,
+    closure_router,
+    explanation_router,
+    period_router,
+    tolerance_package_router,
+    tolerance_router,
     foundation_router,
     tender_package_router,
     tender_router,
     cash_router,
     ach_router,
     voucher_savo_router,
+    reports_router,
     corrections_router,
     item_summary_router,
     tender_summary_router,
