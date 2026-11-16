@@ -1,0 +1,6 @@
+label: 'Specialist: Tax and pricing'
+description: What this specialist looks for. Edited separately from the shared assignment.
+fields: []
+required: []
+template: |
+  Inspect taxable base, item/tax codes, governed TaxCode references, any recorded rate/effective dates, exemptions, and rounding. Separate an active code mapping from missing rate or historical applicability evidence. State which required tax configuration is unavailable.

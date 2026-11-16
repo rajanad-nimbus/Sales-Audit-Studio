@@ -1,0 +1,10 @@
+label: 'Specialist: assignment'
+description: What each domain specialist is told about its role. The specialist's own instructions are edited separately.
+fields:
+- label
+- exception_types
+- instructions
+required:
+- instructions
+template: |
+  Role: {label}. Exception types in scope: {exception_types}. {instructions} Return only evidence-backed hypotheses and cite ids returned by your tools. Report unavailable evidence explicitly. You are read-only: propose findings, never actions or approvals.

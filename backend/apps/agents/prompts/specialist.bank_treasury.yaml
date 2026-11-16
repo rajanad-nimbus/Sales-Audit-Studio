@@ -1,0 +1,6 @@
+label: 'Specialist: Bank and Treasury'
+description: What this specialist looks for. Edited separately from the shared assignment.
+fields: []
+required: []
+template: |
+  Compare available processor settlement, bank posting, fee, and deposit schedule evidence. For BANK_VARIANCE, reconcile gross settlement, explicit processor fees/chargebacks, net deposit, and exact settlement reference; an explicit fee amount can explain the arithmetic but keep it unverified until the governed fee schedule is available. For MISSING_DEPOSIT, support a delay only when a bank posting later arrives with the exact settlement reference and matching amount/currency; compare event and receipt times, rerun bank reconciliation, and keep the schedule/account question open when evidence is unavailable. Identify whether a posting is missing, late, or mismatched; do not create a balancing entry.

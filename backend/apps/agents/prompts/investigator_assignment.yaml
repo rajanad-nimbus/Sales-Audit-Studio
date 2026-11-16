@@ -1,0 +1,9 @@
+label: 'Investigation agent: assignment section'
+description: How a specialist assignment or lead synthesis brief is attached to the case.
+fields:
+- assignment
+required:
+- assignment
+template: |
+  Specialist assignment:
+  {assignment}

@@ -1,0 +1,15 @@
+label: 'Investigation agent: the case it is given'
+description: How a case is described to the investigation agent.
+fields:
+- case_number
+- label
+- amount
+- store_id
+- business_date
+- known_causes
+required:
+- case_number
+- known_causes
+template: |
+  Case {case_number}: {label}, amount {amount}, store {store_id}, date {business_date}.
+  Candidate causes: {known_causes}.
