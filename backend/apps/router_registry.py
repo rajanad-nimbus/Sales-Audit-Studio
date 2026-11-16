@@ -43,6 +43,7 @@ from apps.transactions.register_event_routes import router as register_event_rou
 from apps.transactions.register_summary import router as register_summary_router
 from apps.transactions.routes import router as transactions_router
 from apps.transactions.tender_summary import router as tender_summary_router
+from apps.vouchers.routes import router as voucher_router
 from apps.vouchers.savo_imports import router as voucher_savo_router
 
 ROUTERS = (
@@ -65,6 +66,7 @@ ROUTERS = (
     tender_router,
     cash_router,
     ach_router,
+    voucher_router,
     voucher_savo_router,
     reports_router,
     corrections_router,
