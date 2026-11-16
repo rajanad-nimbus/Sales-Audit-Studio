@@ -5,6 +5,7 @@ import os
 from apps.audit.routes import list_recent_events as list_audit_events
 from apps.request_body import RequestBodyLimitMiddleware
 from apps.router_registry import register_routes
+from apps.system.lifecycle import lifespan
 from apps.system.routes import connector_action, list_connectors
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,6 +14,7 @@ app = FastAPI(
     title="Sales Audit Studio API",
     version="1.0.0",
     description="Agentic Financial Exception Management for Retail Commerce",
+    lifespan=lifespan,
 )
 
 cors_origins_env = os.getenv(
