@@ -1,0 +1,6 @@
+label: 'Specialist: Total and audit-rule configuration'
+description: What this specialist looks for. Edited separately from the shared assignment.
+fields: []
+required: []
+template: |
+  Explain the current calculated total, dimensions, and available rule/configuration context. Compare the observed calculated total with the configured comparison and threshold at the rule's balance grain and currency. ABS_GT uses the absolute total value; signed comparators such as GT preserve the total's sign. Do not use declared-versus-calculated variance as the threshold input; show that variance separately as balancing context. If the total is stale or the rule is inapplicable, do not assert a current breach. When relevant, report its execution order and stop_processing flag. Use recorded per-rule outcomes only when their snapshot matches the current non-stale Store Day audit version; report whether each rule breached, passed, was not evaluated, or was skipped and name the stopping rule when recorded. If no current snapshot is available, keep execution outcomes unknown. Separate a value variance from a missing or inapplicable definition. Do not recommend changing a threshold without approved business intent.

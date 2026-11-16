@@ -1,0 +1,5814 @@
+[
+  {
+    "id": "unmatched-capture-missing",
+    "exception_type": "UNMATCHED_SALE",
+    "amount": "84.50",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "84.50",
+        "ref": "PAY-1",
+        "payload": {
+          "auth": "A1",
+          "tender": "Visa"
+        }
+      }
+    ],
+    "expected_supported": [],
+    "expected_not_supported": [],
+    "expected_inconclusive": ["Capture not submitted", "Processor file missing"],
+    "expected_inconclusive_citations": {
+      "Capture not submitted": ["source-0"],
+      "Processor file missing": ["source-0"]
+    }
+  },
+  {
+    "id": "unmatched-sale-same-amount-processor-capture-has-different-reference",
+    "exception_type": "UNMATCHED_SALE",
+    "amount": "84.50",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "84.50",
+        "ref": "PAY-1",
+        "transaction_number": "T1",
+        "payload": {
+          "auth": "A1",
+          "tender": "Visa"
+        }
+      },
+      {
+        "source": "Processor",
+        "type": "Capture",
+        "amount": "84.50",
+        "ref": "OTHER-PAY",
+        "settlement_date": "2026-10-01",
+        "payload": {
+          "status": "SETTLED",
+          "auth": "OTHER-A1"
+        }
+      }
+    ],
+    "expected_supported": [],
+    "expected_not_supported": [],
+    "expected_inconclusive": ["Capture not submitted", "Processor file missing"],
+    "expected_inconclusive_citations": {
+      "Capture not submitted": ["source-0", "source-1"],
+      "Processor file missing": ["source-0", "source-1"]
+    }
+  },
+  {
+    "id": "missing-refund-rejected",
+    "exception_type": "MISSING_REFUND",
+    "amount": "40.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Refund",
+        "amount": "-40.00",
+        "ref": "PAY-2",
+        "payload": {
+          "return": true
+        }
+      },
+      {
+        "source": "Processor",
+        "type": "Refund",
+        "amount": "0",
+        "ref": "PAY-2",
+        "payload": {
+          "status": "REJECTED"
+        }
+      }
+    ],
+    "expected_supported": ["Refund rejected by processor"],
+    "expected_not_supported": [],
+    "expected_supported_citations": {
+      "Refund rejected by processor": ["source-1"]
+    },
+    "expected_contradicted": ["Refund not submitted"],
+    "expected_contradicted_citations": {
+      "Refund not submitted": ["source-1"]
+    }
+  },
+  {
+    "id": "missing-refund-pending-processor-status-without-cutoff-or-bank-posting",
+    "exception_type": "MISSING_REFUND",
+    "amount": "40.00",
+    "case_created_at": "2026-10-01T10:00:00+00:00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Refund",
+        "amount": "-40.00",
+        "ref": "PAY-LATE-REFUND-7",
+        "payload": {
+          "return": true,
+          "status": "Accepted by POS"
+        }
+      },
+      {
+        "source": "Processor",
+        "type": "Refund",
+        "amount": "-40.00",
+        "ref": "PAY-LATE-REFUND-7",
+        "settlement_date": "2026-10-01",
+        "payload": {
+          "status": "PENDING"
+        }
+      }
+    ],
+    "expected_supported": [],
+    "expected_not_supported": [],
+    "expected_inconclusive": ["Late refund"],
+    "expected_inconclusive_citations": {
+      "Late refund": ["source-1"]
+    },
+    "expected_contradicted": ["Refund rejected by processor", "Refund not submitted"],
+    "expected_contradicted_citations": {
+      "Refund rejected by processor": ["source-1"],
+      "Refund not submitted": ["source-1"]
+    }
+  },
+  {
+    "id": "duplicate-retransmit",
+    "exception_type": "DUPLICATE_SALES",
+    "amount": "19.99",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "19.99",
+        "ref": "PAY-3",
+        "payload": {
+          "txn": "T9",
+          "retransmit": true
+        }
+      },
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "19.99",
+        "ref": "PAY-3",
+        "payload": {
+          "txn": "T9",
+          "retransmit": true
+        }
+      }
+    ],
+    "expected_supported": ["POS retransmission"],
+    "expected_supported_citations": {
+      "POS retransmission": ["source-0", "source-1"]
+    },
+    "expected_not_supported": ["Operator double-entry"]
+  },
+  {
+    "id": "duplicate-exact-copy-agent-resolved-demo",
+    "exception_type": "DUPLICATE_SALES",
+    "amount": "25.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "25.00",
+        "ref": "PAY-DUP-ORIGINAL",
+        "register_id": "R-DEMO",
+        "transaction_number": "TX-900",
+        "event_time": "2026-10-01T10:00:00+00:00",
+        "payload": {
+          "receipt_id": "DEMO-DUP-900",
+          "register_id": "R-DEMO",
+          "transaction_number": "TX-900"
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "DEMO-DUP-ITEM",
+            "quantity": "1",
+            "unit_price": "25.00",
+            "gross_amount": "25.00",
+            "tax_amount": "0.00"
+          }
+        ],
+        "tenders": [
+          {
+            "type": "Cash",
+            "amount": "25.00",
+            "reference": "PAY-DUP-ORIGINAL"
+          }
+        ]
+      },
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "25.00",
+        "ref": "PAY-DUP-COPY",
+        "register_id": "R-DEMO",
+        "transaction_number": "TX-900",
+        "event_time": "2026-10-01T10:01:00+00:00",
+        "payload": {
+          "receipt_id": "DEMO-DUP-900-COPY",
+          "register_id": "R-DEMO",
+          "transaction_number": "TX-900"
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "DEMO-DUP-ITEM",
+            "quantity": "1",
+            "unit_price": "25.00",
+            "gross_amount": "25.00",
+            "tax_amount": "0.00"
+          }
+        ],
+        "tenders": [
+          {
+            "type": "Cash",
+            "amount": "25.00",
+            "reference": "PAY-DUP-COPY"
+          }
+        ],
+        "disposition": "Open"
+      }
+    ],
+    "catalog_items": [
+      {
+        "code": "DEMO-DUP-ITEM",
+        "name": "Duplicate scenario item",
+        "active": true
+      }
+    ],
+    "store_day": {
+      "audit_version": 2,
+      "status": "Auditing",
+      "totals_stale": false
+    },
+    "demo_total_exposure": "0.00",
+    "totals": [
+      {
+        "total_id": "demo-duplicate-current-sales",
+        "name": "Sales",
+        "calculated": "25.00",
+        "declared": "25.00",
+        "variance": "0.00",
+        "currency": "USD"
+      }
+    ],
+    "demo_agent_resolution": {
+      "original_record_index": 0,
+      "copy_record_index": 1
+    },
+    "expected_supported": ["POS retransmission"],
+    "expected_supported_citations": {
+      "POS retransmission": ["source-0", "source-1"]
+    },
+    "expected_not_supported": ["Operator double-entry"]
+  },
+  {
+    "id": "duplicate-shared-payment-reference-different-amounts-ambiguous",
+    "exception_type": "DUPLICATE_SALES",
+    "amount": "19.99",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "19.99",
+        "ref": "PAY-REUSED-7",
+        "register_id": "R1",
+        "transaction_number": "T9",
+        "payload": {
+          "txn": "T9",
+          "retransmit": false
+        },
+        "tenders": [
+          {
+            "type": "Card",
+            "amount": "19.99",
+            "reference": "AUTH-9"
+          }
+        ]
+      },
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "29.99",
+        "ref": "PAY-REUSED-7",
+        "register_id": "R1",
+        "transaction_number": "T10",
+        "payload": {
+          "txn": "T10",
+          "retransmit": false
+        },
+        "tenders": [
+          {
+            "type": "Card",
+            "amount": "29.99",
+            "reference": "AUTH-10"
+          }
+        ]
+      }
+    ],
+    "expected_supported": [],
+    "expected_not_supported": [],
+    "expected_inconclusive": ["POS retransmission", "Operator double-entry"],
+    "expected_inconclusive_citations": {
+      "POS retransmission": ["source-0", "source-1"],
+      "Operator double-entry": ["source-0", "source-1"]
+    }
+  },
+  {
+    "id": "void-references-missing-original",
+    "exception_type": "VOID_NO_ORIG",
+    "amount": "0.00",
+    "records": [],
+    "register_events": [
+      {
+        "event_type": "VOID",
+        "register_id": "R1",
+        "transaction_number": "50",
+        "original_transaction_number": "49",
+        "reason_code": null,
+        "amount": "0.00"
+      }
+    ],
+    "expected_supported": [],
+    "expected_not_supported": ["Original transaction missing from the feed", "Original number or register keyed wrongly"]
+  },
+  {
+    "id": "paidout-missing-reason",
+    "exception_type": "PAIDOUT_REASON_REQ",
+    "amount": "0.00",
+    "records": [],
+    "register_events": [
+      {
+        "event_type": "PAIDOUT",
+        "sub_type": "PAIDOUT",
+        "register_id": "R1",
+        "transaction_number": "51",
+        "reason_code": null,
+        "amount": "20.00"
+      }
+    ],
+    "expected_supported": [],
+    "expected_not_supported": ["Cashier skipped the reason prompt"]
+  },
+  {
+    "id": "paidout-reason-prompt-explicitly-skipped",
+    "exception_type": "PAIDOUT_REASON_REQ",
+    "amount": "20.00",
+    "records": [],
+    "register_events": [
+      {
+        "event_type": "PAIDOUT",
+        "sub_type": "PAIDOUT",
+        "register_id": "R1",
+        "transaction_number": "52",
+        "reason_code": null,
+        "amount": "20.00",
+        "details": {
+          "reason_prompt_skipped": true
+        }
+      }
+    ],
+    "expected_supported": ["Cashier skipped the reason prompt"],
+    "expected_supported_citations": {
+      "Cashier skipped the reason prompt": ["register-event-0"]
+    },
+    "expected_not_supported": []
+  },
+  {
+    "id": "nosale-single-opening-no-motive",
+    "exception_type": "NOSALE_EXCESS",
+    "amount": "0.00",
+    "records": [],
+    "register_events": [
+      {
+        "event_type": "no_sale",
+        "register_id": "R1",
+        "transaction_number": "52",
+        "reason_code": null,
+        "amount": "0.00"
+      }
+    ],
+    "expected_supported": [],
+    "expected_not_supported": ["Recorded operational reason (requires corroboration)", "Unexplained repeated drawer openings (requires human review)"]
+  },
+  {
+    "id": "nosale-excess-repeated-openings-no-motive",
+    "exception_type": "NOSALE_EXCESS",
+    "amount": "0.00",
+    "records": [],
+    "register_events": [
+      {
+        "event_type": "no_sale",
+        "register_id": "R1",
+        "transaction_number": "51",
+        "reason_code": null,
+        "amount": "0.00"
+      },
+      {
+        "event_type": "no_sale",
+        "register_id": "R1",
+        "transaction_number": "52",
+        "reason_code": null,
+        "amount": "0.00"
+      },
+      {
+        "event_type": "no_sale",
+        "register_id": "R1",
+        "transaction_number": "53",
+        "reason_code": null,
+        "amount": "0.00"
+      },
+      {
+        "event_type": "no_sale",
+        "register_id": "R1",
+        "transaction_number": "54",
+        "reason_code": null,
+        "amount": "0.00"
+      },
+      {
+        "event_type": "no_sale",
+        "register_id": "R1",
+        "transaction_number": "55",
+        "reason_code": null,
+        "amount": "0.00"
+      },
+      {
+        "event_type": "no_sale",
+        "register_id": "R1",
+        "transaction_number": "56",
+        "reason_code": null,
+        "amount": "0.00"
+      }
+    ],
+    "expected_no_sale_counts": [
+      {
+        "rule_id": "test-no-sale-threshold",
+        "rule_name": "No Sale count threshold",
+        "balance_level": "Register",
+        "dimension_value": "R1",
+        "count": 6,
+        "comparison": "GT",
+        "limit": 5,
+        "over_limit": true
+      }
+    ],
+    "expected_supported": [],
+    "expected_inconclusive": ["Recorded operational reason (requires corroboration)", "Unexplained repeated drawer openings (requires human review)"],
+    "expected_inconclusive_citations": {
+      "Recorded operational reason (requires corroboration)": ["register-event-0", "register-event-1", "register-event-2", "register-event-3", "register-event-4", "register-event-5"],
+      "Unexplained repeated drawer openings (requires human review)": ["register-event-0", "register-event-1", "register-event-2", "register-event-3", "register-event-4", "register-event-5"]
+    },
+    "expected_not_supported": []
+  },
+  {
+    "id": "nosale-excess-recorded-change-purpose-unverified",
+    "exception_type": "NOSALE_EXCESS",
+    "amount": "0.00",
+    "records": [],
+    "register_events": [
+      {
+        "event_type": "no_sale",
+        "register_id": "R1",
+        "transaction_number": "51",
+        "reason_code": "CHANGE",
+        "amount": "0.00"
+      },
+      {
+        "event_type": "no_sale",
+        "register_id": "R1",
+        "transaction_number": "52",
+        "reason_code": null,
+        "amount": "0.00"
+      },
+      {
+        "event_type": "no_sale",
+        "register_id": "R1",
+        "transaction_number": "53",
+        "reason_code": null,
+        "amount": "0.00"
+      },
+      {
+        "event_type": "no_sale",
+        "register_id": "R1",
+        "transaction_number": "54",
+        "reason_code": null,
+        "amount": "0.00"
+      },
+      {
+        "event_type": "no_sale",
+        "register_id": "R1",
+        "transaction_number": "55",
+        "reason_code": null,
+        "amount": "0.00"
+      },
+      {
+        "event_type": "no_sale",
+        "register_id": "R1",
+        "transaction_number": "56",
+        "reason_code": null,
+        "amount": "0.00"
+      }
+    ],
+    "expected_no_sale_counts": [
+      {
+        "rule_id": "test-no-sale-threshold",
+        "rule_name": "No Sale count threshold",
+        "balance_level": "Register",
+        "dimension_value": "R1",
+        "count": 6,
+        "comparison": "GT",
+        "limit": 5,
+        "over_limit": true
+      }
+    ],
+    "expected_register_event_reason_codes": {
+      "51": "CHANGE"
+    },
+    "expected_supported": [],
+    "expected_inconclusive": ["Recorded operational reason (requires corroboration)", "Unexplained repeated drawer openings (requires human review)"],
+    "expected_inconclusive_citations": {
+      "Recorded operational reason (requires corroboration)": ["register-event-0"],
+      "Unexplained repeated drawer openings (requires human review)": ["register-event-0"]
+    },
+    "expected_not_supported": []
+  },
+  {
+    "id": "control-manifest-with-large-gap",
+    "exception_type": "MISSING_TRAN_BIG_GAP",
+    "amount": "500.00",
+    "records": [],
+    "control_manifests": [
+      {
+        "record_id": "control-record-1",
+        "delivery_id": "pos-control-1",
+        "declared_count": 100,
+        "declared_total": "1000.00",
+        "currency": "USD"
+      }
+    ],
+    "expected_supported": [],
+    "expected_not_supported": ["Corrupt input file", "Incomplete store poll"]
+  },
+  {
+    "id": "large-transaction-gap-manifest-shows-partial-store-poll",
+    "exception_type": "MISSING_TRAN_BIG_GAP",
+    "amount": "900.00",
+    "records": [],
+    "control_manifests": [
+      {
+        "record_id": "control-record-partial-poll",
+        "delivery_id": "pos-control-partial-poll",
+        "register_id": "R1",
+        "declared_count": 100,
+        "declared_total": "10000.00",
+        "expected_count": 100,
+        "received_count": 10,
+        "record_count": 10,
+        "poll_status": "PARTIAL",
+        "currency": "USD"
+      }
+    ],
+    "expected_supported": ["Incomplete store poll"],
+    "expected_supported_citations": {
+      "Incomplete store poll": ["control-manifest-0"]
+    },
+    "expected_inconclusive": ["Corrupt input file"],
+    "expected_inconclusive_citations": {
+      "Corrupt input file": ["control-manifest-0"]
+    },
+    "expected_not_supported": [],
+    "expected_investigation_status": "Awaiting Evidence",
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_missing_evidence": ["Ingested transaction count"]
+  },
+  {
+    "id": "incomplete-feed-manifest-counts-show-truncation",
+    "exception_type": "INCOMPLETE_FEED",
+    "amount": "10.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "10.00",
+        "ref": "POS-DELIVERY-1",
+        "payload": {
+          "receipt_id": "POS-DELIVERY-1",
+          "register_id": "R1"
+        }
+      }
+    ],
+    "control_manifests": [
+      {
+        "record_id": "pos-manifest-truncated-1",
+        "delivery_id": "pos-delivery-truncated-1",
+        "register_id": "R1",
+        "declared_count": 3,
+        "declared_total": "30.00",
+        "expected_count": 3,
+        "received_count": 2,
+        "record_count": 2,
+        "currency": "USD"
+      }
+    ],
+    "expected_supported": ["Delivery truncated"],
+    "expected_supported_citations": {
+      "Delivery truncated": ["control-manifest-0"]
+    },
+    "expected_inconclusive": ["Record rejected at ingestion", "Register offline"],
+    "expected_inconclusive_citations": {
+      "Record rejected at ingestion": ["control-manifest-0", "source-0"],
+      "Register offline": ["control-manifest-0", "source-0"]
+    },
+    "expected_not_supported": [],
+    "expected_investigation_status": "Awaiting Evidence",
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_missing_evidence": ["Delivery manifest"]
+  },
+  {
+    "id": "incomplete-feed-complete-delivery-count-with-rejected-record",
+    "exception_type": "INCOMPLETE_FEED",
+    "amount": "10.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "10.00",
+        "ref": "POS-DELIVERY-REJECTED-1",
+        "status": "Rejected",
+        "quarantine_reason": "Invalid item code",
+        "payload": {
+          "receipt_id": "POS-DELIVERY-REJECTED-1",
+          "register_id": "R1"
+        }
+      }
+    ],
+    "control_manifests": [
+      {
+        "record_id": "pos-manifest-complete-1",
+        "delivery_id": "pos-delivery-complete-1",
+        "register_id": "R1",
+        "declared_count": 3,
+        "declared_total": "30.00",
+        "expected_count": 3,
+        "received_count": 3,
+        "record_count": 3,
+        "currency": "USD"
+      }
+    ],
+    "expected_supported": ["Record rejected at ingestion"],
+    "expected_supported_citations": {
+      "Record rejected at ingestion": ["source-0", "control-manifest-0"]
+    },
+    "expected_contradicted": ["Delivery truncated"],
+    "expected_contradicted_citations": {
+      "Delivery truncated": ["source-0", "control-manifest-0"]
+    },
+    "expected_inconclusive": ["Register offline"],
+    "expected_inconclusive_citations": {
+      "Register offline": ["source-0", "control-manifest-0"]
+    },
+    "expected_not_supported": []
+  },
+  {
+    "id": "no-evidence-no-claim",
+    "exception_type": "ORPHAN_PAYMENT",
+    "amount": "120.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["POS record not delivered", "Wrong merchant account"]
+  },
+  {
+    "id": "orphan-processor-capture-without-pos-match",
+    "exception_type": "ORPHAN_PAYMENT",
+    "amount": "150.00",
+    "records": [
+      {
+        "source": "Processor",
+        "type": "Capture",
+        "amount": "150.00",
+        "ref": "PROC-ORPHAN-4104",
+        "settlement_reference": "BATCH-4104",
+        "payload": {
+          "payment_reference": "PROC-ORPHAN-4104",
+          "merchant_id": "M-4104"
+        }
+      }
+    ],
+    "expected_supported": [],
+    "expected_inconclusive": ["POS record not delivered", "Wrong merchant account"],
+    "expected_inconclusive_citations": {
+      "POS record not delivered": ["source-0"],
+      "Wrong merchant account": ["source-0"]
+    },
+    "expected_not_supported": [],
+    "expected_investigation_status": "Awaiting Evidence",
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_missing_evidence": ["POS journal search", "Customer reference"]
+  },
+  {
+    "id": "orphan-payment-pos-row-arrives-after-case-detection",
+    "exception_type": "ORPHAN_PAYMENT",
+    "case_created_at": "2026-10-01T10:00:00+00:00",
+    "amount": "150.00",
+    "records": [
+      {
+        "source": "Processor",
+        "type": "Capture",
+        "amount": "150.00",
+        "ref": "PROC-ORPHAN-4105",
+        "received_at": "2026-10-01T09:30:00+00:00",
+        "event_time": "2026-10-01T09:00:00+00:00",
+        "payload": {
+          "payment_reference": "PROC-ORPHAN-4105",
+          "merchant_id": "M-4104"
+        }
+      },
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "150.00",
+        "ref": "POS-LATE-4105",
+        "received_at": "2026-10-01T10:30:00+00:00",
+        "event_time": "2026-10-01T09:05:00+00:00",
+        "payload": {
+          "receipt_id": "POS-LATE-4105"
+        },
+        "tenders": [
+          {
+            "type": "Card",
+            "amount": "150.00",
+            "reference": "PROC-ORPHAN-4105"
+          }
+        ]
+      }
+    ],
+    "expected_supported": ["POS record not delivered"],
+    "expected_supported_citations": {
+      "POS record not delivered": ["source-0", "source-1"]
+    },
+    "expected_inconclusive": ["Wrong merchant account"],
+    "expected_inconclusive_citations": {
+      "Wrong merchant account": ["source-0", "source-1"]
+    },
+    "expected_not_supported": [],
+    "expected_investigation_status": "Awaiting Evidence",
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_missing_evidence": ["Customer reference"]
+  },
+  {
+    "id": "tran_out_bal-no-evidence-no-claim",
+    "exception_type": "TRAN_OUT_BAL",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Item, tax or discount keyed incorrectly", "Tender amount edited"]
+  },
+  {
+    "id": "tran-out-of-balance-explicit-tender-edit-evidence",
+    "exception_type": "TRAN_OUT_BAL",
+    "amount": "10.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "100.00",
+        "ref": "POS-OUT-BAL-EDIT-1",
+        "payload": {
+          "receipt_id": "POS-OUT-BAL-EDIT-1",
+          "tender_amount_edited": true
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-100",
+            "quantity": "1",
+            "unit_price": "100.00",
+            "gross_amount": "100.00"
+          }
+        ],
+        "tenders": [
+          {
+            "type": "Card",
+            "client_code": "VISA",
+            "amount": "90.00"
+          }
+        ]
+      }
+    ],
+    "expected_balance_checks": [
+      {
+        "transaction_id": "transaction-0",
+        "status": "Unbalanced",
+        "header_amount": "100.00",
+        "gross": "100.00",
+        "discounts": "0.00",
+        "tax": "0.00",
+        "expected_total": "100.00",
+        "tendered": "90.00",
+        "total_variance": "0.00",
+        "tender_variance": "-10.00"
+      }
+    ],
+    "expected_supported": ["Tender amount edited"],
+    "expected_supported_citations": {
+      "Tender amount edited": ["source-0", "tender-0-0"]
+    },
+    "expected_inconclusive": ["Item, tax or discount keyed incorrectly"],
+    "expected_inconclusive_citations": {
+      "Item, tax or discount keyed incorrectly": ["source-0", "line-0-0", "tender-0-0"]
+    },
+    "expected_not_supported": []
+  },
+  {
+    "id": "tran-out-of-balance-tender-short-and-over",
+    "exception_type": "TRAN_OUT_BAL",
+    "amount": "10.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "100.00",
+        "ref": "POS-TENDER-SHORT",
+        "payload": {
+          "receipt_id": "POS-TENDER-SHORT"
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-100",
+            "quantity": "1",
+            "unit_price": "100.00",
+            "gross_amount": "100.00"
+          }
+        ],
+        "tenders": [
+          {
+            "type": "Cash",
+            "amount": "95.00"
+          }
+        ]
+      },
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "100.00",
+        "ref": "POS-TENDER-OVER",
+        "payload": {
+          "receipt_id": "POS-TENDER-OVER"
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-101",
+            "quantity": "1",
+            "unit_price": "100.00",
+            "gross_amount": "100.00"
+          }
+        ],
+        "tenders": [
+          {
+            "type": "Cash",
+            "amount": "105.00"
+          }
+        ]
+      }
+    ],
+    "expected_balance_checks": [
+      {
+        "transaction_id": "transaction-0",
+        "status": "Unbalanced",
+        "header_amount": "100.00",
+        "gross": "100.00",
+        "discounts": "0.00",
+        "tax": "0.00",
+        "expected_total": "100.00",
+        "tendered": "95.00",
+        "total_variance": "0.00",
+        "tender_variance": "-5.00"
+      },
+      {
+        "transaction_id": "transaction-1",
+        "status": "Unbalanced",
+        "header_amount": "100.00",
+        "gross": "100.00",
+        "discounts": "0.00",
+        "tax": "0.00",
+        "expected_total": "100.00",
+        "tendered": "105.00",
+        "total_variance": "0.00",
+        "tender_variance": "5.00"
+      }
+    ],
+    "expected_supported": [],
+    "expected_inconclusive": ["Item, tax or discount keyed incorrectly", "Tender amount edited"],
+    "expected_inconclusive_citations": {
+      "Item, tax or discount keyed incorrectly": ["source-0", "line-0-0", "tender-0-0", "source-1", "line-1-0", "tender-1-0"],
+      "Tender amount edited": ["source-0", "tender-0-0", "source-1", "tender-1-0"]
+    },
+    "expected_not_supported": []
+  },
+  {
+    "id": "tran-out-of-balance-header-above-and-below-lines",
+    "exception_type": "TRAN_OUT_BAL",
+    "amount": "24.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "112.00",
+        "ref": "POS-HEADER-ABOVE",
+        "payload": {
+          "receipt_id": "POS-HEADER-ABOVE"
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-102",
+            "quantity": "1",
+            "unit_price": "100.00",
+            "gross_amount": "100.00"
+          }
+        ],
+        "tenders": [
+          {
+            "type": "Cash",
+            "amount": "112.00"
+          }
+        ]
+      },
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "88.00",
+        "ref": "POS-HEADER-BELOW",
+        "payload": {
+          "receipt_id": "POS-HEADER-BELOW"
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-103",
+            "quantity": "1",
+            "unit_price": "100.00",
+            "gross_amount": "100.00"
+          }
+        ],
+        "tenders": [
+          {
+            "type": "Cash",
+            "amount": "88.00"
+          }
+        ]
+      }
+    ],
+    "expected_balance_checks": [
+      {
+        "transaction_id": "transaction-0",
+        "status": "Unbalanced",
+        "header_amount": "112.00",
+        "gross": "100.00",
+        "discounts": "0.00",
+        "tax": "0.00",
+        "expected_total": "100.00",
+        "tendered": "112.00",
+        "total_variance": "-12.00",
+        "tender_variance": "0.00"
+      },
+      {
+        "transaction_id": "transaction-1",
+        "status": "Unbalanced",
+        "header_amount": "88.00",
+        "gross": "100.00",
+        "discounts": "0.00",
+        "tax": "0.00",
+        "expected_total": "100.00",
+        "tendered": "88.00",
+        "total_variance": "12.00",
+        "tender_variance": "0.00"
+      }
+    ],
+    "expected_supported": [],
+    "expected_inconclusive": ["Item, tax or discount keyed incorrectly", "Tender amount edited"],
+    "expected_inconclusive_citations": {
+      "Item, tax or discount keyed incorrectly": ["source-0", "line-0-0", "tender-0-0", "source-1", "line-1-0", "tender-1-0"],
+      "Tender amount edited": ["source-0", "tender-0-0", "source-1", "tender-1-0"]
+    },
+    "expected_not_supported": []
+  },
+  {
+    "id": "sku_not_found-no-evidence-no-claim",
+    "exception_type": "SKU_NOT_FOUND",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Item keyed with no SKU", "Product missing from the Product table"]
+  },
+  {
+    "id": "sku_not_found-pos-status-suppressed-code",
+    "exception_type": "SKU_NOT_FOUND",
+    "amount": "8.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "8.00",
+        "ref": "receipt-status-suppressed-item",
+        "payload": {
+          "receipt_id": "receipt-status-suppressed-item",
+          "item_status": "NOT_FOR_SALE",
+          "item_status_effect": "Product code omitted from the normalized transaction",
+          "tenders": [
+            {
+              "type": "Cash",
+              "amount": "8.00",
+              "reference": "receipt-status-suppressed-item"
+            }
+          ]
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "",
+            "quantity": "1",
+            "unit_price": "8.00",
+            "gross_amount": "8.00"
+          }
+        ],
+        "tenders": [
+          {
+            "type": "Cash",
+            "amount": "8.00",
+            "reference": "receipt-status-suppressed-item"
+          }
+        ]
+      }
+    ],
+    "expected_source_payload": {
+      "item_status": "NOT_FOR_SALE",
+      "item_status_effect": "Product code omitted from the normalized transaction"
+    },
+    "expected_supported": ["POS status or source mapping suppressed the Product code"],
+    "expected_supported_citations": {
+      "POS status or source mapping suppressed the Product code": ["source-0"]
+    },
+    "expected_contradicted": ["Item keyed with no SKU"],
+    "expected_contradicted_citations": {
+      "Item keyed with no SKU": ["source-0"]
+    },
+    "expected_inconclusive": ["Product missing from the Product table"],
+    "expected_inconclusive_citations": {
+      "Product missing from the Product table": ["source-0"]
+    },
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_workflow": "The linked source confirms that POS status suppressed the Product code; the intended Product remains unverified. Do not infer a Product or claim it is missing without a code. Correct the POS status or source mapping so the synchronized record includes the code, then compare it with receipt and Product data. If the code is valid but absent, the Product steward creates it in ERP and syncs it; if it conflicts with receipt evidence, use an approved line correction. Revalidate linked transactions, re-total the Store Day, and rerun audit before reviewer closure.",
+    "expected_not_supported": []
+  },
+  {
+    "id": "sku_not_found-pos-code-absent-from-applied-catalog",
+    "exception_type": "SKU_NOT_FOUND",
+    "amount": "8.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "8.00",
+        "ref": "receipt-unknown-item",
+        "payload": {
+          "receipt_id": "receipt-unknown-item",
+          "item_code": "SKU-NEW",
+          "tenders": [
+            {
+              "type": "Cash",
+              "amount": "8.00",
+              "reference": "receipt-unknown-item"
+            }
+          ]
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-NEW",
+            "quantity": "1",
+            "unit_price": "8.00",
+            "gross_amount": "8.00"
+          }
+        ],
+        "tenders": [
+          {
+            "type": "Cash",
+            "amount": "8.00",
+            "reference": "receipt-unknown-item"
+          }
+        ]
+      }
+    ],
+    "catalog_items": [
+      {
+        "code": "SKU-KNOWN",
+        "name": "Known catalog item",
+        "active": true
+      }
+    ],
+    "catalog_sync_state": {
+      "generation": 7,
+      "applied_generation": 7
+    },
+    "expected_catalog_status": "applied_snapshot",
+    "expected_catalog_effective_date_support": "not_recorded",
+    "expected_catalog_items": {
+      "SKU-NEW": "not_found_in_applied_snapshot"
+    },
+    "expected_supported": [],
+    "expected_supported_citations": {},
+    "expected_inconclusive": ["Product missing from the Product table"],
+    "expected_inconclusive_citations": {
+      "Product missing from the Product table": ["line-0-0", "item-catalog:Shopify:generation:7"]
+    },
+    "expected_recommendation_action": "Manual Review",
+    "expected_recommendation_workflow": "Confirm the POS Product code against receipt and source evidence. If the code is wrong, propose a governed correction to a confirmed active Product. If it is valid but absent, the Product steward creates it in ERP and syncs it. Recalculate totals and rerun audit; keep the case open until every affected line passes. Do not guess a replacement.",
+    "expected_not_supported": [],
+    "expected_contradicted": ["Item keyed with no SKU"],
+    "expected_contradicted_citations": {
+      "Item keyed with no SKU": ["line-0-0"]
+    }
+  },
+  {
+    "id": "sku_not_found-pos-code-catalog-snapshot-unverified",
+    "exception_type": "SKU_NOT_FOUND",
+    "amount": "8.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "8.00",
+        "ref": "receipt-unknown-item-partial",
+        "payload": {
+          "receipt_id": "receipt-unknown-item-partial",
+          "item_code": "SKU-NEW"
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-NEW",
+            "quantity": "1",
+            "unit_price": "8.00",
+            "gross_amount": "8.00"
+          }
+        ]
+      }
+    ],
+    "catalog_items": [
+      {
+        "code": "SKU-KNOWN",
+        "name": "Known catalog item",
+        "active": true
+      }
+    ],
+    "expected_catalog_status": "references_present_snapshot_unverified",
+    "expected_catalog_items": {
+      "SKU-NEW": "not_found_in_unverified_references"
+    },
+    "expected_supported": [],
+    "expected_not_supported": ["Item keyed with no SKU"],
+    "expected_inconclusive": ["Product missing from the Product table"],
+    "expected_inconclusive_citations": {
+      "Product missing from the Product table": ["line-0-0"]
+    }
+  },
+  {
+    "id": "sku_not_found-pos-code-matches-inactive-item",
+    "exception_type": "SKU_NOT_FOUND",
+    "amount": "8.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "8.00",
+        "ref": "receipt-inactive-item",
+        "payload": {
+          "receipt_id": "receipt-inactive-item",
+          "item_code": "SKU-OLD"
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-OLD",
+            "quantity": "1",
+            "unit_price": "8.00",
+            "gross_amount": "8.00"
+          }
+        ]
+      }
+    ],
+    "catalog_items": [
+      {
+        "code": "SKU-OLD",
+        "name": "Retired item",
+        "active": false
+      }
+    ],
+    "catalog_sync_state": {
+      "generation": 7,
+      "applied_generation": 7
+    },
+    "expected_catalog_status": "applied_snapshot",
+    "expected_catalog_items": {
+      "SKU-OLD": "inactive"
+    },
+    "expected_supported": ["Item exists but is inactive"],
+    "expected_supported_citations": {
+      "Item exists but is inactive": ["line-0-0", "catalog-reference-0"]
+    },
+    "expected_contradicted": ["Product missing from the Product table"],
+    "expected_contradicted_citations": {
+      "Product missing from the Product table": ["catalog-reference-0"]
+    },
+    "expected_not_supported": ["Item keyed with no SKU"]
+  },
+  {
+    "id": "return_over_sold-no-evidence-no-claim",
+    "exception_type": "RETURN_OVER_SOLD",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Return keyed against the wrong sale", "Item returned twice"]
+  },
+  {
+    "id": "return-over-sold-two-returns-exceed-linked-sale-quantity",
+    "exception_type": "RETURN_OVER_SOLD",
+    "amount": "10.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "100.00",
+        "ref": "SALE-RETURN-1",
+        "payload": {
+          "receipt_id": "SALE-RETURN-1"
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-1",
+            "quantity": "1",
+            "unit_price": "100.00",
+            "gross_amount": "100.00"
+          }
+        ]
+      },
+      {
+        "source": "POS",
+        "type": "Return",
+        "amount": "-60.00",
+        "ref": "RETURN-1",
+        "original_reference": "SALE-RETURN-1",
+        "payload": {
+          "receipt_id": "RETURN-1",
+          "original_reference": "SALE-RETURN-1"
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-1",
+            "quantity": "1",
+            "unit_price": "60.00",
+            "gross_amount": "-60.00"
+          }
+        ]
+      },
+      {
+        "source": "POS",
+        "type": "Return",
+        "amount": "-50.00",
+        "ref": "RETURN-2",
+        "original_reference": "SALE-RETURN-1",
+        "payload": {
+          "receipt_id": "RETURN-2",
+          "original_reference": "SALE-RETURN-1"
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-1",
+            "quantity": "1",
+            "unit_price": "50.00",
+            "gross_amount": "-50.00"
+          }
+        ]
+      }
+    ],
+    "expected_supported": ["Item returned twice"],
+    "expected_supported_citations": {
+      "Item returned twice": ["source-0", "source-1", "source-2", "line-0-0", "line-1-0", "line-2-0"]
+    },
+    "expected_inconclusive": ["Return keyed against the wrong sale"],
+    "expected_inconclusive_citations": {
+      "Return keyed against the wrong sale": ["source-0", "source-1", "source-2"]
+    },
+    "expected_not_supported": []
+  },
+  {
+    "id": "return-quantity-exactly-equals-linked-sale",
+    "exception_type": "RETURN_OVER_SOLD",
+    "amount": "0.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "100.00",
+        "ref": "SALE-RETURN-BOUNDARY",
+        "payload": {
+          "receipt_id": "SALE-RETURN-BOUNDARY"
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-1",
+            "quantity": "2",
+            "unit_price": "50.00",
+            "gross_amount": "100.00"
+          }
+        ]
+      },
+      {
+        "source": "POS",
+        "type": "Return",
+        "amount": "-50.00",
+        "ref": "RETURN-BOUNDARY-1",
+        "original_reference": "SALE-RETURN-BOUNDARY",
+        "payload": {
+          "receipt_id": "RETURN-BOUNDARY-1",
+          "original_reference": "SALE-RETURN-BOUNDARY"
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-1",
+            "quantity": "1",
+            "unit_price": "50.00",
+            "gross_amount": "-50.00"
+          }
+        ]
+      },
+      {
+        "source": "POS",
+        "type": "Return",
+        "amount": "-50.00",
+        "ref": "RETURN-BOUNDARY-2",
+        "original_reference": "SALE-RETURN-BOUNDARY",
+        "payload": {
+          "receipt_id": "RETURN-BOUNDARY-2",
+          "original_reference": "SALE-RETURN-BOUNDARY"
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-1",
+            "quantity": "1",
+            "unit_price": "50.00",
+            "gross_amount": "-50.00"
+          }
+        ]
+      }
+    ],
+    "expected_supported": [],
+    "expected_contradicted": ["Item returned twice"],
+    "expected_contradicted_citations": {
+      "Item returned twice": ["source-0", "source-1", "source-2", "line-0-0", "line-1-0", "line-2-0"]
+    },
+    "expected_inconclusive": ["Return keyed against the wrong sale"],
+    "expected_inconclusive_citations": {
+      "Return keyed against the wrong sale": ["source-0", "source-1", "source-2"]
+    },
+    "expected_not_supported": []
+  },
+  {
+    "id": "tax_mismatch-no-evidence-no-claim",
+    "exception_type": "TAX_MISMATCH",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Wrong tax code on an item", "Tax amount edited"]
+  },
+  {
+    "id": "tax-mismatch-current-code-without-historical-rate",
+    "exception_type": "TAX_MISMATCH",
+    "amount": "2.50",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "107.50",
+        "ref": "TAX-RECEIPT-1",
+        "payload": {
+          "receipt_id": "TAX-RECEIPT-1",
+          "tax_code": "TX"
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-TAX",
+            "quantity": "1",
+            "unit_price": "100.00",
+            "gross_amount": "100.00",
+            "tax_code": "TX",
+            "tax_rate": "0.0750",
+            "tax_amount": "7.50"
+          }
+        ],
+        "taxes": [
+          {
+            "tax_code": "TX",
+            "tax_name": "Sales tax",
+            "rate": "0.0750",
+            "taxable_amount": "100.00",
+            "tax_amount": "7.50"
+          }
+        ]
+      }
+    ],
+    "tax_references": [
+      {
+        "code": "TX",
+        "name": "Sales tax",
+        "active": true,
+        "attributes": {
+          "rate": "0.05",
+          "source": "current-governed-reference"
+        }
+      }
+    ],
+    "expected_tax_references": [
+      {
+        "tax_code": "TX",
+        "status": "active",
+        "reference_id": "tax-reference-0",
+        "name": "Sales tax",
+        "source": "current-governed-reference",
+        "configuration": {
+          "rate": "0.05"
+        },
+        "rate_status": "present",
+        "effective_date_status": "not_recorded"
+      }
+    ],
+    "expected_supported": [],
+    "expected_not_supported": [],
+    "expected_inconclusive": ["Wrong tax code on an item", "Tax amount edited"],
+    "expected_inconclusive_citations": {
+      "Wrong tax code on an item": ["line-0-0", "tax-reference-0"],
+      "Tax amount edited": ["line-0-0", "tax-reference-0"]
+    },
+    "expected_investigation_status": "Awaiting Evidence",
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_missing_evidence": ["Tax rates"]
+  },
+  {
+    "id": "tax-mismatch-mixed-rates-and-exempt-line",
+    "exception_type": "TAX_MISMATCH",
+    "amount": "190.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "190.00",
+        "ref": "TAX-MIXED-1",
+        "payload": {
+          "receipt_id": "TAX-MIXED-1"
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-STANDARD",
+            "quantity": "1",
+            "unit_price": "100.00",
+            "gross_amount": "100.00",
+            "tax_code": "STANDARD",
+            "tax_rate": "0.0500",
+            "tax_amount": "5.00"
+          },
+          {
+            "line_no": 2,
+            "item_code": "SKU-REDUCED",
+            "quantity": "1",
+            "unit_price": "50.00",
+            "gross_amount": "50.00",
+            "tax_code": "REDUCED",
+            "tax_rate": "0.2000",
+            "tax_amount": "10.00"
+          },
+          {
+            "line_no": 3,
+            "item_code": "SKU-EXEMPT",
+            "quantity": "1",
+            "unit_price": "25.00",
+            "gross_amount": "25.00",
+            "tax_code": "EXEMPT",
+            "tax_rate": "0.0000",
+            "tax_amount": "0.00"
+          }
+        ],
+        "taxes": [
+          {
+            "tax_code": "EXEMPT",
+            "tax_name": "Exempt",
+            "rate": "0.0000",
+            "taxable_amount": "0.00",
+            "tax_amount": "0.00"
+          },
+          {
+            "tax_code": "REDUCED",
+            "tax_name": "Reduced rate",
+            "rate": "0.2000",
+            "taxable_amount": "50.00",
+            "tax_amount": "10.00"
+          },
+          {
+            "tax_code": "STANDARD",
+            "tax_name": "Standard rate",
+            "rate": "0.0500",
+            "taxable_amount": "100.00",
+            "tax_amount": "5.00"
+          }
+        ]
+      }
+    ],
+    "tax_references": [
+      {
+        "code": "EXEMPT",
+        "name": "Exempt",
+        "active": true,
+        "attributes": {
+          "rate": "0.0000",
+          "effective_from": "2026-01-01",
+          "exempt": true,
+          "source": "retailer"
+        }
+      },
+      {
+        "code": "REDUCED",
+        "name": "Reduced rate",
+        "active": true,
+        "attributes": {
+          "rate": "0.2000",
+          "effective_from": "2026-01-01",
+          "jurisdiction": "S1",
+          "source": "retailer"
+        }
+      },
+      {
+        "code": "STANDARD",
+        "name": "Standard rate",
+        "active": true,
+        "attributes": {
+          "rate": "0.0500",
+          "effective_from": "2026-01-01",
+          "jurisdiction": "S1",
+          "source": "retailer"
+        }
+      }
+    ],
+    "expected_tax_references": [
+      {
+        "tax_code": "EXEMPT",
+        "status": "active",
+        "reference_id": "tax-reference-0",
+        "name": "Exempt",
+        "source": "retailer",
+        "configuration": {
+          "rate": "0.0000",
+          "effective_from": "2026-01-01",
+          "exempt": true
+        },
+        "rate_status": "present",
+        "effective_date_status": "applicable"
+      },
+      {
+        "tax_code": "REDUCED",
+        "status": "active",
+        "reference_id": "tax-reference-1",
+        "name": "Reduced rate",
+        "source": "retailer",
+        "configuration": {
+          "rate": "0.2000",
+          "effective_from": "2026-01-01",
+          "jurisdiction": "S1"
+        },
+        "rate_status": "present",
+        "effective_date_status": "applicable"
+      },
+      {
+        "tax_code": "STANDARD",
+        "status": "active",
+        "reference_id": "tax-reference-2",
+        "name": "Standard rate",
+        "source": "retailer",
+        "configuration": {
+          "rate": "0.0500",
+          "effective_from": "2026-01-01",
+          "jurisdiction": "S1"
+        },
+        "rate_status": "present",
+        "effective_date_status": "applicable"
+      }
+    ],
+    "expected_supported": [],
+    "expected_inconclusive": ["Wrong tax code on an item", "Tax amount edited"],
+    "expected_inconclusive_citations": {
+      "Wrong tax code on an item": ["line-0-0", "line-0-1", "line-0-2", "tax-reference-0", "tax-reference-1", "tax-reference-2"],
+      "Tax amount edited": ["line-0-0", "line-0-1", "line-0-2", "tax-reference-0", "tax-reference-1", "tax-reference-2"]
+    },
+    "expected_not_supported": []
+  },
+  {
+    "id": "tax-mismatch-current-rate-starts-after-business-date",
+    "exception_type": "TAX_MISMATCH",
+    "amount": "5.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "105.00",
+        "ref": "TAX-REVISION-1",
+        "payload": {
+          "receipt_id": "TAX-REVISION-1"
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-REVISION",
+            "quantity": "1",
+            "unit_price": "100.00",
+            "gross_amount": "100.00",
+            "tax_code": "TX",
+            "tax_rate": "0.0500",
+            "tax_amount": "5.00"
+          }
+        ],
+        "taxes": [
+          {
+            "tax_code": "TX",
+            "tax_name": "Sales tax",
+            "rate": "0.0500",
+            "taxable_amount": "100.00",
+            "tax_amount": "5.00"
+          }
+        ]
+      }
+    ],
+    "tax_references": [
+      {
+        "code": "TX",
+        "name": "Sales tax",
+        "active": true,
+        "attributes": {
+          "rate": "0.0750",
+          "effective_from": "2026-11-01",
+          "source": "approved-setup-revision"
+        }
+      }
+    ],
+    "expected_tax_references": [
+      {
+        "tax_code": "TX",
+        "status": "active",
+        "reference_id": "tax-reference-0",
+        "name": "Sales tax",
+        "source": "approved-setup-revision",
+        "configuration": {
+          "rate": "0.0750",
+          "effective_from": "2026-11-01"
+        },
+        "rate_status": "present",
+        "effective_date_status": "not_applicable"
+      }
+    ],
+    "expected_supported": [],
+    "expected_inconclusive": ["Wrong tax code on an item", "Tax amount edited"],
+    "expected_inconclusive_citations": {
+      "Wrong tax code on an item": ["line-0-0", "tax-reference-0"],
+      "Tax amount edited": ["line-0-0", "tax-reference-0"]
+    },
+    "expected_missing_evidence": ["Tax rates"],
+    "expected_investigation_status": "Awaiting Evidence",
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_not_supported": []
+  },
+  {
+    "id": "void_no_orig-no-evidence-no-claim",
+    "exception_type": "VOID_NO_ORIG",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Original transaction missing from the feed", "Original number or register keyed wrongly"]
+  },
+  {
+    "id": "paidout_reason_req-no-evidence-no-claim",
+    "exception_type": "PAIDOUT_REASON_REQ",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Cashier skipped the reason prompt"]
+  },
+  {
+    "id": "tender_not_found-no-evidence-no-claim",
+    "exception_type": "TENDER_NOT_FOUND",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Tender type not added to the Tender reference data", "Register sent a tender code the store does not accept"]
+  },
+  {
+    "id": "tender_missing-no-evidence-no-cause",
+    "exception_type": "TENDER_MISSING",
+    "amount": "10.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": [],
+    "expected_inconclusive": ["Selling system omitted tender rows from the sale", "Tender detail was delivered separately from the sale"]
+  },
+  {
+    "id": "tender_missing-pos-receipt-has-no-tender-rows",
+    "exception_type": "TENDER_MISSING",
+    "amount": "10.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "10.00",
+        "ref": "receipt-no-tender-rows",
+        "payload": {
+          "receipt_id": "receipt-no-tender-rows",
+          "record_type": "Sale",
+          "amount": "10.00",
+          "tenders": []
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-10",
+            "quantity": "1",
+            "unit_price": "10.00",
+            "gross_amount": "10.00"
+          }
+        ],
+        "tenders": []
+      }
+    ],
+    "expected_supported": [],
+    "expected_supported_citations": {},
+    "expected_inconclusive": ["Selling system omitted tender rows from the sale", "Tender detail was delivered separately from the sale"],
+    "expected_inconclusive_citations": {
+      "Selling system omitted tender rows from the sale": ["source-0"],
+      "Tender detail was delivered separately from the sale": ["source-0"]
+    },
+    "expected_not_supported": []
+  },
+  {
+    "id": "tender_not_found-current-reference-statuses",
+    "exception_type": "TENDER_NOT_FOUND",
+    "amount": "13.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "13.00",
+        "ref": "TENDER-EVAL-1",
+        "payload": {
+          "receipt": "TENDER-EVAL-1"
+        },
+        "tenders": [
+          {
+            "type": "Card",
+            "client_code": "VISA",
+            "amount": "10.00"
+          },
+          {
+            "type": "Voucher",
+            "client_code": "VIRTGC",
+            "amount": "2.00"
+          },
+          {
+            "type": "Cash",
+            "client_code": "CASH",
+            "amount": "1.00"
+          }
+        ]
+      }
+    ],
+    "tender_references": [
+      {
+        "code": "Card",
+        "name": "Card",
+        "active": true,
+        "attributes": {
+          "tender_group": "Card",
+          "requires_reference": true,
+          "max_amount": "500.00"
+        }
+      },
+      {
+        "code": "Voucher",
+        "name": "Voucher",
+        "active": false,
+        "attributes": {
+          "tender_group": "Voucher"
+        }
+      }
+    ],
+    "expected_tender_statuses": {
+      "Card": "active",
+      "Cash": "not_found_in_available_references",
+      "Voucher": "inactive"
+    },
+    "expected_supported": [],
+    "expected_not_supported": ["Tender type not added to the Tender reference data", "Register sent a tender code the store does not accept"]
+  },
+  {
+    "id": "tender_not_found-reference-updated-after-case-detection",
+    "exception_type": "TENDER_NOT_FOUND",
+    "amount": "10.00",
+    "case_created_at": "2026-10-01T10:00:00+00:00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "10.00",
+        "ref": "TENDER-LATE-SETUP-1",
+        "payload": {
+          "receipt_id": "TENDER-LATE-SETUP-1"
+        },
+        "tenders": [
+          {
+            "type": "LocalWallet",
+            "client_code": "LW",
+            "amount": "10.00"
+          }
+        ]
+      }
+    ],
+    "tender_references": [
+      {
+        "code": "LocalWallet",
+        "name": "Local wallet",
+        "active": true,
+        "updated_at": "2026-10-02T10:00:00+00:00",
+        "attributes": {
+          "tender_group": "Other",
+          "source": "approved-reference-update"
+        }
+      }
+    ],
+    "expected_tender_statuses": {
+      "LocalWallet": "active"
+    },
+    "expected_tender_configuration": {
+      "LocalWallet": {
+        "tender_group": "Other"
+      }
+    },
+    "expected_tender_reference_timing": {
+      "LocalWallet": true
+    },
+    "expected_supported": [],
+    "expected_inconclusive": ["Tender type not added to the Tender reference data", "Register sent a tender code the store does not accept"],
+    "expected_inconclusive_citations": {
+      "Tender type not added to the Tender reference data": ["source-0", "tender-0-0", "tender-reference-0"],
+      "Register sent a tender code the store does not accept": ["source-0", "tender-0-0", "tender-reference-0"]
+    },
+    "expected_not_supported": []
+  },
+  {
+    "id": "tender_ref_req-no-evidence-no-claim",
+    "exception_type": "TENDER_REF_REQ",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Cashier skipped the reference or card slip number"]
+  },
+  {
+    "id": "tender-reference-required-but-suppressed-from-agent-view",
+    "exception_type": "TENDER_REF_REQ",
+    "amount": "15.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "15.00",
+        "ref": "TENDER-REF-REQ-1",
+        "payload": {
+          "receipt_id": "TENDER-REF-REQ-1"
+        },
+        "tenders": [
+          {
+            "type": "Card",
+            "client_code": "VISA",
+            "amount": "15.00",
+            "reference": null
+          }
+        ]
+      }
+    ],
+    "tender_references": [
+      {
+        "code": "Card",
+        "name": "Card",
+        "active": true,
+        "attributes": {
+          "tender_group": "Card",
+          "requires_reference": true
+        }
+      }
+    ],
+    "expected_tender_statuses": {
+      "Card": "active"
+    },
+    "expected_tender_configuration": {
+      "Card": {
+        "tender_group": "Card",
+        "requires_reference": true
+      }
+    },
+    "expected_tender_reference_presence": {
+      "Card": false
+    },
+    "expected_supported": [],
+    "expected_inconclusive": ["Cashier skipped the reference or card slip number"],
+    "expected_inconclusive_citations": {
+      "Cashier skipped the reference or card slip number": ["source-0", "tender-0-0", "tender-reference-0"]
+    },
+    "expected_not_supported": []
+  },
+  {
+    "id": "tender-reference-present-contradicts-skipped-cause",
+    "exception_type": "TENDER_REF_REQ",
+    "amount": "15.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "15.00",
+        "ref": "TENDER-REF-REQ-2",
+        "payload": {
+          "receipt_id": "TENDER-REF-REQ-2"
+        },
+        "tenders": [
+          {
+            "type": "Card",
+            "client_code": "VISA",
+            "amount": "15.00",
+            "reference": "AUTH-12345"
+          }
+        ]
+      }
+    ],
+    "tender_references": [
+      {
+        "code": "Card",
+        "name": "Card",
+        "active": true,
+        "attributes": {
+          "tender_group": "Card",
+          "requires_reference": true
+        }
+      }
+    ],
+    "expected_tender_statuses": {
+      "Card": "active"
+    },
+    "expected_tender_configuration": {
+      "Card": {
+        "tender_group": "Card",
+        "requires_reference": true
+      }
+    },
+    "expected_tender_reference_presence": {
+      "Card": true
+    },
+    "expected_supported": [],
+    "expected_contradicted": ["Cashier skipped the reference or card slip number"],
+    "expected_contradicted_citations": {
+      "Cashier skipped the reference or card slip number": ["source-0", "tender-0-0", "tender-reference-0"]
+    },
+    "expected_not_supported": []
+  },
+  {
+    "id": "tender_over_limit-no-evidence-no-claim",
+    "exception_type": "TENDER_OVER_LIMIT",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Large payment on a tender with a per-transaction limit", "Keying error"]
+  },
+  {
+    "id": "tender-over-limit-above-active-reference-cap",
+    "exception_type": "TENDER_OVER_LIMIT",
+    "amount": "100.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "600.00",
+        "ref": "TENDER-LIMIT-1",
+        "payload": {
+          "receipt_id": "TENDER-LIMIT-1"
+        },
+        "tenders": [
+          {
+            "type": "Visa",
+            "client_code": "VISA",
+            "amount": "600.00"
+          }
+        ]
+      }
+    ],
+    "tender_references": [
+      {
+        "code": "Visa",
+        "name": "Visa",
+        "active": true,
+        "attributes": {
+          "tender_group": "Card",
+          "max_amount": "500.00"
+        }
+      }
+    ],
+    "expected_tender_statuses": {
+      "Visa": "active"
+    },
+    "expected_tender_configuration": {
+      "Visa": {
+        "tender_group": "Card",
+        "max_amount": "500.00"
+      }
+    },
+    "expected_supported": ["Large payment on a tender with a per-transaction limit"],
+    "expected_supported_citations": {
+      "Large payment on a tender with a per-transaction limit": ["source-0", "tender-0-0", "tender-reference-0"]
+    },
+    "expected_not_supported": [],
+    "expected_inconclusive": ["Keying error"],
+    "expected_inconclusive_citations": {
+      "Keying error": ["source-0", "tender-0-0", "tender-reference-0"]
+    }
+  },
+  {
+    "id": "tender-over-limit-just-below-active-cap-is-not-a-breach",
+    "exception_type": "TENDER_OVER_LIMIT",
+    "amount": "0.01",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "499.99",
+        "ref": "TENDER-LIMIT-BELOW",
+        "payload": {
+          "receipt_id": "TENDER-LIMIT-BELOW"
+        },
+        "tenders": [
+          {
+            "type": "Visa",
+            "client_code": "VISA",
+            "amount": "499.99"
+          }
+        ],
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-1",
+            "quantity": "1",
+            "unit_price": "499.99",
+            "gross_amount": "499.99"
+          }
+        ]
+      }
+    ],
+    "tender_references": [
+      {
+        "code": "Visa",
+        "name": "Visa",
+        "active": true,
+        "attributes": {
+          "tender_group": "Card",
+          "max_amount": "500.00"
+        }
+      }
+    ],
+    "expected_tender_statuses": {
+      "Visa": "active"
+    },
+    "expected_tender_configuration": {
+      "Visa": {
+        "tender_group": "Card",
+        "max_amount": "500.00"
+      }
+    },
+    "expected_supported": [],
+    "expected_not_supported": [],
+    "expected_contradicted": ["Large payment on a tender with a per-transaction limit"],
+    "expected_contradicted_citations": {
+      "Large payment on a tender with a per-transaction limit": ["source-0", "tender-0-0", "tender-reference-0"]
+    },
+    "expected_inconclusive": ["Keying error"],
+    "expected_inconclusive_citations": {
+      "Keying error": ["source-0", "tender-0-0", "tender-reference-0"]
+    }
+  },
+  {
+    "id": "tender-over-limit-exact-cap-is-not-a-breach",
+    "exception_type": "TENDER_OVER_LIMIT",
+    "amount": "0.01",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "500.00",
+        "ref": "TENDER-LIMIT-AT",
+        "payload": {
+          "receipt_id": "TENDER-LIMIT-AT"
+        },
+        "tenders": [
+          {
+            "type": "Visa",
+            "client_code": "VISA",
+            "amount": "500.00"
+          }
+        ],
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-1",
+            "quantity": "1",
+            "unit_price": "500.00",
+            "gross_amount": "500.00"
+          }
+        ]
+      }
+    ],
+    "tender_references": [
+      {
+        "code": "Visa",
+        "name": "Visa",
+        "active": true,
+        "attributes": {
+          "tender_group": "Card",
+          "max_amount": "500.00"
+        }
+      }
+    ],
+    "expected_tender_statuses": {
+      "Visa": "active"
+    },
+    "expected_tender_configuration": {
+      "Visa": {
+        "tender_group": "Card",
+        "max_amount": "500.00"
+      }
+    },
+    "expected_supported": [],
+    "expected_not_supported": [],
+    "expected_contradicted": ["Large payment on a tender with a per-transaction limit"],
+    "expected_contradicted_citations": {
+      "Large payment on a tender with a per-transaction limit": ["source-0", "tender-0-0", "tender-reference-0"]
+    },
+    "expected_inconclusive": ["Keying error"],
+    "expected_inconclusive_citations": {
+      "Keying error": ["source-0", "tender-0-0", "tender-reference-0"]
+    }
+  },
+  {
+    "id": "missing_tran-observed-sequence-gap-cause-uncertain",
+    "exception_type": "MISSING_TRAN",
+    "amount": "1.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "12.00",
+        "ref": "GAP-PAY-101",
+        "register_id": "R1",
+        "transaction_number": "101",
+        "payload": {
+          "register_id": "R1",
+          "transaction_number": "101"
+        }
+      },
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "15.00",
+        "ref": "GAP-PAY-103",
+        "register_id": "R1",
+        "transaction_number": "103",
+        "payload": {
+          "register_id": "R1",
+          "transaction_number": "103"
+        }
+      }
+    ],
+    "expected_sequence_scan_status": "active_gaps_found",
+    "expected_sequence_gaps": {
+      "R1": [102]
+    },
+    "expected_supported": [],
+    "expected_not_supported": [],
+    "expected_inconclusive": ["Transaction not polled from the register", "Training or aborted transaction numbers", "Register journal gap"],
+    "expected_inconclusive_citations": {
+      "Transaction not polled from the register": ["source-0", "source-1"],
+      "Training or aborted transaction numbers": ["source-0", "source-1"],
+      "Register journal gap": ["source-0", "source-1"]
+    }
+  },
+  {
+    "id": "nosale_excess-no-evidence-no-claim",
+    "exception_type": "NOSALE_EXCESS",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Recorded operational reason (requires corroboration)", "Unexplained repeated drawer openings (requires human review)"]
+  },
+  {
+    "id": "disc_reason_req-no-evidence-no-claim",
+    "exception_type": "DISC_REASON_REQ",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Cashier skipped the reason prompt"]
+  },
+  {
+    "id": "discount-reason-prompt-explicitly-skipped",
+    "exception_type": "DISC_REASON_REQ",
+    "amount": "5.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "45.00",
+        "ref": "POS-DISC-REASON-1",
+        "payload": {
+          "receipt_id": "POS-DISC-REASON-1",
+          "discount": {
+            "type": "Manual",
+            "amount": "5.00"
+          },
+          "reason_prompt_skipped": true
+        }
+      }
+    ],
+    "expected_supported": ["Cashier skipped the reason prompt"],
+    "expected_supported_citations": {
+      "Cashier skipped the reason prompt": ["source-0"]
+    },
+    "expected_not_supported": []
+  },
+  {
+    "id": "manual-discount-missing-reason-cause-unknown",
+    "exception_type": "DISC_REASON_REQ",
+    "amount": "5.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "45.00",
+        "ref": "POS-DISC-REASON-2",
+        "payload": {
+          "receipt_id": "POS-DISC-REASON-2"
+        },
+        "discounts": [
+          {
+            "kind": "Manual",
+            "amount": "5.00",
+            "description": ""
+          }
+        ]
+      }
+    ],
+    "expected_supported": [],
+    "expected_not_supported": [],
+    "expected_inconclusive": ["Cashier skipped the reason prompt"],
+    "expected_inconclusive_citations": {
+      "Cashier skipped the reason prompt": ["source-0", "discount-0-0"]
+    }
+  },
+  {
+    "id": "missing_tran_big_gap-no-evidence-no-claim",
+    "exception_type": "MISSING_TRAN_BIG_GAP",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Corrupt input file", "Incomplete store poll"]
+  },
+  {
+    "id": "configured_rule_variance-no-evidence-no-claim",
+    "exception_type": "CONFIGURED_RULE_VARIANCE",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Policy threshold breach", "Source data anomaly", "Configuration change"]
+  },
+  {
+    "id": "timing_difference-no-evidence-no-claim",
+    "exception_type": "TIMING_DIFFERENCE",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Late refund", "Processor delay", "Cutoff timing"]
+  },
+  {
+    "id": "timing-difference-processor-explicitly-delayed-refund",
+    "exception_type": "TIMING_DIFFERENCE",
+    "amount": "40.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Refund",
+        "amount": "-40.00",
+        "ref": "PAY-LATE-1",
+        "event_time": "2026-10-01T10:00:00+00:00",
+        "payload": {
+          "receipt_id": "receipt-late-refund-1",
+          "submitted_at": "2026-10-01T10:00:00+00:00"
+        }
+      },
+      {
+        "source": "Processor",
+        "type": "Refund",
+        "amount": "-40.00",
+        "ref": "PAY-LATE-1",
+        "event_time": "2026-10-01T13:15:00+00:00",
+        "reconciliation_status": "Delayed",
+        "payload": {
+          "refund_reference": "PAY-LATE-1",
+          "status": "DELAYED",
+          "received_at": "2026-10-01T13:15:00+00:00"
+        }
+      }
+    ],
+    "expected_supported": ["Processor delay"],
+    "expected_supported_citations": {
+      "Processor delay": ["source-0", "source-1"]
+    },
+    "expected_not_supported": [],
+    "expected_inconclusive": ["Late refund", "Cutoff timing"],
+    "expected_inconclusive_citations": {
+      "Late refund": ["source-0", "source-1"],
+      "Cutoff timing": ["source-0", "source-1"]
+    }
+  },
+  {
+    "id": "timing-difference-refund-after-explicit-settlement-cutoff",
+    "exception_type": "TIMING_DIFFERENCE",
+    "amount": "40.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Refund",
+        "amount": "-40.00",
+        "ref": "PAY-CUTOFF-1",
+        "event_time": "2026-10-01T13:05:00+00:00",
+        "payload": {
+          "receipt_id": "receipt-cutoff-refund-1",
+          "submitted_at": "2026-10-01T13:05:00+00:00"
+        }
+      },
+      {
+        "source": "Processor",
+        "type": "Refund",
+        "amount": "-40.00",
+        "ref": "PAY-CUTOFF-1",
+        "event_time": "2026-10-01T13:10:00+00:00",
+        "settlement_date": "2026-10-02",
+        "reconciliation_status": "SettledNextCycle",
+        "payload": {
+          "refund_reference": "PAY-CUTOFF-1",
+          "status": "SETTLED_NEXT_CYCLE",
+          "cutoff_at": "2026-10-01T13:00:00+00:00",
+          "next_cycle_settlement_at": "2026-10-02T09:00:00+00:00"
+        }
+      }
+    ],
+    "expected_supported": ["Cutoff timing"],
+    "expected_supported_citations": {
+      "Cutoff timing": ["source-0", "source-1"]
+    },
+    "expected_inconclusive": ["Late refund", "Processor delay"],
+    "expected_inconclusive_citations": {
+      "Late refund": ["source-0", "source-1"],
+      "Processor delay": ["source-0", "source-1"]
+    },
+    "expected_not_supported": []
+  },
+  {
+    "id": "amount_mismatch-no-evidence-no-claim",
+    "exception_type": "AMOUNT_MISMATCH",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Tip or surcharge not in POS", "Partial capture", "Keying error"]
+  },
+  {
+    "id": "amount-mismatch-processor-reports-partial-capture",
+    "exception_type": "AMOUNT_MISMATCH",
+    "amount": "4.50",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "84.50",
+        "ref": "PAY-PARTIAL-1",
+        "payload": {
+          "receipt_id": "receipt-partial-1",
+          "tender": "Visa"
+        }
+      },
+      {
+        "source": "Processor",
+        "type": "Capture",
+        "amount": "80.00",
+        "ref": "PAY-PARTIAL-1",
+        "payload": {
+          "capture_status": "PARTIAL",
+          "expected_amount": "84.50",
+          "captured_amount": "80.00"
+        }
+      }
+    ],
+    "expected_supported": ["Partial capture"],
+    "expected_supported_citations": {
+      "Partial capture": ["source-0", "source-1"]
+    },
+    "expected_not_supported": [],
+    "expected_inconclusive": ["Tip or surcharge not in POS", "Keying error"],
+    "expected_inconclusive_citations": {
+      "Tip or surcharge not in POS": ["source-0", "source-1"],
+      "Keying error": ["source-0", "source-1"]
+    }
+  },
+  {
+    "id": "amount-mismatch-processor-explicit-tip-outside-pos-tender",
+    "exception_type": "AMOUNT_MISMATCH",
+    "amount": "5.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "85.00",
+        "ref": "PAY-TIP-2",
+        "payload": {
+          "receipt_id": "receipt-tip-2"
+        },
+        "tenders": [
+          {
+            "type": "Visa",
+            "amount": "85.00",
+            "reference": "PAY-TIP-2"
+          }
+        ]
+      },
+      {
+        "source": "Processor",
+        "type": "Capture",
+        "amount": "90.00",
+        "ref": "PAY-TIP-2",
+        "payload": {
+          "capture_status": "CAPTURED",
+          "base_amount": "85.00",
+          "tip_amount": "5.00",
+          "captured_amount": "90.00"
+        }
+      }
+    ],
+    "tender_references": [
+      {
+        "code": "Visa",
+        "name": "Visa",
+        "active": true,
+        "attributes": {
+          "tender_group": "Card",
+          "requires_reference": true
+        }
+      }
+    ],
+    "expected_tender_statuses": {
+      "Visa": "active"
+    },
+    "expected_tender_configuration": {
+      "Visa": {
+        "tender_group": "Card",
+        "requires_reference": true
+      }
+    },
+    "expected_tender_reference_presence": {
+      "Visa": true
+    },
+    "expected_supported": ["Tip or surcharge not in POS"],
+    "expected_supported_citations": {
+      "Tip or surcharge not in POS": ["source-0", "tender-0-0", "source-1"]
+    },
+    "expected_contradicted": ["Partial capture"],
+    "expected_contradicted_citations": {
+      "Partial capture": ["source-1"]
+    },
+    "expected_inconclusive": ["Keying error"],
+    "expected_inconclusive_citations": {
+      "Keying error": ["source-0", "tender-0-0", "source-1"]
+    },
+    "expected_not_supported": []
+  },
+  {
+    "id": "connector_timeout-no-evidence-no-claim",
+    "exception_type": "CONNECTOR_TIMEOUT",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Source endpoint timeout", "Credential expiry"],
+    "expected_investigation_status": "Awaiting Evidence",
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_missing_evidence": ["Connector log", "Delivery manifest"]
+  },
+  {
+    "id": "shopify-connector-timeout-from-scoped-scheduler-log",
+    "exception_type": "CONNECTOR_TIMEOUT",
+    "case_source_system": "Shopify",
+    "amount": "0.00",
+    "records": [],
+    "connector_logs": [
+      {
+        "event_type": "SHOPIFY_SCHEDULED_SYNC_FAILED",
+        "status": "Failed",
+        "store_id": "S1",
+        "window_start": "2026-10-01T00:00:00+00:00",
+        "window_end": "2026-10-02T00:00:00+00:00",
+        "occurred_at": "2026-10-01T23:30:00+00:00",
+        "summary": "Scheduled Shopify sync failed: Shopify request timed out"
+      },
+      {
+        "event_type": "SHOPIFY_SCHEDULED_SYNC",
+        "status": "Succeeded",
+        "store_id": "S1",
+        "window_start": "2026-10-01T00:00:00+00:00",
+        "window_end": "2026-10-02T00:00:00+00:00",
+        "occurred_at": "2026-10-02T00:05:00+00:00",
+        "summary": "Scheduled Shopify sync: 4 received, 4 new, 0 quarantined"
+      }
+    ],
+    "expected_supported": ["Source endpoint timeout"],
+    "expected_supported_citations": {
+      "Source endpoint timeout": ["connector-log-0"]
+    },
+    "expected_inconclusive": ["Credential expiry"],
+    "expected_inconclusive_citations": {
+      "Credential expiry": ["connector-log-0"]
+    },
+    "expected_not_supported": [],
+    "expected_investigation_status": "Awaiting Evidence",
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_missing_evidence": ["Delivery manifest"]
+  },
+  {
+    "id": "connector-timeout-explicit-credential-expiry",
+    "exception_type": "CONNECTOR_TIMEOUT",
+    "case_source_system": "Shopify",
+    "amount": "0.00",
+    "records": [],
+    "connector_logs": [
+      {
+        "event_type": "SHOPIFY_SCHEDULED_SYNC_FAILED",
+        "status": "Failed",
+        "store_id": "S1",
+        "window_start": "2026-10-01T00:00:00+00:00",
+        "window_end": "2026-10-02T00:00:00+00:00",
+        "occurred_at": "2026-10-01T23:30:00+00:00",
+        "summary": "Scheduled Shopify sync failed: authorization expired"
+      }
+    ],
+    "expected_supported": ["Credential expiry"],
+    "expected_supported_citations": {
+      "Credential expiry": ["connector-log-0"]
+    },
+    "expected_inconclusive": ["Source endpoint timeout"],
+    "expected_inconclusive_citations": {
+      "Source endpoint timeout": ["connector-log-0"]
+    },
+    "expected_not_supported": [],
+    "expected_investigation_status": "Awaiting Evidence",
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_missing_evidence": ["Delivery manifest"]
+  },
+  {
+    "id": "incomplete_feed-no-evidence-no-claim",
+    "exception_type": "INCOMPLETE_FEED",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Record rejected at ingestion", "Delivery truncated", "Register offline"]
+  },
+  {
+    "id": "balancing_variance-no-evidence-no-claim",
+    "exception_type": "BALANCING_VARIANCE",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Retransmitted records", "Declared total error", "Late voids"]
+  },
+  {
+    "id": "balancing_variance-control-and-calculated-total-no-cause",
+    "exception_type": "BALANCING_VARIANCE",
+    "amount": "5.00",
+    "records": [],
+    "control_manifests": [
+      {
+        "record_id": "control-balancing-1",
+        "delivery_id": "delivery-balancing-1",
+        "declared_count": 2,
+        "declared_total": "100.00",
+        "currency": "USD"
+      }
+    ],
+    "store_day": {
+      "audit_version": 1
+    },
+    "totals": [
+      {
+        "total_id": "total-balancing-1",
+        "name": "CASH",
+        "calculated": "105.00",
+        "declared": "100.00",
+        "variance": "5.00",
+        "currency": "USD",
+        "level": "Store",
+        "dimension": "S1"
+      }
+    ],
+    "expected_supported": [],
+    "expected_not_supported": ["Retransmitted records", "Declared total error", "Late voids"]
+  },
+  {
+    "id": "balancing_variance-stale-total-no-cause",
+    "exception_type": "BALANCING_VARIANCE",
+    "amount": "5.00",
+    "records": [],
+    "store_day": {
+      "audit_version": 2,
+      "totals_stale": true
+    },
+    "totals": [
+      {
+        "total_id": "total-balancing-stale-1",
+        "name": "CASH",
+        "calculated": "105.00",
+        "declared": "100.00",
+        "variance": "5.00",
+        "currency": "USD",
+        "level": "Store",
+        "dimension": "S1",
+        "definition_revision": 4
+      }
+    ],
+    "expected_supported": [],
+    "expected_not_supported": ["Retransmitted records", "Declared total error", "Late voids"]
+  },
+  {
+    "id": "bank_variance-no-evidence-no-claim",
+    "exception_type": "BANK_VARIANCE",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Processor fee deduction", "Chargeback", "Partial settlement"]
+  },
+  {
+    "id": "missing_deposit-no-evidence-no-claim",
+    "exception_type": "MISSING_DEPOSIT",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Deposit delayed", "Wrong account", "Settlement hold"]
+  },
+  {
+    "id": "gl_variance-no-evidence-no-claim",
+    "exception_type": "GL_VARIANCE",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": []
+  },
+  {
+    "id": "gl-variance-pending-finance-export",
+    "exception_type": "GL_VARIANCE",
+    "amount": "100.00",
+    "records": [],
+    "store_day": {
+      "audit_version": 1,
+      "status": "Closed",
+      "audit_signed_off": true
+    },
+    "totals": [
+      {
+        "total_id": "total-gl-pending",
+        "name": "Net sales",
+        "calculated": "100.00"
+      }
+    ],
+    "audited_totals_exports": [
+      {
+        "batch_id": "batch-gl-pending",
+        "destination": "Finance",
+        "status": "Sent",
+        "record_count": 1
+      }
+    ],
+    "expected_supported": [],
+    "expected_not_supported": []
+  },
+  {
+    "id": "gl-variance-export-received-no-posting-claim",
+    "exception_type": "GL_VARIANCE",
+    "amount": "40.00",
+    "records": [],
+    "store_day": {
+      "audit_version": 2,
+      "status": "Closed",
+      "audit_signed_off": true
+    },
+    "totals": [
+      {
+        "total_id": "total-gl-received",
+        "name": "Net sales",
+        "calculated": "100.00"
+      }
+    ],
+    "audited_totals_exports": [
+      {
+        "batch_id": "batch-gl-received",
+        "destination": "Finance",
+        "status": "Acknowledged",
+        "receiver_reference": "FIN-RECEIPT-17",
+        "record_count": 1
+      }
+    ],
+    "expected_supported": [],
+    "expected_not_supported": []
+  },
+  {
+    "id": "missing_gl_posting-no-evidence-no-claim",
+    "exception_type": "MISSING_GL_POSTING",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": []
+  },
+  {
+    "id": "missing-gl-posting-export-received-not-ledger-verified",
+    "exception_type": "MISSING_GL_POSTING",
+    "amount": "100.00",
+    "records": [],
+    "store_day": {
+      "audit_version": 3,
+      "status": "Closed",
+      "audit_signed_off": true
+    },
+    "totals": [
+      {
+        "total_id": "total-gl-finance-ref",
+        "name": "Net sales",
+        "calculated": "100.00"
+      }
+    ],
+    "audited_totals_exports": [
+      {
+        "batch_id": "batch-gl-finance-ref",
+        "destination": "Finance",
+        "status": "Acknowledged",
+        "receiver_reference": "FIN-RECEIPT-18",
+        "record_count": 1
+      }
+    ],
+    "expected_supported": [],
+    "expected_not_supported": []
+  },
+  {
+    "id": "missing-gl-posting-no-evidence-no-claim",
+    "exception_type": "MISSING_GL_POSTING",
+    "amount": "100.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": []
+  },
+  {
+    "id": "shopify_unmatched_refund-no-evidence-no-claim",
+    "exception_type": "SHOPIFY_UNMATCHED_REFUND",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Order not synchronized", "Refund issued for deleted order"]
+  },
+  {
+    "id": "shopify_refund_manual_review-no-evidence-no-claim",
+    "exception_type": "SHOPIFY_REFUND_MANUAL_REVIEW",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["A refund arrived after the order was manually reconciled"]
+  },
+  {
+    "id": "shopify-refund-after-order-without-manual-decision",
+    "exception_type": "SHOPIFY_REFUND_MANUAL_REVIEW",
+    "amount": "20.00",
+    "records": [
+      {
+        "source": "Shopify",
+        "type": "Order",
+        "amount": "60.00",
+        "ref": "SHOP-ORDER-4105",
+        "payload": {
+          "order_id": "4105",
+          "created_at": "2026-10-01T09:00:00Z"
+        }
+      },
+      {
+        "source": "Shopify",
+        "type": "Refund",
+        "amount": "20.00",
+        "ref": "SHOP-REFUND-4105-1",
+        "payload": {
+          "order_id": "4105",
+          "refund_id": "4105-1",
+          "created_at": "2026-10-01T11:00:00Z"
+        }
+      }
+    ],
+    "expected_supported": [],
+    "expected_inconclusive": ["A refund arrived after the order was manually reconciled"],
+    "expected_inconclusive_citations": {
+      "A refund arrived after the order was manually reconciled": ["source-0", "source-1"]
+    },
+    "expected_not_supported": [],
+    "expected_investigation_status": "Awaiting Evidence",
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_missing_evidence": ["Manual reconciliation decision"]
+  },
+  {
+    "id": "shopify_partial_refund-no-evidence-no-claim",
+    "exception_type": "SHOPIFY_PARTIAL_REFUND",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Customer requested partial return", "Item unavailable"]
+  },
+  {
+    "id": "shopify-partial-refund-customer-request-with-order-context",
+    "exception_type": "SHOPIFY_PARTIAL_REFUND",
+    "amount": "25.00",
+    "records": [
+      {
+        "source": "Shopify",
+        "type": "Order",
+        "amount": "100.00",
+        "ref": "SHOP-ORDER-4102",
+        "payload": {
+          "order_id": "4102",
+          "line_items": [
+            {
+              "sku": "SKU-4102",
+              "quantity": 2,
+              "amount": "100.00"
+            }
+          ]
+        }
+      },
+      {
+        "source": "Shopify",
+        "type": "Refund",
+        "amount": "25.00",
+        "ref": "SHOP-REFUND-4102-1",
+        "payload": {
+          "order_id": "4102",
+          "refund_id": "4102-1",
+          "reason": "customer_requested_partial_return",
+          "partial": true,
+          "line_items": [
+            {
+              "sku": "SKU-4102",
+              "quantity": 1,
+              "amount": "25.00"
+            }
+          ]
+        }
+      }
+    ],
+    "expected_supported": ["Customer requested partial return"],
+    "expected_supported_citations": {
+      "Customer requested partial return": ["source-0", "source-1"]
+    },
+    "expected_not_supported": ["Item unavailable"]
+  },
+  {
+    "id": "shopify-partial-refund-without-recorded-cause",
+    "exception_type": "SHOPIFY_PARTIAL_REFUND",
+    "amount": "25.00",
+    "records": [
+      {
+        "source": "Shopify",
+        "type": "Order",
+        "amount": "100.00",
+        "ref": "SHOP-ORDER-4104",
+        "payload": {
+          "order_id": "4104",
+          "line_items": [
+            {
+              "sku": "SKU-4104",
+              "quantity": 2,
+              "amount": "100.00"
+            }
+          ]
+        }
+      },
+      {
+        "source": "Shopify",
+        "type": "Refund",
+        "amount": "25.00",
+        "ref": "SHOP-REFUND-4104-1",
+        "payload": {
+          "order_id": "4104",
+          "refund_id": "4104-1",
+          "partial": true,
+          "line_items": [
+            {
+              "sku": "SKU-4104",
+              "quantity": 1,
+              "amount": "25.00"
+            }
+          ]
+        }
+      }
+    ],
+    "expected_supported": [],
+    "expected_inconclusive": ["Customer requested partial return", "Item unavailable"],
+    "expected_inconclusive_citations": {
+      "Customer requested partial return": ["source-0", "source-1"],
+      "Item unavailable": ["source-0", "source-1"]
+    },
+    "expected_not_supported": []
+  },
+  {
+    "id": "shopify_overage_refund-no-evidence-no-claim",
+    "exception_type": "SHOPIFY_OVERAGE_REFUND",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Refund includes discount or fees", "Multiple refunds per order"]
+  },
+  {
+    "id": "shopify-overage-two-refunds-linked-to-one-order",
+    "exception_type": "SHOPIFY_OVERAGE_REFUND",
+    "amount": "10.00",
+    "records": [
+      {
+        "source": "Shopify",
+        "type": "Order",
+        "amount": "40.00",
+        "ref": "SHOP-ORDER-4103",
+        "payload": {
+          "order_id": "4103"
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-4103",
+            "quantity": "2",
+            "unit_price": "20.00",
+            "gross_amount": "40.00"
+          }
+        ]
+      },
+      {
+        "source": "Shopify",
+        "type": "Refund",
+        "amount": "25.00",
+        "ref": "SHOP-REFUND-4103-1",
+        "payload": {
+          "order_id": "4103",
+          "refund_id": "4103-1"
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-4103",
+            "quantity": "1",
+            "unit_price": "20.00",
+            "gross_amount": "25.00"
+          }
+        ]
+      },
+      {
+        "source": "Shopify",
+        "type": "Refund",
+        "amount": "25.00",
+        "ref": "SHOP-REFUND-4103-2",
+        "payload": {
+          "order_id": "4103",
+          "refund_id": "4103-2"
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-4103",
+            "quantity": "1",
+            "unit_price": "20.00",
+            "gross_amount": "25.00"
+          }
+        ]
+      }
+    ],
+    "expected_supported": ["Multiple refunds per order"],
+    "expected_supported_citations": {
+      "Multiple refunds per order": ["source-0", "source-1", "source-2"]
+    },
+    "expected_inconclusive": ["Refund includes discount or fees"],
+    "expected_inconclusive_citations": {
+      "Refund includes discount or fees": ["source-0", "source-1", "source-2"]
+    },
+    "expected_not_supported": []
+  },
+  {
+    "id": "shopify-overage-refund-includes-explicit-fee",
+    "exception_type": "SHOPIFY_OVERAGE_REFUND",
+    "amount": "10.00",
+    "records": [
+      {
+        "source": "Shopify",
+        "type": "Order",
+        "amount": "100.00",
+        "ref": "SHOP-ORDER-4105",
+        "payload": {
+          "order_id": "4105",
+          "shipping_amount": "10.00",
+          "line_items": [
+            {
+              "sku": "SKU-4105",
+              "quantity": 1,
+              "amount": "90.00"
+            }
+          ]
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-4105",
+            "quantity": "1",
+            "unit_price": "90.00",
+            "gross_amount": "90.00"
+          }
+        ]
+      },
+      {
+        "source": "Shopify",
+        "type": "Refund",
+        "amount": "110.00",
+        "ref": "SHOP-REFUND-4105-1",
+        "payload": {
+          "order_id": "4105",
+          "refund_id": "4105-1",
+          "shipping_refund_amount": "10.00",
+          "refund_fee": "10.00",
+          "line_items": [
+            {
+              "sku": "SKU-4105",
+              "quantity": 1,
+              "amount": "90.00"
+            }
+          ]
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-4105",
+            "quantity": "1",
+            "unit_price": "90.00",
+            "gross_amount": "-90.00"
+          }
+        ]
+      }
+    ],
+    "expected_supported": ["Refund includes discount or fees"],
+    "expected_supported_citations": {
+      "Refund includes discount or fees": ["source-0", "source-1"]
+    },
+    "expected_inconclusive": ["Multiple refunds per order"],
+    "expected_inconclusive_citations": {
+      "Multiple refunds per order": ["source-0", "source-1"]
+    },
+    "expected_not_supported": []
+  },
+  {
+    "id": "shopify_eod_total_mismatch-no-evidence-no-claim",
+    "exception_type": "SHOPIFY_EOD_TOTAL_MISMATCH",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Order edited in Shopify after it was imported", "Order deleted in Shopify after it was imported", "Same order stored twice", "Correction applied to a Shopify transaction"]
+  },
+  {
+    "id": "shopify_incomplete_feed-no-evidence-no-claim",
+    "exception_type": "SHOPIFY_INCOMPLETE_FEED",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Order quarantined at import", "Order created while the Shopify source was switched off", "Sync missed a page of orders"]
+  },
+  {
+    "id": "shopify_duplicate_order-no-evidence-no-claim",
+    "exception_type": "SHOPIFY_DUPLICATE_ORDER",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Order loaded by both a file upload and the connector", "Order re-imported under a different record id"]
+  },
+  {
+    "id": "shopify-order-imported-by-file-and-connector",
+    "exception_type": "SHOPIFY_DUPLICATE_ORDER",
+    "amount": "64.00",
+    "records": [
+      {
+        "source": "Shopify",
+        "type": "Order",
+        "amount": "64.00",
+        "ref": "SHOP-ORDER-DUP-1",
+        "payload": {
+          "record_type": "Order",
+          "order_id": "SHOP-ORDER-DUP-1",
+          "ingest_channel": "file_upload"
+        }
+      },
+      {
+        "source": "Shopify",
+        "type": "Order",
+        "amount": "64.00",
+        "ref": "SHOP-ORDER-DUP-1",
+        "payload": {
+          "record_type": "Order",
+          "order_id": "SHOP-ORDER-DUP-1",
+          "ingest_channel": "connector"
+        }
+      }
+    ],
+    "expected_supported": ["Order loaded by both a file upload and the connector"],
+    "expected_supported_citations": {
+      "Order loaded by both a file upload and the connector": ["source-0", "source-1"]
+    },
+    "expected_inconclusive": ["Order re-imported under a different record id"],
+    "expected_inconclusive_citations": {
+      "Order re-imported under a different record id": ["source-0", "source-1"]
+    },
+    "expected_not_supported": []
+  },
+  {
+    "id": "shopify-order-reimported-with-same-complete-fingerprint",
+    "exception_type": "SHOPIFY_DUPLICATE_ORDER",
+    "amount": "64.00",
+    "records": [
+      {
+        "source": "Shopify",
+        "type": "Order",
+        "amount": "64.00",
+        "ref": "SHOP-REIMPORT-1",
+        "event_time": "2026-09-30T10:00:00+00:00",
+        "payload": {
+          "record_type": "Order",
+          "order_id": "SHOP-ORDER-REIMPORT-1",
+          "ingest_channel": "connector",
+          "payment_reference": "PAY-REIMPORT-1",
+          "currency": "USD"
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-64",
+            "quantity": "1",
+            "unit_price": "64.00",
+            "gross_amount": "64.00"
+          }
+        ],
+        "taxes": [
+          {
+            "tax_code": "NONE",
+            "tax_name": "No tax",
+            "rate": "0.0000",
+            "taxable_amount": "64.00",
+            "tax_amount": "0.00"
+          }
+        ],
+        "tenders": [
+          {
+            "type": "Card",
+            "amount": "64.00",
+            "reference": "PAY-REIMPORT-1"
+          }
+        ]
+      },
+      {
+        "source": "Shopify",
+        "type": "Order",
+        "amount": "64.00",
+        "ref": "SHOP-REIMPORT-1-DUPLICATE",
+        "event_time": "2026-09-30T10:00:00+00:00",
+        "payload": {
+          "record_type": "Order",
+          "order_id": "SHOP-ORDER-REIMPORT-1",
+          "ingest_channel": "connector",
+          "payment_reference": "PAY-REIMPORT-1",
+          "currency": "USD"
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-64",
+            "quantity": "1",
+            "unit_price": "64.00",
+            "gross_amount": "64.00"
+          }
+        ],
+        "taxes": [
+          {
+            "tax_code": "NONE",
+            "tax_name": "No tax",
+            "rate": "0.0000",
+            "taxable_amount": "64.00",
+            "tax_amount": "0.00"
+          }
+        ],
+        "tenders": [
+          {
+            "type": "Card",
+            "amount": "64.00",
+            "reference": "PAY-REIMPORT-1"
+          }
+        ]
+      }
+    ],
+    "expected_supported": ["Order re-imported under a different record id"],
+    "expected_supported_citations": {
+      "Order re-imported under a different record id": ["source-0", "source-1", "line-0-0", "line-1-0"]
+    },
+    "expected_contradicted": ["Order loaded by both a file upload and the connector"],
+    "expected_contradicted_citations": {
+      "Order loaded by both a file upload and the connector": ["source-0", "source-1"]
+    },
+    "expected_not_supported": []
+  },
+  {
+    "id": "shopify_possible_duplicate_order-no-evidence-no-claim",
+    "exception_type": "SHOPIFY_POSSIBLE_DUPLICATE_ORDER",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Customer submitted checkout twice", "Payment retry created a second order"]
+  },
+  {
+    "id": "shopify-possible-duplicate-orders-preserve-uncertainty",
+    "exception_type": "SHOPIFY_POSSIBLE_DUPLICATE_ORDER",
+    "amount": "42.00",
+    "records": [
+      {
+        "source": "Shopify",
+        "type": "Order",
+        "amount": "42.00",
+        "ref": "ORDER-101",
+        "payload": {
+          "record_type": "Order",
+          "order_id": "ORDER-101",
+          "payment_status": "paid",
+          "currency": "USD",
+          "lines": [
+            {
+              "sku": "SKU-1",
+              "quantity": 1,
+              "amount": "42.00"
+            }
+          ]
+        }
+      },
+      {
+        "source": "Shopify",
+        "type": "Order",
+        "amount": "42.00",
+        "ref": "ORDER-102",
+        "payload": {
+          "record_type": "Order",
+          "order_id": "ORDER-102",
+          "payment_status": "pending",
+          "currency": "USD",
+          "lines": [
+            {
+              "sku": "SKU-1",
+              "quantity": 1,
+              "amount": "42.00"
+            }
+          ]
+        }
+      }
+    ],
+    "expected_supported": [],
+    "expected_inconclusive": ["Customer submitted checkout twice", "Payment retry created a second order"],
+    "expected_inconclusive_citations": {
+      "Customer submitted checkout twice": ["source-0", "source-1"],
+      "Payment retry created a second order": ["source-0", "source-1"]
+    },
+    "expected_not_supported": []
+  },
+  {
+    "id": "shopify-possible-duplicate-two-paid-orders-keep-both-in-review",
+    "exception_type": "SHOPIFY_POSSIBLE_DUPLICATE_ORDER",
+    "amount": "84.00",
+    "records": [
+      {
+        "source": "Shopify",
+        "type": "Order",
+        "amount": "42.00",
+        "ref": "ORDER-201",
+        "payload": {
+          "record_type": "Order",
+          "order_id": "ORDER-201",
+          "payment_status": "paid",
+          "payment_reference": "PAYMENT-201",
+          "currency": "USD",
+          "lines": [
+            {
+              "sku": "SKU-1",
+              "quantity": 1,
+              "amount": "42.00"
+            }
+          ]
+        }
+      },
+      {
+        "source": "Shopify",
+        "type": "Order",
+        "amount": "42.00",
+        "ref": "ORDER-202",
+        "payload": {
+          "record_type": "Order",
+          "order_id": "ORDER-202",
+          "payment_status": "paid",
+          "payment_reference": "PAYMENT-202",
+          "currency": "USD",
+          "lines": [
+            {
+              "sku": "SKU-1",
+              "quantity": 1,
+              "amount": "42.00"
+            }
+          ]
+        }
+      }
+    ],
+    "expected_supported": [],
+    "expected_inconclusive": ["Customer submitted checkout twice", "Payment retry created a second order"],
+    "expected_inconclusive_citations": {
+      "Customer submitted checkout twice": ["source-0", "source-1"],
+      "Payment retry created a second order": ["source-0", "source-1"]
+    },
+    "expected_not_supported": []
+  },
+  {
+    "id": "shopify-eod-control-and-order-records-remain-ambiguous",
+    "exception_type": "SHOPIFY_EOD_TOTAL_MISMATCH",
+    "amount": "20.00",
+    "records": [
+      {
+        "source": "Shopify",
+        "type": "Order",
+        "amount": "80.00",
+        "ref": "SHOP-ORDER-1",
+        "payload": {
+          "record_type": "Order",
+          "order_id": "ORDER-1"
+        }
+      }
+    ],
+    "shopify_day_totals": [
+      {
+        "record_id": "SHO-EOD-1",
+        "delivery_id": "shopify-eod-delivery-1",
+        "currency": "USD",
+        "order_count": 1,
+        "order_total": "100.00",
+        "status": "Processed"
+      }
+    ],
+    "expected_supported": [],
+    "expected_not_supported": ["Order edited in Shopify after it was imported", "Order deleted in Shopify after it was imported", "Same order stored twice", "Correction applied to a Shopify transaction"]
+  },
+  {
+    "id": "shopify-eod-order-edit-after-import-with-current-day-total",
+    "exception_type": "SHOPIFY_EOD_TOTAL_MISMATCH",
+    "amount": "20.00",
+    "records": [
+      {
+        "source": "Shopify",
+        "type": "Order",
+        "amount": "80.00",
+        "ref": "SHOP-ORDER-EDIT-REV-1",
+        "event_time": "2026-10-01T08:00:00+00:00",
+        "payload": {
+          "record_type": "Order",
+          "order_id": "ORDER-EDIT-1",
+          "revision": 1,
+          "updated_at": "2026-10-01T08:00:00+00:00",
+          "order_total": "80.00"
+        }
+      },
+      {
+        "source": "Shopify",
+        "type": "Order",
+        "amount": "100.00",
+        "ref": "SHOP-ORDER-EDIT-REV-2",
+        "event_time": "2026-10-01T09:30:00+00:00",
+        "payload": {
+          "record_type": "Order",
+          "order_id": "ORDER-EDIT-1",
+          "revision": 2,
+          "updated_at": "2026-10-01T09:30:00+00:00",
+          "edit_type": "ORDER_EDIT",
+          "previous_total": "80.00",
+          "order_total": "100.00"
+        }
+      }
+    ],
+    "shopify_day_totals": [
+      {
+        "record_id": "shopify-day-edit-1",
+        "delivery_id": "shopify-day-edit-delivery-1",
+        "currency": "USD",
+        "order_count": 1,
+        "order_total": "100.00",
+        "status": "Processed"
+      }
+    ],
+    "expected_supported": ["Order edited in Shopify after it was imported"],
+    "expected_supported_citations": {
+      "Order edited in Shopify after it was imported": ["source-0", "source-1", "shopify-day-total-0"]
+    },
+    "expected_contradicted": ["Order deleted in Shopify after it was imported"],
+    "expected_contradicted_citations": {
+      "Order deleted in Shopify after it was imported": ["source-1", "shopify-day-total-0"]
+    },
+    "expected_inconclusive": ["Same order stored twice", "Correction applied to a Shopify transaction"],
+    "expected_inconclusive_citations": {
+      "Same order stored twice": ["source-0", "source-1", "shopify-day-total-0"],
+      "Correction applied to a Shopify transaction": ["source-0", "source-1", "shopify-day-total-0"]
+    },
+    "expected_not_supported": [],
+    "expected_investigation_status": "Ready for Decision",
+    "expected_recommendation_action": "Manual Review"
+  },
+  {
+    "id": "shopify-unmatched-refund-without-order-snapshot",
+    "exception_type": "SHOPIFY_UNMATCHED_REFUND",
+    "amount": "25.00",
+    "records": [
+      {
+        "source": "Shopify",
+        "type": "Refund",
+        "amount": "-25.00",
+        "ref": "ORDER-MISSING-REFUND",
+        "payload": {
+          "record_type": "Refund",
+          "refund_id": "REFUND-25",
+          "order_id": "ORDER-MISSING"
+        }
+      }
+    ],
+    "expected_supported": [],
+    "expected_inconclusive": ["Order not synchronized", "Refund issued for deleted order"],
+    "expected_inconclusive_citations": {
+      "Order not synchronized": ["source-0"],
+      "Refund issued for deleted order": ["source-0"]
+    },
+    "expected_not_supported": [],
+    "expected_investigation_status": "Awaiting Evidence",
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_missing_evidence": ["Order details"]
+  },
+  {
+    "id": "shopify-unmatched-refund-order-arrives-after-case-detection",
+    "exception_type": "SHOPIFY_UNMATCHED_REFUND",
+    "case_source_system": "Shopify",
+    "case_created_at": "2026-10-01T10:00:00+00:00",
+    "amount": "25.00",
+    "records": [
+      {
+        "source": "Shopify",
+        "type": "Refund",
+        "amount": "-25.00",
+        "ref": "ORDER-LATE-REFUND",
+        "received_at": "2026-10-01T09:30:00+00:00",
+        "event_time": "2026-10-01T09:15:00+00:00",
+        "payload": {
+          "record_type": "Refund",
+          "refund_id": "REFUND-LATE-25",
+          "order_id": "ORDER-LATE-REFUND"
+        }
+      },
+      {
+        "source": "Shopify",
+        "type": "Order",
+        "amount": "100.00",
+        "ref": "ORDER-LATE-REFUND",
+        "received_at": "2026-10-01T10:30:00+00:00",
+        "event_time": "2026-10-01T09:00:00+00:00",
+        "payload": {
+          "record_type": "Order",
+          "order_id": "ORDER-LATE-REFUND",
+          "payment_status": "paid",
+          "currency": "USD",
+          "total": "100.00",
+          "lines": [
+            {
+              "sku": "SKU-25",
+              "quantity": 1,
+              "amount": "100.00"
+            }
+          ]
+        }
+      }
+    ],
+    "expected_supported": ["Order not synchronized"],
+    "expected_supported_citations": {
+      "Order not synchronized": ["source-0", "source-1"]
+    },
+    "expected_contradicted": ["Refund issued for deleted order"],
+    "expected_contradicted_citations": {
+      "Refund issued for deleted order": ["source-1"]
+    },
+    "expected_not_supported": [],
+    "expected_investigation_status": "Ready for Decision",
+    "expected_recommendation_action": "Manual Review"
+  },
+  {
+    "id": "shopify-incomplete-feed-quarantined-order-day-control",
+    "exception_type": "SHOPIFY_INCOMPLETE_FEED",
+    "amount": "45.00",
+    "records": [
+      {
+        "source": "Shopify",
+        "type": "Order",
+        "amount": "45.00",
+        "ref": "ORDER-QUARANTINED-1",
+        "status": "Quarantined",
+        "quarantine_reason": "Item mapping is missing",
+        "payload": {
+          "record_type": "Order",
+          "order_id": "ORDER-QUARANTINED-1",
+          "currency": "USD",
+          "total": "45.00"
+        }
+      }
+    ],
+    "shopify_day_totals": [
+      {
+        "record_id": "shopify-day-control-1",
+        "delivery_id": "shopify-day-control-delivery-1",
+        "currency": "USD",
+        "order_count": 2,
+        "order_total": "120.00",
+        "status": "Processed"
+      }
+    ],
+    "expected_supported": ["Order quarantined at import"],
+    "expected_supported_citations": {
+      "Order quarantined at import": ["source-0"]
+    },
+    "expected_inconclusive": ["Sync missed a page of orders"],
+    "expected_inconclusive_citations": {
+      "Sync missed a page of orders": ["source-0", "shopify-day-total-0"]
+    },
+    "expected_not_supported": [],
+    "expected_investigation_status": "Awaiting Evidence",
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_missing_evidence": ["Delivery manifest"]
+  },
+  {
+    "id": "shopify-incomplete-feed-scoped-page-cursor-failure",
+    "exception_type": "SHOPIFY_INCOMPLETE_FEED",
+    "case_source_system": "Shopify",
+    "amount": "40.00",
+    "records": [
+      {
+        "source": "Shopify",
+        "type": "Order",
+        "amount": "80.00",
+        "ref": "SHOP-ORDER-PAGE-1",
+        "payload": {
+          "record_type": "Order",
+          "order_id": "ORDER-PAGE-1",
+          "currency": "USD",
+          "total": "80.00"
+        }
+      }
+    ],
+    "shopify_day_totals": [
+      {
+        "record_id": "shopify-day-page-1",
+        "delivery_id": "shopify-day-page-delivery-1",
+        "currency": "USD",
+        "order_count": 2,
+        "order_total": "120.00",
+        "status": "Processed"
+      }
+    ],
+    "connector_logs": [
+      {
+        "event_type": "SHOPIFY_SCHEDULED_SYNC_FAILED",
+        "status": "Failed",
+        "store_id": "S1",
+        "window_start": "2026-10-01T00:00:00+00:00",
+        "window_end": "2026-10-02T00:00:00+00:00",
+        "occurred_at": "2026-10-01T23:30:00+00:00",
+        "summary": "Order sync stopped after page 1 because the page 2 cursor expired; the window ended without a completion manifest."
+      }
+    ],
+    "expected_supported": ["Sync missed a page of orders"],
+    "expected_supported_citations": {
+      "Sync missed a page of orders": ["connector-log-0", "shopify-day-total-0"]
+    },
+    "expected_inconclusive": ["Order quarantined at import", "Order created while the Shopify source was switched off"],
+    "expected_inconclusive_citations": {
+      "Order quarantined at import": ["source-0", "shopify-day-total-0"],
+      "Order created while the Shopify source was switched off": ["connector-log-0", "shopify-day-total-0"]
+    },
+    "expected_not_supported": [],
+    "expected_investigation_status": "Awaiting Evidence",
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_missing_evidence": ["Delivery manifest"]
+  },
+  {
+    "id": "bank-variance-chargeback-linked-to-processor-batch",
+    "exception_type": "BANK_VARIANCE",
+    "amount": "10.00",
+    "records": [
+      {
+        "source": "Processor",
+        "type": "SettlementBatch",
+        "amount": "100.00",
+        "ref": "processor-batch-9",
+        "settlement_reference": "SET-9",
+        "currency": "USD",
+        "payload": {
+          "settlement_reference": "SET-9",
+          "settlement_amount": "100.00",
+          "status": "SETTLED"
+        }
+      },
+      {
+        "source": "Bank",
+        "type": "Chargeback",
+        "amount": "-10.00",
+        "ref": "bank-chargeback-9",
+        "settlement_reference": "SET-9",
+        "disposition": "Chargeback",
+        "currency": "USD",
+        "payload": {
+          "settlement_reference": "SET-9",
+          "chargeback_amount": "10.00",
+          "disposition": "Chargeback"
+        }
+      }
+    ],
+    "expected_supported": ["Chargeback"],
+    "expected_supported_citations": {
+      "Chargeback": ["source-1"]
+    },
+    "expected_not_supported": []
+  },
+  {
+    "id": "bank-variance-explicit-processor-fee-but-no-fee-schedule",
+    "exception_type": "BANK_VARIANCE",
+    "amount": "3.00",
+    "records": [
+      {
+        "source": "Processor",
+        "type": "SettlementBatch",
+        "amount": "100.00",
+        "ref": "processor-batch-fee-12",
+        "settlement_reference": "SET-FEE-12",
+        "currency": "USD",
+        "payload": {
+          "settlement_reference": "SET-FEE-12",
+          "settlement_amount": "100.00",
+          "fee_amount": "3.00",
+          "net_amount": "97.00",
+          "status": "SETTLED"
+        }
+      },
+      {
+        "source": "Bank",
+        "type": "Deposit",
+        "amount": "97.00",
+        "ref": "bank-deposit-fee-12",
+        "settlement_reference": "SET-FEE-12",
+        "currency": "USD",
+        "disposition": "Posted",
+        "payload": {
+          "settlement_reference": "SET-FEE-12",
+          "deposit_amount": "97.00",
+          "status": "POSTED"
+        }
+      }
+    ],
+    "expected_supported": ["Processor fee deduction"],
+    "expected_supported_citations": {
+      "Processor fee deduction": ["source-0", "source-1"]
+    },
+    "expected_inconclusive": ["Chargeback", "Partial settlement"],
+    "expected_inconclusive_citations": {
+      "Chargeback": ["source-0", "source-1"],
+      "Partial settlement": ["source-0", "source-1"]
+    },
+    "expected_not_supported": [],
+    "expected_investigation_status": "Awaiting Evidence",
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_missing_evidence": ["Fee schedule"]
+  },
+  {
+    "id": "missing-deposit-with-processor-settlement-only",
+    "exception_type": "MISSING_DEPOSIT",
+    "amount": "100.00",
+    "records": [
+      {
+        "source": "Processor",
+        "type": "SettlementBatch",
+        "amount": "100.00",
+        "ref": "processor-batch-10",
+        "settlement_reference": "SET-10",
+        "currency": "USD",
+        "payload": {
+          "settlement_reference": "SET-10",
+          "settlement_amount": "100.00",
+          "status": "SETTLED"
+        }
+      }
+    ],
+    "expected_supported": [],
+    "expected_inconclusive": ["Deposit delayed"],
+    "expected_inconclusive_citations": {
+      "Deposit delayed": ["source-0"]
+    },
+    "expected_not_supported": []
+  },
+  {
+    "id": "missing-deposit-bank-posting-arrives-after-case-detection",
+    "exception_type": "MISSING_DEPOSIT",
+    "case_created_at": "2026-10-01T10:00:00+00:00",
+    "amount": "100.00",
+    "records": [
+      {
+        "source": "Processor",
+        "type": "SettlementBatch",
+        "amount": "100.00",
+        "ref": "processor-batch-11",
+        "settlement_reference": "SET-11",
+        "currency": "USD",
+        "received_at": "2026-10-01T09:30:00+00:00",
+        "event_time": "2026-10-01T09:00:00+00:00",
+        "payload": {
+          "settlement_reference": "SET-11",
+          "settlement_amount": "100.00",
+          "status": "SETTLED"
+        }
+      },
+      {
+        "source": "Bank",
+        "type": "Deposit",
+        "amount": "100.00",
+        "ref": "bank-deposit-late-11",
+        "settlement_reference": "SET-11",
+        "currency": "USD",
+        "received_at": "2026-10-02T10:30:00+00:00",
+        "event_time": "2026-10-02T10:15:00+00:00",
+        "payload": {
+          "bank_reference": "bank-deposit-late-11",
+          "settlement_reference": "SET-11",
+          "deposit_amount": "100.00",
+          "status": "POSTED"
+        }
+      }
+    ],
+    "expected_supported": ["Deposit delayed"],
+    "expected_supported_citations": {
+      "Deposit delayed": ["source-0", "source-1"]
+    },
+    "expected_inconclusive": ["Wrong account", "Settlement hold"],
+    "expected_inconclusive_citations": {
+      "Wrong account": ["source-0", "source-1"],
+      "Settlement hold": ["source-0", "source-1"]
+    },
+    "expected_not_supported": [],
+    "expected_investigation_status": "Awaiting Evidence",
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_missing_evidence": ["Deposit schedule"]
+  },
+  {
+    "id": "configured-rule-stale-store-day-total-awaits-retotal",
+    "exception_type": "CONFIGURED_RULE_VARIANCE",
+    "detection_rule_id": "rule-cash-stale-total",
+    "amount": "112.50",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "112.50",
+        "ref": "receipt-cash-stale-total",
+        "payload": {
+          "receipt_id": "receipt-cash-stale-total",
+          "control": "cash"
+        }
+      }
+    ],
+    "store_day": {
+      "audit_version": 5,
+      "status": "Auditing",
+      "totals_stale": true
+    },
+    "totals": [
+      {
+        "total_id": "total-cash-stale",
+        "name": "CASH",
+        "level": "Store",
+        "definition_id": "definition-cash-control",
+        "definition_revision": 3,
+        "calculated": "112.50",
+        "declared": "100.00",
+        "variance": "12.50",
+        "comparison_status": "VALUE_MISMATCH",
+        "currency": "USD"
+      }
+    ],
+    "configured_rules": [
+      {
+        "id": "rule-cash-stale-total",
+        "name": "Cash control variance",
+        "total_name": "CASH",
+        "start_date": "2026-01-01",
+        "end_date": null,
+        "location_traits": [],
+        "execution_order": 10,
+        "stop_processing": false,
+        "balance_level": "Store",
+        "comparison": "ABS_GT",
+        "threshold": "10.00",
+        "threshold_currency": "USD",
+        "revision": 2,
+        "severity": "High",
+        "enabled": true,
+        "status": "Active"
+      }
+    ],
+    "expected_supported": [],
+    "expected_partial_evidence": ["Calculated total"],
+    "expected_investigation_status": "Awaiting Evidence",
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_workflow": "Re-total the store day and rerun the comparison",
+    "expected_not_supported": ["Policy threshold breach", "Source data anomaly", "Configuration change"],
+    "expected_rule_breach": true
+  },
+  {
+    "id": "configured-rule-expired-definition-not-applicable-to-case-date",
+    "exception_type": "CONFIGURED_RULE_VARIANCE",
+    "detection_rule_id": "rule-cash-expired",
+    "amount": "112.50",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "112.50",
+        "ref": "receipt-cash-expired-rule",
+        "payload": {
+          "receipt_id": "receipt-cash-expired-rule",
+          "control": "cash"
+        }
+      }
+    ],
+    "store_day": {
+      "audit_version": 1,
+      "status": "Auditing",
+      "totals_stale": false
+    },
+    "totals": [
+      {
+        "total_id": "total-cash-expired-rule",
+        "name": "CASH",
+        "level": "Store",
+        "definition_id": "definition-cash-control",
+        "definition_revision": 3,
+        "calculated": "112.50",
+        "declared": "100.00",
+        "variance": "12.50",
+        "comparison_status": "VALUE_MISMATCH",
+        "currency": "USD"
+      }
+    ],
+    "configured_rules": [
+      {
+        "id": "rule-cash-expired",
+        "name": "Expired cash control variance",
+        "total_name": "CASH",
+        "start_date": "2026-01-01",
+        "end_date": "2026-09-30",
+        "location_traits": [],
+        "execution_order": 10,
+        "stop_processing": false,
+        "balance_level": "Store",
+        "comparison": "ABS_GT",
+        "threshold": "10.00",
+        "threshold_currency": "USD",
+        "revision": 3,
+        "severity": "High",
+        "enabled": false,
+        "status": "Inactive"
+      }
+    ],
+    "expected_supported": [],
+    "expected_inconclusive": ["Policy threshold breach", "Source data anomaly", "Configuration change"],
+    "expected_inconclusive_citations": {
+      "Policy threshold breach": ["rule-cash-expired", "total-cash-expired-rule"],
+      "Source data anomaly": ["source-0", "total-cash-expired-rule"],
+      "Configuration change": ["rule-cash-expired"]
+    },
+    "expected_investigation_status": "Ready for Decision",
+    "expected_recommendation_action": "Manual Review",
+    "expected_not_supported": [],
+    "expected_rule_breach": false
+  },
+  {
+    "id": "configured-rule-no-applicable-total-rule",
+    "exception_type": "CONFIGURED_RULE_VARIANCE",
+    "detection_rule_id": "missing-cash-rule",
+    "amount": "12.50",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "112.50",
+        "ref": "receipt-cash-rule-gap",
+        "payload": {
+          "receipt_id": "receipt-cash-rule-gap",
+          "control": "cash"
+        }
+      }
+    ],
+    "store_day": {
+      "audit_version": 1,
+      "status": "Auditing",
+      "totals_stale": false
+    },
+    "totals": [
+      {
+        "total_id": "total-cash-rule-gap",
+        "name": "CASH",
+        "level": "Store",
+        "definition_id": "definition-cash-control",
+        "definition_revision": 3,
+        "calculated": "112.50",
+        "declared": "100.00",
+        "variance": "12.50",
+        "comparison_status": "VALUE_MISMATCH",
+        "currency": "USD"
+      }
+    ],
+    "expected_supported": [],
+    "expected_missing_evidence": ["Rule definition"],
+    "expected_investigation_status": "Awaiting Evidence",
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_not_supported": ["Policy threshold breach", "Source data anomaly", "Configuration change"]
+  },
+  {
+    "id": "configured-rule-active-threshold-and-current-total",
+    "exception_type": "CONFIGURED_RULE_VARIANCE",
+    "detection_rule_id": "rule-cash-threshold",
+    "amount": "112.50",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "112.50",
+        "ref": "receipt-cash-control",
+        "payload": {
+          "receipt_id": "receipt-cash-control",
+          "control": "cash"
+        }
+      }
+    ],
+    "store_day": {
+      "audit_version": 5,
+      "status": "Auditing",
+      "totals_stale": false
+    },
+    "totals": [
+      {
+        "total_id": "total-cash-control",
+        "name": "CASH",
+        "level": "Store",
+        "definition_id": "definition-cash-control",
+        "definition_revision": 3,
+        "calculated": "112.50",
+        "declared": "100.00",
+        "variance": "12.50",
+        "comparison_status": "VALUE_MISMATCH",
+        "currency": "USD"
+      }
+    ],
+    "configured_rules": [
+      {
+        "id": "rule-cash-threshold",
+        "name": "Cash control variance",
+        "total_name": "CASH",
+        "start_date": "2026-01-01",
+        "end_date": null,
+        "location_traits": [],
+        "execution_order": 10,
+        "stop_processing": false,
+        "balance_level": "Store",
+        "comparison": "ABS_GT",
+        "threshold": "10.00",
+        "threshold_currency": "USD",
+        "revision": 2,
+        "severity": "High",
+        "enabled": true,
+        "status": "Active"
+      }
+    ],
+    "expected_supported": ["Policy threshold breach"],
+    "expected_supported_citations": {
+      "Policy threshold breach": ["rule-cash-threshold", "total-cash-control"]
+    },
+    "expected_not_supported": [],
+    "expected_rule_breach": true
+  },
+  {
+    "id": "configured-rule-stop-rule-records-later-results-skipped",
+    "exception_type": "CONFIGURED_RULE_VARIANCE",
+    "detection_rule_id": "rule-cash-threshold-stop-processing",
+    "amount": "112.50",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "112.50",
+        "ref": "receipt-cash-stop-processing",
+        "payload": {
+          "receipt_id": "receipt-cash-stop-processing",
+          "control": "cash"
+        }
+      }
+    ],
+    "store_day": {
+      "audit_version": 5,
+      "status": "Auditing",
+      "totals_stale": false
+    },
+    "totals": [
+      {
+        "total_id": "total-cash-stop-processing",
+        "name": "CASH",
+        "level": "Store",
+        "definition_id": "definition-cash-control",
+        "definition_revision": 3,
+        "calculated": "112.50",
+        "declared": "100.00",
+        "variance": "12.50",
+        "comparison_status": "VALUE_MISMATCH",
+        "currency": "USD"
+      }
+    ],
+    "configured_rules": [
+      {
+        "id": "rule-cash-threshold-stop-processing",
+        "name": "Cash stop processing boundary",
+        "total_name": "CASH",
+        "start_date": "2026-01-01",
+        "end_date": null,
+        "location_traits": [],
+        "execution_order": 5,
+        "stop_processing": true,
+        "balance_level": "Store",
+        "comparison": "ABS_GT",
+        "threshold": "10.00",
+        "threshold_currency": "USD",
+        "revision": 2,
+        "severity": "High",
+        "enabled": true,
+        "status": "Active"
+      }
+    ],
+    "expected_supported": ["Policy threshold breach"],
+    "expected_supported_citations": {
+      "Policy threshold breach": ["rule-cash-threshold-stop-processing", "total-cash-stop-processing"]
+    },
+    "expected_not_supported": [],
+    "expected_rule_breach": true,
+    "expected_stop_processing_rule_ids": ["rule-cash-threshold-stop-processing"],
+    "expected_rule_execution_order": {
+      "rule-cash-threshold-stop-processing": 5
+    },
+    "rule_evaluation": {
+      "rule_results": [
+        {
+          "rule_id": "rule-cash-threshold-stop-processing",
+          "name": "Cash stop processing boundary",
+          "execution_order": 5,
+          "stop_processing": true,
+          "status": "Breach",
+          "dimensions": [
+            {
+              "dimension": null,
+              "observed": "112.50",
+              "breached": true
+            }
+          ]
+        },
+        {
+          "rule_id": "rule-later-total",
+          "name": "Later total check",
+          "execution_order": 10,
+          "stop_processing": false,
+          "status": "Skipped",
+          "stopped_by_rule_id": "rule-cash-threshold-stop-processing",
+          "reason": "An earlier total rule breached and stopped processing."
+        }
+      ]
+    },
+    "expected_rule_result_statuses": {
+      "rule-cash-threshold-stop-processing": "Breach",
+      "rule-later-total": "Skipped"
+    }
+  },
+  {
+    "id": "configured-rule-gte-exact-threshold-breaches",
+    "exception_type": "CONFIGURED_RULE_VARIANCE",
+    "detection_rule_id": "rule-configured-rule-gte-exact-threshold-breaches",
+    "amount": "10.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "10.00",
+        "ref": "receipt-configured-rule-gte-exact-threshold-breaches",
+        "payload": {
+          "receipt_id": "receipt-configured-rule-gte-exact-threshold-breaches",
+          "control": "cash"
+        }
+      }
+    ],
+    "store_day": {
+      "audit_version": 5,
+      "status": "Auditing",
+      "totals_stale": false
+    },
+    "totals": [
+      {
+        "total_id": "total-configured-rule-gte-exact-threshold-breaches",
+        "name": "CASH",
+        "level": "Store",
+        "definition_id": "definition-cash-control",
+        "definition_revision": 3,
+        "calculated": "10.00",
+        "declared": "0.00",
+        "variance": "10.00",
+        "comparison_status": "VALUE_MISMATCH",
+        "currency": "USD"
+      }
+    ],
+    "configured_rules": [
+      {
+        "id": "rule-configured-rule-gte-exact-threshold-breaches",
+        "name": "Cash control signed comparator",
+        "total_name": "CASH",
+        "start_date": "2026-01-01",
+        "end_date": null,
+        "location_traits": [],
+        "execution_order": 10,
+        "stop_processing": false,
+        "balance_level": "Store",
+        "comparison": "GTE",
+        "threshold": "10.00",
+        "threshold_currency": "USD",
+        "revision": 2,
+        "severity": "High",
+        "enabled": true,
+        "status": "Active"
+      }
+    ],
+    "expected_supported": ["Policy threshold breach"],
+    "expected_supported_citations": {
+      "Policy threshold breach": ["rule-configured-rule-gte-exact-threshold-breaches", "total-configured-rule-gte-exact-threshold-breaches"]
+    },
+    "expected_not_supported": [],
+    "expected_rule_breach": true,
+    "expected_inconclusive": ["Source data anomaly", "Configuration change"],
+    "expected_inconclusive_citations": {
+      "Source data anomaly": ["source-0", "total-configured-rule-gte-exact-threshold-breaches"],
+      "Configuration change": ["rule-configured-rule-gte-exact-threshold-breaches"]
+    }
+  },
+  {
+    "id": "configured-rule-signed-GT-negative-total-does-not-breach",
+    "exception_type": "CONFIGURED_RULE_VARIANCE",
+    "detection_rule_id": "rule-configured-rule-signed-GT-negative-total-does-not-breach",
+    "amount": "12.50",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Return",
+        "amount": "-12.50",
+        "ref": "receipt-configured-rule-signed-GT-negative-total-does-not-breach",
+        "payload": {
+          "receipt_id": "receipt-configured-rule-signed-GT-negative-total-does-not-breach",
+          "control": "cash"
+        }
+      }
+    ],
+    "store_day": {
+      "audit_version": 5,
+      "status": "Auditing",
+      "totals_stale": false
+    },
+    "totals": [
+      {
+        "total_id": "total-configured-rule-signed-GT-negative-total-does-not-breach",
+        "name": "CASH",
+        "level": "Store",
+        "definition_id": "definition-cash-control",
+        "definition_revision": 3,
+        "calculated": "-12.50",
+        "declared": "0.00",
+        "variance": "-12.50",
+        "comparison_status": "VALUE_MISMATCH",
+        "currency": "USD"
+      }
+    ],
+    "configured_rules": [
+      {
+        "id": "rule-configured-rule-signed-GT-negative-total-does-not-breach",
+        "name": "Cash control signed comparator",
+        "total_name": "CASH",
+        "start_date": "2026-01-01",
+        "end_date": null,
+        "location_traits": [],
+        "execution_order": 10,
+        "stop_processing": false,
+        "balance_level": "Store",
+        "comparison": "GT",
+        "threshold": "10.00",
+        "threshold_currency": "USD",
+        "revision": 2,
+        "severity": "High",
+        "enabled": true,
+        "status": "Active"
+      }
+    ],
+    "expected_supported": [],
+    "expected_supported_citations": {},
+    "expected_not_supported": [],
+    "expected_rule_breach": false,
+    "expected_inconclusive": ["Policy threshold breach", "Source data anomaly", "Configuration change"],
+    "expected_inconclusive_citations": {
+      "Policy threshold breach": ["rule-configured-rule-signed-GT-negative-total-does-not-breach", "total-configured-rule-signed-GT-negative-total-does-not-breach"],
+      "Source data anomaly": ["source-0", "total-configured-rule-signed-GT-negative-total-does-not-breach"],
+      "Configuration change": ["rule-configured-rule-signed-GT-negative-total-does-not-breach"]
+    }
+  },
+  {
+    "id": "configured-rule-total-below-active-ABS_GT-threshold",
+    "exception_type": "CONFIGURED_RULE_VARIANCE",
+    "detection_rule_id": "rule-configured-rule-total-below-active-ABS_GT-threshold",
+    "amount": "9.99",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "9.99",
+        "ref": "receipt-configured-rule-total-below-active-ABS_GT-threshold",
+        "payload": {
+          "receipt_id": "receipt-configured-rule-total-below-active-ABS_GT-threshold",
+          "control": "cash"
+        }
+      }
+    ],
+    "store_day": {
+      "audit_version": 5,
+      "status": "Auditing",
+      "totals_stale": false
+    },
+    "totals": [
+      {
+        "total_id": "total-configured-rule-total-below-active-ABS_GT-threshold",
+        "name": "CASH",
+        "level": "Store",
+        "definition_id": "definition-cash-control",
+        "definition_revision": 3,
+        "calculated": "9.99",
+        "declared": "0.00",
+        "variance": "9.99",
+        "comparison_status": "VALUE_MISMATCH",
+        "currency": "USD"
+      }
+    ],
+    "configured_rules": [
+      {
+        "id": "rule-configured-rule-total-below-active-ABS_GT-threshold",
+        "name": "Cash control variance boundary",
+        "total_name": "CASH",
+        "start_date": "2026-01-01",
+        "end_date": null,
+        "location_traits": [],
+        "execution_order": 10,
+        "stop_processing": false,
+        "balance_level": "Store",
+        "comparison": "ABS_GT",
+        "threshold": "10.00",
+        "threshold_currency": "USD",
+        "revision": 2,
+        "severity": "High",
+        "enabled": true,
+        "status": "Active"
+      }
+    ],
+    "expected_supported": [],
+    "expected_supported_citations": {},
+    "expected_not_supported": [],
+    "expected_rule_breach": false,
+    "expected_inconclusive": ["Policy threshold breach", "Source data anomaly", "Configuration change"],
+    "expected_inconclusive_citations": {
+      "Policy threshold breach": ["rule-configured-rule-total-below-active-ABS_GT-threshold", "total-configured-rule-total-below-active-ABS_GT-threshold"],
+      "Source data anomaly": ["source-0", "total-configured-rule-total-below-active-ABS_GT-threshold"],
+      "Configuration change": ["rule-configured-rule-total-below-active-ABS_GT-threshold"]
+    }
+  },
+  {
+    "id": "configured-rule-total-at-active-ABS_GT-threshold",
+    "exception_type": "CONFIGURED_RULE_VARIANCE",
+    "detection_rule_id": "rule-configured-rule-total-at-active-ABS_GT-threshold",
+    "amount": "10.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "10.00",
+        "ref": "receipt-configured-rule-total-at-active-ABS_GT-threshold",
+        "payload": {
+          "receipt_id": "receipt-configured-rule-total-at-active-ABS_GT-threshold",
+          "control": "cash"
+        }
+      }
+    ],
+    "store_day": {
+      "audit_version": 5,
+      "status": "Auditing",
+      "totals_stale": false
+    },
+    "totals": [
+      {
+        "total_id": "total-configured-rule-total-at-active-ABS_GT-threshold",
+        "name": "CASH",
+        "level": "Store",
+        "definition_id": "definition-cash-control",
+        "definition_revision": 3,
+        "calculated": "10.00",
+        "declared": "0.00",
+        "variance": "10.00",
+        "comparison_status": "VALUE_MISMATCH",
+        "currency": "USD"
+      }
+    ],
+    "configured_rules": [
+      {
+        "id": "rule-configured-rule-total-at-active-ABS_GT-threshold",
+        "name": "Cash control variance boundary",
+        "total_name": "CASH",
+        "start_date": "2026-01-01",
+        "end_date": null,
+        "location_traits": [],
+        "execution_order": 10,
+        "stop_processing": false,
+        "balance_level": "Store",
+        "comparison": "ABS_GT",
+        "threshold": "10.00",
+        "threshold_currency": "USD",
+        "revision": 2,
+        "severity": "High",
+        "enabled": true,
+        "status": "Active"
+      }
+    ],
+    "expected_supported": [],
+    "expected_supported_citations": {},
+    "expected_not_supported": [],
+    "expected_rule_breach": false,
+    "expected_inconclusive": ["Policy threshold breach", "Source data anomaly", "Configuration change"],
+    "expected_inconclusive_citations": {
+      "Policy threshold breach": ["rule-configured-rule-total-at-active-ABS_GT-threshold", "total-configured-rule-total-at-active-ABS_GT-threshold"],
+      "Source data anomaly": ["source-0", "total-configured-rule-total-at-active-ABS_GT-threshold"],
+      "Configuration change": ["rule-configured-rule-total-at-active-ABS_GT-threshold"]
+    }
+  },
+  {
+    "id": "configured-rule-negative-total-over-absolute-threshold",
+    "exception_type": "CONFIGURED_RULE_VARIANCE",
+    "detection_rule_id": "rule-configured-rule-negative-total-over-absolute-threshold",
+    "amount": "12.50",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Return",
+        "amount": "-12.50",
+        "ref": "receipt-configured-rule-negative-total-over-absolute-threshold",
+        "payload": {
+          "receipt_id": "receipt-configured-rule-negative-total-over-absolute-threshold",
+          "control": "cash"
+        }
+      }
+    ],
+    "store_day": {
+      "audit_version": 5,
+      "status": "Auditing",
+      "totals_stale": false
+    },
+    "totals": [
+      {
+        "total_id": "total-configured-rule-negative-total-over-absolute-threshold",
+        "name": "CASH",
+        "level": "Store",
+        "definition_id": "definition-cash-control",
+        "definition_revision": 3,
+        "calculated": "-12.50",
+        "declared": "0.00",
+        "variance": "-12.50",
+        "comparison_status": "VALUE_MISMATCH",
+        "currency": "USD"
+      }
+    ],
+    "configured_rules": [
+      {
+        "id": "rule-configured-rule-negative-total-over-absolute-threshold",
+        "name": "Cash control variance boundary",
+        "total_name": "CASH",
+        "start_date": "2026-01-01",
+        "end_date": null,
+        "location_traits": [],
+        "execution_order": 10,
+        "stop_processing": false,
+        "balance_level": "Store",
+        "comparison": "ABS_GT",
+        "threshold": "10.00",
+        "threshold_currency": "USD",
+        "revision": 2,
+        "severity": "High",
+        "enabled": true,
+        "status": "Active"
+      }
+    ],
+    "expected_supported": ["Policy threshold breach"],
+    "expected_supported_citations": {
+      "Policy threshold breach": ["rule-configured-rule-negative-total-over-absolute-threshold", "total-configured-rule-negative-total-over-absolute-threshold"]
+    },
+    "expected_not_supported": [],
+    "expected_rule_breach": true,
+    "expected_inconclusive": ["Source data anomaly", "Configuration change"],
+    "expected_inconclusive_citations": {
+      "Source data anomaly": ["source-0", "total-configured-rule-negative-total-over-absolute-threshold"],
+      "Configuration change": ["rule-configured-rule-negative-total-over-absolute-threshold"]
+    }
+  },
+  {
+    "id": "sku_not_found-reference-updated-after-case-detection",
+    "exception_type": "SKU_NOT_FOUND",
+    "amount": "8.00",
+    "case_created_at": "2026-10-01T10:00:00+00:00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "8.00",
+        "ref": "receipt-late-catalog-item",
+        "payload": {
+          "receipt_id": "receipt-late-catalog-item",
+          "lines": [
+            {
+              "item_code": "SKU-LATE",
+              "description": "Catalog item added after detection",
+              "quantity": "1",
+              "unit_price": "8.00",
+              "gross_amount": "8.00"
+            }
+          ],
+          "tenders": [
+            {
+              "tender_type": "Cash",
+              "amount": "8.00",
+              "reference": "receipt-late-catalog-item"
+            }
+          ]
+        },
+        "tenders": [
+          {
+            "type": "Cash",
+            "amount": "8.00",
+            "reference": "receipt-late-catalog-item"
+          }
+        ],
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-LATE",
+            "description": "Catalog item added after detection",
+            "quantity": "1",
+            "unit_price": "8.00",
+            "gross_amount": "8.00"
+          }
+        ]
+      }
+    ],
+    "catalog_items": [
+      {
+        "code": "SKU-LATE",
+        "name": "Catalog item added after detection",
+        "active": true,
+        "updated_at": "2026-10-02T10:00:00+00:00"
+      }
+    ],
+    "catalog_sync_state": {
+      "generation": 8,
+      "applied_generation": 8
+    },
+    "expected_catalog_status": "applied_snapshot",
+    "expected_catalog_items": {
+      "SKU-LATE": "active"
+    },
+    "expected_catalog_reference_timing": {
+      "SKU-LATE": true
+    },
+    "expected_supported": [],
+    "expected_contradicted": ["Item exists but is inactive"],
+    "expected_contradicted_citations": {
+      "Item exists but is inactive": ["catalog-reference-0"]
+    },
+    "expected_inconclusive": ["Product missing from the Product table"],
+    "expected_inconclusive_citations": {
+      "Product missing from the Product table": ["line-0-0", "catalog-reference-0"]
+    },
+    "expected_recommendation_action": "Manual Review",
+    "expected_recommendation_workflow": "Verify the Product code, status, and effective date. If the POS code is wrong, propose correction to a confirmed Product. If it is valid but absent, the Product steward creates it in ERP and syncs it, then revalidate. Recalculate totals and re-audit after the approved change.",
+    "expected_not_supported": ["Item keyed with no SKU"]
+  },
+  {
+    "id": "void_no_orig-original-arrives-after-detection-exact-register-match",
+    "exception_type": "VOID_NO_ORIG",
+    "amount": "0.00",
+    "case_created_at": "2026-10-01T10:00:00+00:00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "24.00",
+        "ref": "receipt-sale-arrived-late",
+        "transaction_number": "49",
+        "register_id": "R1",
+        "event_time": "2026-10-01T09:45:00+00:00",
+        "received_at": "2026-10-01T10:15:00+00:00",
+        "payload": {
+          "receipt_id": "receipt-sale-arrived-late",
+          "register": "R1",
+          "transaction_number": "49"
+        }
+      }
+    ],
+    "register_events": [
+      {
+        "event_type": "void",
+        "register_id": "R1",
+        "transaction_number": "50",
+        "original_transaction_number": "49",
+        "original_register_id": "R1",
+        "reason_code": null,
+        "amount": "0.00"
+      }
+    ],
+    "expected_late_source_ids": ["source-0"],
+    "expected_original_lookup_status": "found_unique",
+    "expected_original_transaction_ids": ["transaction-0"],
+    "expected_original_source_ids": ["source-0"],
+    "expected_supported": [],
+    "expected_contradicted": ["Original transaction missing from the feed"],
+    "expected_contradicted_citations": {
+      "Original transaction missing from the feed": ["transaction-0", "source-0"]
+    },
+    "expected_inconclusive": ["Original number or register keyed wrongly"],
+    "expected_inconclusive_citations": {
+      "Original number or register keyed wrongly": ["register-event-0", "transaction-0"]
+    },
+    "expected_not_supported": []
+  },
+  {
+    "id": "void_no_orig-same-number-on-other-register-is-not-a-match",
+    "exception_type": "VOID_NO_ORIG",
+    "amount": "0.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "24.00",
+        "ref": "receipt-other-register-candidate",
+        "transaction_number": "49",
+        "register_id": "R2",
+        "event_time": "2026-10-01T09:45:00+00:00",
+        "payload": {
+          "receipt_id": "receipt-other-register-candidate",
+          "register": "R2",
+          "transaction_number": "49"
+        }
+      }
+    ],
+    "register_events": [
+      {
+        "event_type": "void",
+        "register_id": "R1",
+        "transaction_number": "50",
+        "original_transaction_number": "49",
+        "original_register_id": "R1",
+        "reason_code": null,
+        "amount": "0.00"
+      }
+    ],
+    "expected_original_lookup_status": "not_found_in_current_feed",
+    "expected_original_transaction_ids": [],
+    "expected_original_source_ids": [],
+    "expected_other_register_candidate_ids": ["transaction-0"],
+    "expected_supported": [],
+    "expected_not_supported": [],
+    "expected_inconclusive": ["Original transaction missing from the feed", "Original number or register keyed wrongly"],
+    "expected_inconclusive_citations": {
+      "Original transaction missing from the feed": ["register-event-0", "transaction-0"],
+      "Original number or register keyed wrongly": ["register-event-0", "transaction-0"]
+    }
+  },
+  {
+    "id": "missing_tran-late-transaction-fills-current-sequence-gap",
+    "exception_type": "MISSING_TRAN",
+    "amount": "0.00",
+    "case_created_at": "2026-10-01T10:00:00+00:00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "12.00",
+        "ref": "GAP-101",
+        "register_id": "R1",
+        "transaction_number": "101",
+        "event_time": "2026-10-01T09:40:00+00:00",
+        "payload": {
+          "register_id": "R1",
+          "transaction_number": "101"
+        }
+      },
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "3.00",
+        "ref": "GAP-102-LATE",
+        "register_id": "R1",
+        "transaction_number": "102",
+        "event_time": "2026-10-01T09:45:00+00:00",
+        "received_at": "2026-10-01T10:15:00+00:00",
+        "payload": {
+          "register_id": "R1",
+          "transaction_number": "102",
+          "delivery": "late poll"
+        }
+      },
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "15.00",
+        "ref": "GAP-103",
+        "register_id": "R1",
+        "transaction_number": "103",
+        "event_time": "2026-10-01T09:50:00+00:00",
+        "payload": {
+          "register_id": "R1",
+          "transaction_number": "103"
+        }
+      }
+    ],
+    "expected_late_source_ids": ["source-1"],
+    "expected_sequence_scan_status": "no_internal_gaps_in_observed_records",
+    "expected_sequence_gaps": {},
+    "expected_supported": [],
+    "expected_inconclusive": ["Transaction not polled from the register", "Training or aborted transaction numbers", "Register journal gap"],
+    "expected_inconclusive_citations": {
+      "Transaction not polled from the register": ["source-0", "source-1", "source-2"],
+      "Training or aborted transaction numbers": ["source-0", "source-1", "source-2"],
+      "Register journal gap": ["source-0", "source-1", "source-2"]
+    },
+    "expected_not_supported": []
+  },
+  {
+    "id": "missing_tran-audited-dismissal-keeps-gap-visible",
+    "exception_type": "MISSING_TRAN",
+    "amount": "0.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "12.00",
+        "ref": "GAP-DISMISSED-101",
+        "register_id": "R1",
+        "transaction_number": "101",
+        "payload": {
+          "register_id": "R1",
+          "transaction_number": "101"
+        }
+      },
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "15.00",
+        "ref": "GAP-DISMISSED-103",
+        "register_id": "R1",
+        "transaction_number": "103",
+        "payload": {
+          "register_id": "R1",
+          "transaction_number": "103"
+        }
+      }
+    ],
+    "store_day": {
+      "audit_version": 1
+    },
+    "sequence_gap_decisions": [
+      {
+        "event_type": "REGISTER_SEQUENCE_GAP_DISMISSED",
+        "register_id": "R1",
+        "transaction_number": 102,
+        "reason": "POS confirmed number 102 was intentionally unused",
+        "actor": "finance.user",
+        "decided_at": "2026-10-01T11:00:00+00:00"
+      }
+    ],
+    "expected_sequence_scan_status": "current_gaps_dismissed",
+    "expected_sequence_gaps": {
+      "R1": []
+    },
+    "expected_sequence_dismissals": {
+      "R1": {
+        "102": {
+          "reason": "POS confirmed number 102 was intentionally unused",
+          "actor": "finance.user"
+        }
+      }
+    },
+    "expected_supported": [],
+    "expected_not_supported": [],
+    "expected_inconclusive": ["Transaction not polled from the register", "Training or aborted transaction numbers", "Register journal gap"],
+    "expected_inconclusive_citations": {
+      "Transaction not polled from the register": ["source-0", "source-1", "sequence-gap-decision-0"],
+      "Training or aborted transaction numbers": ["source-0", "source-1", "sequence-gap-decision-0"],
+      "Register journal gap": ["source-0", "source-1", "sequence-gap-decision-0"]
+    }
+  },
+  {
+    "id": "missing_tran-restored-gap-reappears-as-active",
+    "exception_type": "MISSING_TRAN",
+    "amount": "0.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "12.00",
+        "ref": "GAP-RESTORED-101",
+        "register_id": "R1",
+        "transaction_number": "101",
+        "payload": {
+          "register_id": "R1",
+          "transaction_number": "101"
+        }
+      },
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "15.00",
+        "ref": "GAP-RESTORED-103",
+        "register_id": "R1",
+        "transaction_number": "103",
+        "payload": {
+          "register_id": "R1",
+          "transaction_number": "103"
+        }
+      }
+    ],
+    "store_day": {
+      "audit_version": 1
+    },
+    "sequence_gap_decisions": [
+      {
+        "event_type": "REGISTER_SEQUENCE_GAP_DISMISSED",
+        "register_id": "R1",
+        "transaction_number": 102,
+        "reason": "POS initially reported the number was reserved",
+        "actor": "finance.user",
+        "decided_at": "2026-10-01T11:00:00+00:00"
+      },
+      {
+        "event_type": "REGISTER_SEQUENCE_GAP_RESTORED",
+        "register_id": "R1",
+        "transaction_number": 102,
+        "reason": "POS confirmed a transaction was expected",
+        "actor": "finance.reviewer",
+        "decided_at": "2026-10-01T12:00:00+00:00"
+      }
+    ],
+    "expected_sequence_scan_status": "active_gaps_found",
+    "expected_sequence_gaps": {
+      "R1": [102]
+    },
+    "expected_sequence_restorations": {
+      "R1": {
+        "102": {
+          "reason": "POS confirmed a transaction was expected",
+          "actor": "finance.reviewer"
+        }
+      }
+    },
+    "expected_supported": [],
+    "expected_not_supported": [],
+    "expected_inconclusive": ["Transaction not polled from the register", "Training or aborted transaction numbers", "Register journal gap"],
+    "expected_inconclusive_citations": {
+      "Transaction not polled from the register": ["source-0", "source-1", "sequence-gap-decision-1"],
+      "Training or aborted transaction numbers": ["source-0", "source-1", "sequence-gap-decision-1"],
+      "Register journal gap": ["source-0", "source-1", "sequence-gap-decision-1"]
+    }
+  },
+  {
+    "id": "duplicate-sales-no-evidence-no-cause",
+    "exception_type": "DUPLICATE_SALES",
+    "amount": "120.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["POS retransmission", "Operator double-entry"]
+  },
+  {
+    "id": "missing-refund-no-evidence-no-cause",
+    "exception_type": "MISSING_REFUND",
+    "amount": "25.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Refund rejected by processor", "Refund not submitted", "Late refund"]
+  },
+  {
+    "id": "missing-transaction-no-evidence-no-cause",
+    "exception_type": "MISSING_TRAN",
+    "amount": "0.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Transaction not polled from the register", "Training or aborted transaction numbers", "Register journal gap"]
+  },
+  {
+    "id": "unmatched-sale-no-evidence-no-cause",
+    "exception_type": "UNMATCHED_SALE",
+    "amount": "35.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Capture not submitted", "Processor file missing"]
+  },
+  {
+    "id": "shopify-order-financial-revision-quarantined",
+    "exception_type": "SHOPIFY_ORDER_REVISION_REVIEW",
+    "amount": "0.00",
+    "records": [
+      {
+        "source": "Shopify",
+        "type": "Order",
+        "amount": "40.00",
+        "ref": "4105",
+        "event_time": "2026-10-01T09:00:00+00:00",
+        "payload": {
+          "record_type": "Order",
+          "source_record_id": "4105",
+          "event_time": "2026-10-01T09:00:00+00:00",
+          "amount": "40.00",
+          "currency": "USD",
+          "payment_reference": "4105",
+          "financial_status": "paid",
+          "cancelled_at": null,
+          "cancel_reason": null,
+          "lines": [
+            {
+              "item_code": "SKU-4105",
+              "quantity": "1",
+              "price": "40.00"
+            }
+          ]
+        }
+      }
+    ],
+    "shopify_order_revisions": [
+      {
+        "id": "shopify-revision-4105",
+        "transaction_index": 0,
+        "received_at": "2026-10-02T10:00:00+00:00",
+        "payload": {
+          "record_type": "Order",
+          "source_record_id": "4105",
+          "event_time": "2026-10-01T09:00:00+00:00",
+          "amount": "40.00",
+          "currency": "USD",
+          "payment_reference": "4105",
+          "financial_status": "voided",
+          "cancelled_at": "2026-10-02T09:50:00+00:00",
+          "cancel_reason": "customer",
+          "lines": [
+            {
+              "item_code": "SKU-4105",
+              "quantity": "1",
+              "price": "40.00"
+            }
+          ]
+        }
+      }
+    ],
+    "expected_supported": ["An order's amount, line details, tax, discount, tender, financial status, or cancellation state changed after its initial import"],
+    "expected_supported_citations": {
+      "An order's amount, line details, tax, discount, tender, financial status, or cancellation state changed after its initial import": ["shopify-revision-4105"]
+    },
+    "expected_inconclusive": ["A stale or out-of-order source snapshot needs comparison against the canonical transaction"],
+    "expected_inconclusive_citations": {
+      "A stale or out-of-order source snapshot needs comparison against the canonical transaction": ["shopify-revision-4105"]
+    },
+    "expected_not_supported": [],
+    "expected_investigation_status": "Awaiting Evidence",
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_missing_evidence": ["Settlement status"]
+  },
+  {
+    "id": "shopify-order-revision-no-evidence-no-claim",
+    "exception_type": "SHOPIFY_ORDER_REVISION_REVIEW",
+    "amount": "0.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["An order's amount, line details, tax, discount, tender, financial status, or cancellation state changed after its initial import", "A stale or out-of-order source snapshot needs comparison against the canonical transaction"]
+  },
+  {
+    "id": "shopify-order-revision-amount-change-settlement-unknown",
+    "exception_type": "SHOPIFY_ORDER_REVISION_REVIEW",
+    "amount": "10.00",
+    "records": [
+      {
+        "source": "Shopify",
+        "type": "Order",
+        "amount": "40.00",
+        "ref": "4207",
+        "event_time": "2026-10-01T11:00:00+00:00",
+        "payload": {
+          "record_type": "Order",
+          "source_record_id": "4207",
+          "event_time": "2026-10-01T11:00:00+00:00",
+          "amount": "40.00",
+          "currency": "USD",
+          "payment_reference": "4207",
+          "financial_status": "paid",
+          "cancelled_at": null,
+          "lines": [
+            {
+              "item_code": "SKU-4207",
+              "quantity": "1",
+              "price": "40.00"
+            }
+          ]
+        }
+      }
+    ],
+    "shopify_order_revisions": [
+      {
+        "id": "shopify-revision-4207",
+        "transaction_index": 0,
+        "received_at": "2026-10-02T12:00:00+00:00",
+        "payload": {
+          "record_type": "Order",
+          "source_record_id": "4207",
+          "event_time": "2026-10-01T11:00:00+00:00",
+          "amount": "50.00",
+          "currency": "USD",
+          "payment_reference": "4207",
+          "financial_status": "paid",
+          "cancelled_at": null,
+          "lines": [
+            {
+              "item_code": "SKU-4207",
+              "quantity": "1",
+              "price": "50.00"
+            }
+          ]
+        }
+      }
+    ],
+    "expected_supported": ["An order's amount, line details, tax, discount, tender, financial status, or cancellation state changed after its initial import"],
+    "expected_supported_citations": {
+      "An order's amount, line details, tax, discount, tender, financial status, or cancellation state changed after its initial import": ["shopify-revision-4207"]
+    },
+    "expected_inconclusive": ["A stale or out-of-order source snapshot needs comparison against the canonical transaction"],
+    "expected_inconclusive_citations": {
+      "A stale or out-of-order source snapshot needs comparison against the canonical transaction": ["shopify-revision-4207"]
+    },
+    "expected_not_supported": [],
+    "expected_investigation_status": "Awaiting Evidence",
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_missing_evidence": ["Settlement status"]
+  },
+  {
+    "id": "item-detail-missing-pos-header-with-no-lines",
+    "exception_type": "ITEM_DETAIL_MISSING",
+    "amount": "113.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "113.00",
+        "ref": "receipt-no-lines",
+        "payload": {
+          "receipt_id": "receipt-no-lines",
+          "lines": [],
+          "tenders": [
+            {
+              "type": "Cash",
+              "amount": "113.00",
+              "reference": "receipt-no-lines"
+            }
+          ]
+        },
+        "lines": [],
+        "tenders": [
+          {
+            "type": "Cash",
+            "amount": "113.00",
+            "reference": "receipt-no-lines"
+          }
+        ]
+      }
+    ],
+    "expected_supported": ["The selling system sent the transaction without item lines"],
+    "expected_supported_citations": {
+      "The selling system sent the transaction without item lines": ["source-0"]
+    },
+    "expected_contradicted": ["The source mapping omitted the item lines"],
+    "expected_contradicted_citations": {
+      "The source mapping omitted the item lines": ["source-0"]
+    },
+    "expected_inconclusive": [],
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_workflow": "The POS header has no item lines. Keep the cause unverified until complete receipt detail and POS line delivery arrive through source synchronization. Do not invent a Product or line amount. Once source evidence supports the recovered lines, re-audit the transaction, re-total the Store Day, and review any newly exposed Product, tax, or tender findings before closing.",
+    "expected_not_supported": []
+  },
+  {
+    "id": "item-detail-missing-with-no-source-evidence",
+    "exception_type": "ITEM_DETAIL_MISSING",
+    "amount": "0.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["The selling system sent the transaction without item lines", "The source mapping omitted the item lines"],
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_workflow": "The original POS record and receipt are unavailable, so the cause is unknown. Keep the case open until complete transaction detail arrives through source synchronization; do not invent Product lines. Re-audit and re-total after supported detail arrives."
+  },
+  {
+    "id": "register-not-found-pos-id-absent-from-active-references",
+    "exception_type": "REGISTER_NOT_FOUND",
+    "amount": "12.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "12.00",
+        "ref": "receipt-register-unknown",
+        "register_id": "REG-UNKNOWN",
+        "cashier_id": "CASHIER-1",
+        "payload": {
+          "register_id": "REG-UNKNOWN",
+          "cashier_id": "CASHIER-1"
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-1",
+            "quantity": "1",
+            "unit_price": "12.00",
+            "gross_amount": "12.00"
+          }
+        ],
+        "tenders": [
+          {
+            "type": "Cash",
+            "amount": "12.00",
+            "reference": "receipt-register-unknown"
+          }
+        ]
+      }
+    ],
+    "register_references": [
+      {
+        "code": "REG-1",
+        "name": "Register 1",
+        "active": true
+      }
+    ],
+    "expected_register_cashier": {
+      "register": "not_found",
+      "cashier": "not_configured"
+    },
+    "expected_supported": ["The POS record contains a register ID not present in the active Register references"],
+    "expected_supported_citations": {
+      "The POS record contains a register ID not present in the active Register references": ["source-0", "transaction-0"]
+    },
+    "expected_inconclusive": ["The POS register mapping is incorrect"],
+    "expected_inconclusive_citations": {
+      "The POS register mapping is incorrect": ["source-0"]
+    },
+    "expected_not_supported": [],
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_workflow": "Confirm the POS register ID and active Register references. If the source mapping is wrong, correct it through the approved source process; if the reference is missing, ask its authorized owner to maintain it with the correct effective dates. Then re-audit the transaction and recalculate the Store Day. Keep the case open until the reference is valid on the business date and the transaction passes."
+  },
+  {
+    "id": "register-not-found-with-no-evidence",
+    "exception_type": "REGISTER_NOT_FOUND",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["The POS record contains a register ID not present in the active Register references", "The Register reference is missing or inactive", "The POS register mapping is incorrect"]
+  },
+  {
+    "id": "cashier-not-found-pos-id-absent-from-active-references",
+    "exception_type": "CASHIER_NOT_FOUND",
+    "amount": "12.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "12.00",
+        "ref": "receipt-cashier-unknown",
+        "register_id": "REG-1",
+        "cashier_id": "CASHIER-UNKNOWN",
+        "payload": {
+          "register_id": "REG-1",
+          "cashier_id": "CASHIER-UNKNOWN"
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-1",
+            "quantity": "1",
+            "unit_price": "12.00",
+            "gross_amount": "12.00"
+          }
+        ],
+        "tenders": [
+          {
+            "type": "Cash",
+            "amount": "12.00",
+            "reference": "receipt-cashier-unknown"
+          }
+        ]
+      }
+    ],
+    "cashier_references": [
+      {
+        "code": "CASHIER-1",
+        "name": "Cashier 1",
+        "active": true
+      }
+    ],
+    "expected_register_cashier": {
+      "register": "not_configured",
+      "cashier": "not_found"
+    },
+    "expected_supported": ["The POS record contains a cashier ID not present in the active Cashier references"],
+    "expected_supported_citations": {
+      "The POS record contains a cashier ID not present in the active Cashier references": ["source-0", "transaction-0"]
+    },
+    "expected_inconclusive": ["The POS cashier mapping is incorrect"],
+    "expected_inconclusive_citations": {
+      "The POS cashier mapping is incorrect": ["source-0"]
+    },
+    "expected_not_supported": [],
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_workflow": "Confirm the POS cashier ID and active Cashier references. If the source mapping is wrong, correct it through the approved source process; if the reference is missing, ask its authorized owner to maintain it with the correct effective dates. Then re-audit the transaction and recalculate the Store Day. Keep the case open until the reference is valid on the business date and the transaction passes."
+  },
+  {
+    "id": "cashier-not-found-with-no-evidence",
+    "exception_type": "CASHIER_NOT_FOUND",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["The POS record contains a cashier ID not present in the active Cashier references", "The Cashier reference is missing or inactive", "The POS cashier mapping is incorrect"]
+  },
+  {
+    "id": "store-not-found-pos-id-absent-from-active-references",
+    "exception_type": "STORE_NOT_FOUND",
+    "amount": "12.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "12.00",
+        "ref": "receipt-store-unknown",
+        "register_id": "REG-1",
+        "cashier_id": "CASHIER-1",
+        "payload": {
+          "store_id": "STORE-UNKNOWN",
+          "register_id": "REG-1",
+          "cashier_id": "CASHIER-1"
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-1",
+            "quantity": "1",
+            "unit_price": "12.00",
+            "gross_amount": "12.00"
+          }
+        ],
+        "tenders": [
+          {
+            "type": "Cash",
+            "amount": "12.00",
+            "reference": "receipt-store-unknown"
+          }
+        ]
+      }
+    ],
+    "store_references": [
+      {
+        "code": "STORE-OTHER",
+        "name": "Other store",
+        "active": true,
+        "attributes": {
+          "effective_from": "2026-01-01"
+        }
+      }
+    ],
+    "expected_store_reference_statuses": {
+      "not_found": 1
+    },
+    "expected_supported": ["The POS store code is not present in the maintained Store references"],
+    "expected_supported_citations": {
+      "The POS store code is not present in the maintained Store references": ["source-0", "transaction-0"]
+    },
+    "expected_inconclusive": ["The source store mapping is incorrect"],
+    "expected_inconclusive_citations": {
+      "The source store mapping is incorrect": ["source-0"]
+    },
+    "expected_not_supported": ["The Store reference is inactive or not effective on the business date"],
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_workflow": "Compare the exact POS store code with maintained Store references. The active catalog does not contain this code. Ask the authorized setup owner to sync or correct Store data; do not infer another store. Confirm approved dates cover the sale date, then rerun audit and re-total the Store Day before Finance rechecks closure."
+  },
+  {
+    "id": "store-not-found-inactive-reference",
+    "exception_type": "STORE_NOT_FOUND",
+    "amount": "12.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "12.00",
+        "ref": "receipt-store-inactive",
+        "register_id": "REG-1",
+        "cashier_id": "CASHIER-1",
+        "payload": {
+          "store_id": "CASE-STORE",
+          "register_id": "REG-1",
+          "cashier_id": "CASHIER-1"
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-1",
+            "quantity": "1",
+            "unit_price": "12.00",
+            "gross_amount": "12.00"
+          }
+        ],
+        "tenders": [
+          {
+            "type": "Cash",
+            "amount": "12.00",
+            "reference": "receipt-store-inactive"
+          }
+        ]
+      }
+    ],
+    "store_references": [
+      {
+        "code": "CASE-STORE",
+        "name": "Inactive store",
+        "active": false,
+        "attributes": {
+          "effective_from": "2026-10-01",
+          "effective_to": "2026-10-01"
+        }
+      }
+    ],
+    "expected_store_reference_statuses": {
+      "inactive": 1
+    },
+    "expected_store_date_validity": {
+      "true": 1
+    },
+    "expected_supported": ["The Store reference is inactive or not effective on the business date"],
+    "expected_supported_citations": {
+      "The Store reference is inactive or not effective on the business date": ["source-0", "transaction-0"]
+    },
+    "expected_inconclusive": ["The source store mapping is incorrect"],
+    "expected_inconclusive_citations": {
+      "The source store mapping is incorrect": ["source-0"]
+    },
+    "expected_not_supported": ["The POS store code is not present in the maintained Store references"],
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_workflow": "The Store code exists but its reference is inactive for this sale. Ask the authorized setup owner to confirm the correct source and approved effective dates. Do not remap the transaction from nearby records. After setup is corrected, rerun audit and re-total the Store Day; Finance closes only when the reference is valid on the business date and the transaction passes."
+  },
+  {
+    "id": "store-not-found-with-no-evidence",
+    "exception_type": "STORE_NOT_FOUND",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["The POS store code is not present in the maintained Store references", "The Store reference is inactive or not effective on the business date", "The source store mapping is incorrect"],
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_workflow": "Retrieve the original POS transaction and the Store reference state for its business date. Do not recommend a replacement Store code without source evidence."
+  },
+  {
+    "id": "discount-exceeds-item-price-line-allocation",
+    "exception_type": "DISCOUNT_EXCEEDS_ITEM_PRICE",
+    "amount": "0.01",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "10.00",
+        "ref": "receipt-over-discount",
+        "payload": {
+          "receipt_id": "receipt-over-discount"
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-OVER",
+            "quantity": "1",
+            "unit_price": "10.00",
+            "gross_amount": "10.00"
+          }
+        ],
+        "discounts": [
+          {
+            "line_no": 1,
+            "kind": "Coupon",
+            "code": "COUPON-OVER",
+            "description": "Line allocation",
+            "amount": "10.01"
+          }
+        ]
+      }
+    ],
+    "expected_supported": ["Discount allocation exceeds the recorded gross value of the item line"],
+    "expected_supported_citations": {
+      "Discount allocation exceeds the recorded gross value of the item line": ["source-0", "line-0-0", "discount-0-0"]
+    },
+    "expected_inconclusive": ["Discount or item detail was mapped to the wrong line"],
+    "expected_inconclusive_citations": {
+      "Discount or item detail was mapped to the wrong line": ["source-0", "line-0-0", "discount-0-0"]
+    },
+    "expected_not_supported": [],
+    "expected_recommendation_action": "Manual Review",
+    "expected_recommendation_workflow": "Compare the receipt, item line, and discounts allocated to that same line. Confirm the promotion and mapping before proposing a correction; require independent approval, re-audit the transaction, and re-total the Store Day. An amount over the item price is a review signal, not proof of intent."
+  },
+  {
+    "id": "discount-exceeds-item-price-no-evidence",
+    "exception_type": "DISCOUNT_EXCEEDS_ITEM_PRICE",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Discount allocation exceeds the recorded gross value of the item line", "Discount or item detail was mapped to the wrong line"],
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_workflow": "Retrieve the item line and line-allocated discount detail. Do not conclude that a discount exceeded the price or guess the promotion mapping without those records."
+  },
+  {
+    "id": "discount-exceeds-transaction-total-coupon",
+    "exception_type": "DISCOUNT_EXCEEDS_TRANSACTION",
+    "amount": "20.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "100.00",
+        "ref": "receipt-coupon-over-total",
+        "payload": {
+          "receipt_id": "receipt-coupon-over-total"
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-COUPON-OVER",
+            "quantity": "1",
+            "unit_price": "220.00",
+            "gross_amount": "220.00"
+          }
+        ],
+        "discounts": [
+          {
+            "kind": "Coupon",
+            "code": "CPN-70",
+            "amount": "70.00"
+          },
+          {
+            "kind": "Coupon",
+            "code": "CPN-50",
+            "amount": "50.00"
+          }
+        ],
+        "tenders": [
+          {
+            "type": "Cash",
+            "amount": "100.00",
+            "reference": "PAY-COUPON-OVER"
+          }
+        ]
+      }
+    ],
+    "expected_supported": ["Recorded discount total exceeds the transaction amount"],
+    "expected_supported_citations": {
+      "Recorded discount total exceeds the transaction amount": ["source-0", "discount-0-0", "discount-0-1"]
+    },
+    "expected_inconclusive": [],
+    "expected_not_supported": [],
+    "expected_recommendation_action": "Manual Review",
+    "expected_recommendation_workflow": "Compare the full POS transaction with its coupon and discount records. The recorded discounts exceed the transaction amount by $20.00. Keep the finding unverified until conflicting source detail is corrected and synchronized; do not alter the discount or infer customer intent."
+  },
+  {
+    "id": "return-reference-missing-from-source",
+    "exception_type": "RETURN_REF_REQ",
+    "amount": "25.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Return",
+        "amount": "-25.00",
+        "ref": "return-no-original-reference",
+        "payload": {
+          "receipt_id": "return-no-original-reference"
+        }
+      }
+    ],
+    "expected_supported": ["The return source did not include the original-sale reference"],
+    "expected_supported_citations": {
+      "The return source did not include the original-sale reference": ["source-0"]
+    },
+    "expected_inconclusive": ["The POS source mapping omitted the reference"],
+    "expected_inconclusive_citations": {
+      "The POS source mapping omitted the reference": ["source-0"]
+    },
+    "expected_not_supported": [],
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_workflow": "The Return lacks an original-sale reference. Keep it unlinked until the exact reference arrives in corrected receipt or POS source data. Do not infer or attach a candidate Sale. Validate the corrected Return, re-audit, and keep the case open until the exact reference is present."
+  },
+  {
+    "id": "return-reference-supplied-sale-link-unresolved",
+    "exception_type": "RETURN_LINK_UNRESOLVED",
+    "amount": "25.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Return",
+        "amount": "-25.00",
+        "ref": "return-ref-unlinked",
+        "original_reference": "SALE-404",
+        "transaction_number": "R-204",
+        "register_id": "R1",
+        "payload": {
+          "original_transaction_number": "SALE-404",
+          "receipt_id": "return-ref-unlinked"
+        }
+      }
+    ],
+    "expected_supported": ["The Return has a supplied original-sale reference but no linked Sale is established"],
+    "expected_supported_citations": {
+      "The Return has a supplied original-sale reference but no linked Sale is established": ["source-0"]
+    },
+    "expected_inconclusive": ["The referenced sale is not present in current Sales Audit data", "The original-sale reference may be incorrect or from another source", "Cross-Store matching is not approved or the exact reference has multiple candidates"],
+    "expected_inconclusive_citations": {
+      "The referenced sale is not present in current Sales Audit data": ["source-0"],
+      "The original-sale reference may be incorrect or from another source": ["source-0"],
+      "Cross-Store matching is not approved or the exact reference has multiple candidates": ["source-0"]
+    },
+    "expected_not_supported": ["The Return omitted its original-sale reference"],
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_workflow": "Compare the exact supplied reference and source system with available Sale records. Keep the link unverified until matching Sale records are synchronized or Finance confirms the cross-Store policy. Do not infer a link; rerun the audit only after fresh evidence establishes one exact approved Sale."
+  },
+  {
+    "id": "return-link-unresolved-no-evidence-control",
+    "exception_type": "RETURN_LINK_UNRESOLVED",
+    "amount": "25.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["The Return has a supplied original-sale reference but no linked Sale is established", "The referenced sale is not present in current Sales Audit data", "The original-sale reference may be incorrect or from another source", "Cross-Store matching is not approved or the exact reference has multiple candidates", "The Return omitted its original-sale reference"],
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_workflow": "Retrieve the exact Return source record and original-sale reference before making a cause claim. Do not guess or attach a nearby Sale."
+  },
+  {
+    "id": "return-reference-required-no-evidence",
+    "exception_type": "RETURN_REF_REQ",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["The return source did not include the original-sale reference", "The POS source mapping omitted the reference"],
+    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_workflow": "Retrieve the original return source record before concluding why the original-sale reference is missing. Do not guess or link a sale from nearby transactions."
+  },
+  {
+    "id": "future-dated-transaction-relative-to-store-local-intake-date",
+    "exception_type": "FUTURE_DATED_TRANSACTION",
+    "business_date": "2026-10-02",
+    "amount": "25.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "25.00",
+        "ref": "POS-TXN-204",
+        "event_time": "2026-10-01T09:15:00+00:00",
+        "received_at": "2026-10-01T10:00:00+00:00",
+        "payload": {
+          "store_id": "S1",
+          "business_date": "2026-10-02"
+        }
+      }
+    ],
+    "store_references": [
+      {
+        "case_store": true,
+        "name": "Store 1",
+        "attributes": {
+          "iana_timezone": "America/Los_Angeles",
+          "source": "ERP"
+        }
+      }
+    ],
+    "expected_store_reference_statuses": {
+      "active": 1
+    },
+    "expected_store_local_intake_date": "2026-10-01",
+    "expected_supported": ["The source assigned a business date later than the Store-local date when the transaction was received"],
+    "expected_supported_citations": {
+      "The source assigned a business date later than the Store-local date when the transaction was received": ["source-0", "store-reference-0"]
+    },
+    "expected_not_supported": []
+  },
+  {
+    "id": "future-dated-transaction-without-source-or-store-evidence",
+    "exception_type": "FUTURE_DATED_TRANSACTION",
+    "amount": "25.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["The source assigned a business date later than the Store-local date when the transaction was received"]
+  },
+  {
+    "id": "excessive-voids-count-review-without-intent-inference",
+    "exception_type": "EXCESSIVE_VOIDS",
+    "amount": "0.00",
+    "detection_rule_id": "POS-POST-VOID-COUNT-7",
+    "register_events": [
+      {
+        "event_type": "post_void",
+        "register_id": "REG-1",
+        "cashier_id": "CASHIER-7",
+        "transaction_number": "V-101",
+        "original_transaction_number": "T-081",
+        "reason_code": "PRICE_CORRECTION",
+        "amount": "0.00",
+        "audit_code": "EXCESSIVE_VOIDS",
+        "audit_rule_id": "POS-POST-VOID-COUNT-7",
+        "audit_rule_name": "Post-void count review"
+      },
+      {
+        "event_type": "post_void",
+        "register_id": "REG-1",
+        "cashier_id": "CASHIER-7",
+        "transaction_number": "V-102",
+        "original_transaction_number": "T-082",
+        "reason_code": "PRICE_CORRECTION",
+        "amount": "0.00",
+        "audit_code": "EXCESSIVE_VOIDS",
+        "audit_rule_id": "POS-POST-VOID-COUNT-7",
+        "audit_rule_name": "Post-void count review"
+      },
+      {
+        "event_type": "post_void",
+        "register_id": "REG-1",
+        "cashier_id": "CASHIER-7",
+        "transaction_number": "V-103",
+        "original_transaction_number": "T-083",
+        "reason_code": "PRICE_CORRECTION",
+        "amount": "0.00",
+        "audit_code": "EXCESSIVE_VOIDS",
+        "audit_rule_id": "POS-POST-VOID-COUNT-7",
+        "audit_rule_name": "Post-void count review"
+      }
+    ],
+    "expected_supported": [],
+    "expected_supported_citations": {},
+    "expected_inconclusive": ["Repeated operational corrections requiring human review", "A source or register process producing an unusual post-void count"],
+    "expected_inconclusive_citations": {
+      "Repeated operational corrections requiring human review": ["register-event-0", "register-event-1", "register-event-2"],
+      "A source or register process producing an unusual post-void count": ["register-event-0", "register-event-1", "register-event-2"]
+    },
+    "expected_not_supported": [],
+    "expected_recommendation_action": "Manual Review",
+    "expected_recommendation_workflow": "Review the scoped post-void events and the approved threshold with the store manager. Confirm the source journal and record an authorized disposition; do not infer intent from count or reason codes.",
+    "expected_register_event_cashiers": {
+      "register-event-0": "CASHIER-7",
+      "register-event-1": "CASHIER-7",
+      "register-event-2": "CASHIER-7"
+    },
+    "records": []
+  },
+  {
+    "id": "excessive-refunds-count-review-without-threshold-claim",
+    "exception_type": "EXCESSIVE_REFUNDS",
+    "amount": "0.00",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Return",
+        "amount": "-18.00",
+        "ref": "receipt-return-201",
+        "register_id": "REG-2",
+        "cashier_id": "CASHIER-9",
+        "transaction_number": "R-201",
+        "payload": {
+          "transaction_number": "R-201",
+          "transaction_type": "Return",
+          "amount": "-18.00"
+        }
+      },
+      {
+        "source": "POS",
+        "type": "Return",
+        "amount": "-22.00",
+        "ref": "receipt-return-202",
+        "register_id": "REG-2",
+        "cashier_id": "CASHIER-9",
+        "transaction_number": "R-202",
+        "payload": {
+          "transaction_number": "R-202",
+          "transaction_type": "Return",
+          "amount": "-22.00"
+        }
+      },
+      {
+        "source": "POS",
+        "type": "Refund",
+        "amount": "-10.00",
+        "ref": "receipt-refund-203",
+        "register_id": "REG-2",
+        "cashier_id": "CASHIER-9",
+        "transaction_number": "R-203",
+        "payload": {
+          "transaction_number": "R-203",
+          "transaction_type": "Refund",
+          "amount": "-10.00"
+        }
+      }
+    ],
+    "expected_supported": [],
+    "expected_supported_citations": {},
+    "expected_inconclusive": ["Repeated returns or refunds requiring human review", "A source or store process producing an unusual return count"],
+    "expected_inconclusive_citations": {
+      "Repeated returns or refunds requiring human review": ["transaction-0", "transaction-1", "transaction-2"],
+      "A source or store process producing an unusual return count": ["transaction-0", "transaction-1", "transaction-2"]
+    },
+    "expected_not_supported": [],
+    "expected_recommendation_action": "Manual Review",
+    "expected_recommendation_workflow": "Review the scoped Return and Refund records, confirm the approved count threshold and source completeness, then record an authorized disposition. Do not infer fraud or intent from the count."
+  },
+  {
+    "id": "negative-selling-price-sale-line-cited-to-source",
+    "exception_type": "NEGATIVE_SELLING_PRICE",
+    "amount": "7.00",
+    "detection_rule_id": "POS-NEGATIVE-SALE-PRICE",
+    "records": [
+      {
+        "source": "POS",
+        "type": "Sale",
+        "amount": "-7.00",
+        "ref": "receipt-negative-price-301",
+        "transaction_number": "S-301",
+        "payload": {
+          "transaction_number": "S-301",
+          "transaction_type": "Sale",
+          "amount": "-7.00",
+          "lines": [
+            {
+              "line_no": 1,
+              "item_code": "SKU-NEG-1",
+              "quantity": "1",
+              "unit_price": "-7.00",
+              "gross_amount": "-7.00"
+            }
+          ]
+        },
+        "lines": [
+          {
+            "line_no": 1,
+            "item_code": "SKU-NEG-1",
+            "quantity": "1",
+            "unit_price": "-7.00",
+            "gross_amount": "-7.00"
+          }
+        ]
+      }
+    ],
+    "expected_supported": ["A Sale item line was sent with a negative unit price"],
+    "expected_supported_citations": {
+      "A Sale item line was sent with a negative unit price": ["source-0", "transaction-0", "line-0-0"]
+    },
+    "expected_inconclusive": ["The selling system or source mapping assigned the wrong price sign"],
+    "expected_inconclusive_citations": {
+      "The selling system or source mapping assigned the wrong price sign": ["source-0"]
+    },
+    "expected_not_supported": [],
+    "expected_recommendation_action": "Manual Review",
+    "expected_recommendation_workflow": "Verify the Sale line and POS journal. Keep the finding unverified until corrected source detail arrives or an approved source mapping change is synchronized; do not alter the line automatically. Re-audit and recalculate Store Day totals after corrected source data arrives."
+  },
+  {
+    "id": "excessive-voids-no-evidence-no-cause",
+    "exception_type": "EXCESSIVE_VOIDS",
+    "amount": "0.00",
+    "records": [],
+    "register_events": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Repeated operational corrections requiring human review", "A source or register process producing an unusual post-void count"]
+  },
+  {
+    "id": "excessive-refunds-no-evidence-no-cause",
+    "exception_type": "EXCESSIVE_REFUNDS",
+    "amount": "0.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Repeated returns or refunds requiring human review", "A source or store process producing an unusual return count"]
+  },
+  {
+    "id": "negative-selling-price-no-evidence-no-cause",
+    "exception_type": "NEGATIVE_SELLING_PRICE",
+    "amount": "0.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["A Sale item line was sent with a negative unit price", "The selling system or source mapping assigned the wrong price sign"]
+  },
+  {
+    "id": "discount-exceeds-transaction-no-evidence-no-cause",
+    "exception_type": "DISCOUNT_EXCEEDS_TRANSACTION",
+    "amount": "0.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": ["Recorded discount total exceeds the transaction amount", "Coupon or discount detail was duplicated or mapped to the wrong transaction"]
+  },
+  {
+    "id": "pvoid-after-export-event-only",
+    "exception_type": "PVOID_AFTER_EXPORT",
+    "amount": "50.00",
+    "records": [],
+    "register_events": [
+      {
+        "event_type": "post_void",
+        "register_id": "R1",
+        "transaction_number": "53",
+        "original_transaction_number": "52",
+        "reason_code": null,
+        "amount": "0.00"
+      }
+    ],
+    "expected_supported": [],
+    "expected_not_supported": [
+      "The post void reached Sales Audit after the sale was exported"
+    ]
+  },
+  {
+    "id": "pvoid_after_export-no-evidence-no-claim",
+    "exception_type": "PVOID_AFTER_EXPORT",
+    "amount": "1.00",
+    "records": [],
+    "expected_supported": [],
+    "expected_not_supported": [
+      "The post void reached Sales Audit after the sale was exported"
+    ]
+  }
+]
