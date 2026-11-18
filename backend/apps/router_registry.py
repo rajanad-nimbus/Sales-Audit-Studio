@@ -14,6 +14,7 @@ from apps.agents.prompt_routes import router as prompt_router
 from apps.agents.routes import router as agent_router
 from apps.audit.error_routes import router as audit_error_router
 from apps.audit.routes import router as audit_router
+from apps.cases.routes import router as cases_router
 from apps.cash.ach_routes import router as ach_router
 from apps.cash.routes import router as cash_router
 from apps.controls.foundation.routes import router as foundation_router
@@ -82,6 +83,7 @@ ROUTERS = (
     voucher_router,
     voucher_savo_router,
     reports_router,
+    cases_router,
     corrections_router,
     transactions_router,
     item_summary_router,
