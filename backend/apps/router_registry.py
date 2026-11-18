@@ -5,10 +5,13 @@ from fastapi.responses import JSONResponse
 from integrations.ontology.audit_controls import AuditRulesUnavailable
 
 from apps.admin.routes import router as admin_router
+from apps.agents.action_center import router as action_router
 from apps.agents.approval_routes import router as approval_policy_router
 from apps.agents.case_pack_routes import router as case_pack_router
 from apps.agents.judgment_routes import router as judgment_router
 from apps.agents.observability_routes import router as observability_router
+from apps.agents.prompt_routes import router as prompt_router
+from apps.agents.routes import router as agent_router
 from apps.audit.error_routes import router as audit_error_router
 from apps.audit.routes import router as audit_router
 from apps.cash.ach_routes import router as ach_router
@@ -53,10 +56,12 @@ from apps.vouchers.savo_imports import router as voucher_savo_router
 ROUTERS = (
     approval_policy_router,
     judgment_router,
+    prompt_router,
     observability_router,
     case_pack_router,
     ingest_router,
     rpm_promotions_router,
+    action_router,
     audit_router,
     audit_error_router,
     exports_router,
@@ -92,6 +97,7 @@ ROUTERS = (
     transaction_rules_router,
     operations_router,
     shopify_router,
+    agent_router,
     ontology_router,
     security_router,
     admin_router,
