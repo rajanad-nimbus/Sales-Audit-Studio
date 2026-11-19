@@ -25,6 +25,7 @@ from apps.controls.rules.register_event_routes import router as register_event_r
 from apps.controls.rules.routes import router as rules_router
 from apps.controls.rules.transaction_routes import router as transaction_rules_router
 from apps.corrections.routes import router as corrections_router
+from apps.diagnostics.routes import router as diagnostics_router
 from apps.exports.routes import router as exports_router
 from apps.ingest.routes import router as ingest_router
 from apps.ingest.rpm_promotions import router as rpm_promotions_router
@@ -67,6 +68,7 @@ ROUTERS = (
     batch_router,
     audit_router,
     audit_error_router,
+    diagnostics_router,
     exports_router,
     store_day_router,
     store_day_io_log_router,
