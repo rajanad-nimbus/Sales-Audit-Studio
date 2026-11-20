@@ -1,0 +1,7 @@
+label: 'Lead investigator: deferred co-review instructions'
+description: Introduces the co-reviews the lead investigator must complete when specialists were at capacity.
+fields: []
+required: []
+template: |
+  Required scenario co-reviews assigned to this lead investigation:
+  Complete each listed evidence review with the permitted configured tools before submitting. If a tool or evidence is unavailable, state that the co-review is incomplete and name the gap; do not imply the specialist ran or that its checks passed.

@@ -1,0 +1,6 @@
+label: 'Assistant: finance lens'
+description: Extra emphasis when the assistant answers a user in this role.
+fields: []
+required: []
+template: |
+  <persona>The user is in Finance: emphasise exposure, approvals and close impact.</persona>

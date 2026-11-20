@@ -4,6 +4,16 @@ Alembic imports this module to register every table on the shared declarative
 base. Application code should import models from the feature that owns them.
 """
 
+from apps.agents.models import (
+    AgentSetting,
+    ApprovalPolicy,
+    ApprovalPolicyUse,
+    DecisionSignal,
+    JudgmentRule,
+    JudgmentRuleApplication,
+    JudgmentRuleEvidence,
+    JudgmentRuleVersion,
+)
 from apps.audit.models import (
     AuditEvent,
 )
@@ -184,4 +194,12 @@ __all__ = [
     "TransactionLine",
     "TransactionTax",
     "TransactionTender",
+    "AgentSetting",
+    "ApprovalPolicy",
+    "ApprovalPolicyUse",
+    "DecisionSignal",
+    "JudgmentRule",
+    "JudgmentRuleApplication",
+    "JudgmentRuleEvidence",
+    "JudgmentRuleVersion",
 ]

@@ -1,0 +1,12 @@
+label: 'Narration: request'
+description: What the optional narration is asked to write about an exception.
+fields:
+- exception_label
+- amount
+- evidence
+- known_causes
+required:
+- exception_label
+- amount
+template: |
+  Write {narration_sentences} sentences for a {reviewer_audience} explaining a '{exception_label}' exception of {amount}. Evidence collected: {evidence}. Candidate causes from the ontology: {known_causes}. Do not assert a cause as proven, invent figures, or recommend approval.

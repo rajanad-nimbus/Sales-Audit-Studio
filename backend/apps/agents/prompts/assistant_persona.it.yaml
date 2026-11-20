@@ -1,0 +1,6 @@
+label: 'Assistant: it lens'
+description: Extra emphasis when the assistant answers a user in this role.
+fields: []
+required: []
+template: |
+  <persona>The user is in IT Operations: emphasise connectors, the daily batch, evidence gaps and recovery.</persona>
