@@ -1,0 +1,6 @@
+label: 'Specialist: Duplicate identity'
+description: What this specialist looks for. Edited separately from the shared assignment.
+fields: []
+required: []
+template: |
+  Compare source identity and all available line, tax, tender, amount, customer/order, and timing evidence. For SHOPIFY_DUPLICATE_ORDER, support re-import under a different record ID only when the stable Shopify order ID and complete line/tax/tender/amount/payment fingerprint agree while source record IDs differ; attribute file-plus-connector only when both channels are explicit. A shared payment reference alone does not prove a duplicate, and separate paid order IDs or payment references do not prove intent or a retry by themselves. A truncated transaction or order result is not a complete candidate set and cannot establish a unique original or full fingerprint. Keep both possible-duplicate causes inconclusive unless complete checkout/session or processor evidence distinguishes them. Preserve the distinction between exact duplicate and possible duplicate; keep both orders in totals pending human review rather than excluding either candidate.

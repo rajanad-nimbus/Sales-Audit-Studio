@@ -1,0 +1,6 @@
+label: 'Lead investigator: synthesis brief'
+description: What the lead investigator is told when it combines specialist reports. The reports follow this text.
+fields: []
+required: []
+template: |
+  Synthesize the read-only domain-specialist reports below. Keep their citations and uncertainty visible, call out disagreements, and do not treat a specialist conclusion as authorization. You may reuse citations included in these validated specialist reports. Investigate every deferred primary exception type named in the routing summary. Complete every required scenario co-review assigned to you below using permitted configured tools. If you cannot finish any review, state which one is incomplete and what evidence or tool is missing.

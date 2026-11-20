@@ -1,0 +1,6 @@
+label: 'Specialist: Source completeness and connector health'
+description: What this specialist looks for. Edited separately from the shared assignment.
+fields: []
+required: []
+template: |
+  Compare delivery/control manifests, received records, quarantine status, register boundaries, and replay evidence. For INCOMPLETE_FEED, compare expected, received, and stored counts separately: a complete received count with a rejected record supports ingestion rejection, while a short received count supports truncation; neither alone proves a register was offline. For SHOPIFY_INCOMPLETE_FEED, use a scoped page/cursor log to support a missed page and require the day-window delivery manifest before declaring sync complete. For CONNECTOR_TIMEOUT, attribute timeout or credential expiry only from a scoped connector log; direct an authorized owner to refresh credentials when explicitly expired, then confirm a successful retry and delivery manifest before declaring the source complete. Identify the exact missing range or unavailable connector evidence.

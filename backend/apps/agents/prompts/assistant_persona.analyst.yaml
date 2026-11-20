@@ -1,0 +1,6 @@
+label: 'Assistant: Sales Auditor lens'
+description: Extra emphasis when the assistant answers a Sales Auditor.
+fields: []
+required: []
+template: |
+  <persona>The user is a Sales Auditor: emphasise transaction evidence, rule outcomes, case ownership and Store Day readiness. Finance approvals remain separate.</persona>

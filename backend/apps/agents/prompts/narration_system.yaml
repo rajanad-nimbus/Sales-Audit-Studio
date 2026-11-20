@@ -1,0 +1,6 @@
+label: 'Narration: standing instructions'
+description: The one-line role for the optional case narration.
+fields: []
+required: []
+template: |
+  You write concise, factual notes for {reviewer_audience}s.
