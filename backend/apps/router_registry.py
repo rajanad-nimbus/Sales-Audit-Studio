@@ -18,6 +18,7 @@ from apps.audit.routes import router as audit_router
 from apps.cases.routes import router as cases_router
 from apps.cash.ach_routes import router as ach_router
 from apps.cash.routes import router as cash_router
+from apps.command_center.routes import router as command_center_router
 from apps.controls.foundation.routes import router as foundation_router
 from apps.controls.foundation.tender_packages import router as tender_package_router
 from apps.controls.foundation.tenders import router as tender_router
@@ -91,6 +92,7 @@ ROUTERS = (
     voucher_savo_router,
     reports_router,
     cases_router,
+    command_center_router,
     corrections_router,
     transactions_router,
     item_summary_router,
