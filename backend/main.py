@@ -37,6 +37,7 @@ from apps.cases.routes import (
     run_validation,
     update_case,
 )
+from apps.development.routes import seed_demo_data
 from apps.request_body import RequestBodyLimitMiddleware
 from apps.router_registry import register_routes
 from apps.system.lifecycle import lifespan
@@ -110,5 +111,6 @@ __all__ = [
     "override_evidence_request",
     "review_case_amounts",
     "run_validation",
+    "seed_demo_data",
     "update_case",
 ]
