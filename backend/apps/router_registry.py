@@ -12,11 +12,13 @@ from apps.agents.judgment_routes import router as judgment_router
 from apps.agents.observability_routes import router as observability_router
 from apps.agents.prompt_routes import router as prompt_router
 from apps.agents.routes import router as agent_router
+from apps.assistant.routes import router as assistant_router
 from apps.audit.error_routes import router as audit_error_router
 from apps.audit.routes import router as audit_router
 from apps.cases.routes import router as cases_router
 from apps.cash.ach_routes import router as ach_router
 from apps.cash.routes import router as cash_router
+from apps.command_center.routes import router as command_center_router
 from apps.controls.foundation.routes import router as foundation_router
 from apps.controls.foundation.tender_packages import router as tender_package_router
 from apps.controls.foundation.tenders import router as tender_router
@@ -90,6 +92,7 @@ ROUTERS = (
     voucher_savo_router,
     reports_router,
     cases_router,
+    command_center_router,
     corrections_router,
     transactions_router,
     item_summary_router,
@@ -106,6 +109,7 @@ ROUTERS = (
     operations_router,
     shopify_router,
     agent_router,
+    assistant_router,
     ontology_router,
     security_router,
     admin_router,
