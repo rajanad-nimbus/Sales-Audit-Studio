@@ -12,6 +12,7 @@ from apps.agents.judgment_routes import router as judgment_router
 from apps.agents.observability_routes import router as observability_router
 from apps.agents.prompt_routes import router as prompt_router
 from apps.agents.routes import router as agent_router
+from apps.assistant.routes import router as assistant_router
 from apps.audit.error_routes import router as audit_error_router
 from apps.audit.routes import router as audit_router
 from apps.cases.routes import router as cases_router
@@ -106,6 +107,7 @@ ROUTERS = (
     operations_router,
     shopify_router,
     agent_router,
+    assistant_router,
     ontology_router,
     security_router,
     admin_router,
