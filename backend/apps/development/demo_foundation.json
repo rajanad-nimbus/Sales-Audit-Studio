@@ -1,0 +1,1497 @@
+[
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "BOOK",
+  "name": "QA BOOK"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "CHEESE",
+  "name": "QA CHEESE"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "CLIP",
+  "name": "QA CLIP"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "COAT",
+  "name": "QA COAT"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "D335774F58F-SKU-KNOWN",
+  "name": "Demo 335774F58FE11EF6: Known catalog item"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "D6F3EE54F1A-SKU-LATE",
+  "name": "Demo 6F3EE54F1AA36DD4: Catalog item added after detection"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "D7F82EDC75B-SKU-KNOWN",
+  "name": "Demo 7F82EDC75B1E06C3: Known catalog item"
+ },
+ {
+  "active": false,
+  "attributes": {},
+  "category": "Item",
+  "code": "D84AAE557F6-SKU-OLD",
+  "name": "Demo 84AAE557F6AB5C5B: Retired item"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "FOOD",
+  "name": "QA FOOD"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "GIFTCARD",
+  "name": "QA GIFTCARD"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "GUM",
+  "name": "QA GUM"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "ITEM00",
+  "name": "QA ITEM00"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "ITEM01",
+  "name": "QA ITEM01"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "ITEM02",
+  "name": "QA ITEM02"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "ITEM03",
+  "name": "QA ITEM03"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "ITEM04",
+  "name": "QA ITEM04"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "ITEM05",
+  "name": "QA ITEM05"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "ITEM06",
+  "name": "QA ITEM06"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "ITEM07",
+  "name": "QA ITEM07"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "ITEM08",
+  "name": "QA ITEM08"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "ITEM09",
+  "name": "QA ITEM09"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "ITEM10",
+  "name": "QA ITEM10"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "ITEM11",
+  "name": "QA ITEM11"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "JACKET",
+  "name": "QA JACKET"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "JEANS",
+  "name": "QA JEANS"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "JEANS-L",
+  "name": "QA JEANS-L"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "PALLET",
+  "name": "QA PALLET"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "PEN",
+  "name": "QA PEN"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "QA-CLEAN-SHIRT",
+  "name": "QA Clean Shirt"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "QA-JACKET",
+  "name": "QA QA-JACKET"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "QA-MULTI-A",
+  "name": "QA QA-MULTI-A"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "QA-MULTI-B",
+  "name": "QA QA-MULTI-B"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "QA-NEW",
+  "name": "QA QA-NEW"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "QA-OLD",
+  "name": "QA QA-OLD"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "QA-RETURN",
+  "name": "QA QA-RETURN"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "QA-SHIRT",
+  "name": "QA QA-SHIRT"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "QA-SPLIT",
+  "name": "QA QA-SPLIT"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "QA-TEE",
+  "name": "QA QA-TEE"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "SHIRT",
+  "name": "QA SHIRT"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "SHIRT-PREMIUM",
+  "name": "QA SHIRT-PREMIUM"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "SOCK",
+  "name": "QA SOCK"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Item",
+  "code": "VEST",
+  "name": "QA VEST"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 2500
+  },
+  "category": "Store",
+  "code": "9751",
+  "name": "RTLOG QA 9751"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 3500
+  },
+  "category": "Store",
+  "code": "9752",
+  "name": "RTLOG QA 9752"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "9753",
+  "name": "RTLOG QA Clean Cash"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "9754",
+  "name": "RTLOG QA Multi-scenario Clean"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "9755",
+  "name": "RTLOG QA Card and Cash Clean"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX001",
+  "name": "Scenario sale cash zero rate"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX002",
+  "name": "Scenario sale cash flat"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX003",
+  "name": "Scenario sale cash two rates"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX004",
+  "name": "Scenario sale cash exempt line"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX005",
+  "name": "Scenario sale card zero rate"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX006",
+  "name": "Scenario sale card flat"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX007",
+  "name": "Scenario sale card two rates"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX008",
+  "name": "Scenario sale card exempt line"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX009",
+  "name": "Scenario sale voucher zero rate"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX010",
+  "name": "Scenario sale voucher flat"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX011",
+  "name": "Scenario sale voucher two rates"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX012",
+  "name": "Scenario sale voucher exempt line"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX013",
+  "name": "Scenario sale giftcard zero rate"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX014",
+  "name": "Scenario sale giftcard flat"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX015",
+  "name": "Scenario sale giftcard two rates"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX016",
+  "name": "Scenario sale giftcard exempt line"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX017",
+  "name": "Scenario sale storecredit zero rate"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX018",
+  "name": "Scenario sale storecredit flat"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX019",
+  "name": "Scenario sale storecredit two rates"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX020",
+  "name": "Scenario sale storecredit exempt line"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX021",
+  "name": "Scenario sale other zero rate"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX022",
+  "name": "Scenario sale other flat"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX023",
+  "name": "Scenario sale other two rates"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX024",
+  "name": "Scenario sale other exempt line"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX025",
+  "name": "Scenario sale split cash+card zero rate"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX026",
+  "name": "Scenario sale split cash+card flat"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX027",
+  "name": "Scenario sale split cash+card two rates"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX028",
+  "name": "Scenario sale split cash+card exempt line"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX029",
+  "name": "Scenario sale split cash+giftcard zero rate"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX030",
+  "name": "Scenario sale split cash+giftcard flat"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX031",
+  "name": "Scenario sale split cash+giftcard two rates"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX032",
+  "name": "Scenario sale split cash+giftcard exempt line"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX033",
+  "name": "Scenario discount promotion"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX034",
+  "name": "Scenario discount coupon"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX035",
+  "name": "Scenario discount voucher"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX036",
+  "name": "Scenario discount manual with reason"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX037",
+  "name": "Scenario discount line level"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX038",
+  "name": "Scenario discount stacked"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX039",
+  "name": "Scenario discount manual without reason"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX040",
+  "name": "Scenario return full"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX041",
+  "name": "Scenario return one line"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX042",
+  "name": "Scenario return partial quantity"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX043",
+  "name": "Scenario return to another tender"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX044",
+  "name": "Scenario return card refund"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX045",
+  "name": "Scenario return in two steps"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX046",
+  "name": "Scenario return more than sold"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX047",
+  "name": "Scenario return item not on the sale"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX048",
+  "name": "Scenario return twice the same item"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX049",
+  "name": "Scenario edge penny sale"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX050",
+  "name": "Scenario edge very large sale"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX051",
+  "name": "Scenario edge decimal quantity"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX052",
+  "name": "Scenario edge rounding many small lines"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX053",
+  "name": "Scenario edge twelve line basket"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX054",
+  "name": "Scenario edge gift card sale"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX055",
+  "name": "Scenario edge non-usd currency"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX056",
+  "name": "Scenario exchange return of a discounted sale"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX057",
+  "name": "Scenario exchange return without a receipt"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX058",
+  "name": "Scenario exchange return the next day"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX059",
+  "name": "Scenario exchange even"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX060",
+  "name": "Scenario exchange customer pays more"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX061",
+  "name": "Scenario exchange customer refunded the difference"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX062",
+  "name": "Scenario exchange non-usd return"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX063",
+  "name": "Scenario exchange gift card return"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX064",
+  "name": "Scenario error tender short"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX065",
+  "name": "Scenario error tender over"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX066",
+  "name": "Scenario error header above lines"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX067",
+  "name": "Scenario error header below lines"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX068",
+  "name": "Scenario error item without a sku"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX069",
+  "name": "Scenario error transaction has no item detail"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX070",
+  "name": "Scenario error POS omitted product code"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX071",
+  "name": "Scenario error sale has no tender detail"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX072",
+  "name": "Scenario error Product not in the Product table"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX073",
+  "name": "Scenario error Product in the Product table"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX074",
+  "name": "Scenario error tax too high"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX075",
+  "name": "Scenario error tax too low"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX076",
+  "name": "Scenario error out of balance also checks item rules"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "NT001",
+  "name": "Duplicate transaction"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "NT002",
+  "name": "Perfect match"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "NT003",
+  "name": "Unknown item"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "NT004",
+  "name": "Tender out of balance"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "NT005",
+  "name": "Tax mismatch"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "NT006",
+  "name": "Perfect match"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "NT007",
+  "name": "Duplicate transaction"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "NT008",
+  "name": "Duplicate transaction"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "NT009",
+  "name": "Perfect match"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "NT010",
+  "name": "Duplicate transaction"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "QC001",
+  "name": "Cash sale"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "QC002",
+  "name": "Cash sale with promotion"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "QC003",
+  "name": "Cash sale with tax"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "QC004",
+  "name": "Cash sale with two items"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "QC005",
+  "name": "Cash sale with check tender"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "QI001",
+  "name": "Missing Product in Product table"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "QI002",
+  "name": "Tender amount out of balance"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "QI003",
+  "name": "Manual discount without reason"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "QI004",
+  "name": "Tax amount mismatch"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "QI005",
+  "name": "Missing card capture"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "QI006",
+  "name": "POS control count mismatch"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "QI007",
+  "name": "General ledger variance"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "rate": "0.05",
+   "source": "current-governed-reference"
+  },
+  "category": "TaxCode",
+  "code": "D0CD14754C2-TX",
+  "name": "Demo 0CD14754C2E0E807: Sales tax"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "effective_from": "2026-01-01",
+   "exempt": true,
+   "rate": "0.0000",
+   "source": "retailer"
+  },
+  "category": "TaxCode",
+  "code": "D8F0A5DE8E6-EXEMPT",
+  "name": "Demo 8F0A5DE8E6DA1537: Exempt"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "effective_from": "2026-01-01",
+   "jurisdiction": "S1",
+   "rate": "0.2000",
+   "source": "retailer"
+  },
+  "category": "TaxCode",
+  "code": "D8F0A5DE8E6-REDUCED",
+  "name": "Demo 8F0A5DE8E6DA1537: Reduced rate"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "effective_from": "2026-01-01",
+   "jurisdiction": "S1",
+   "rate": "0.0500",
+   "source": "retailer"
+  },
+  "category": "TaxCode",
+  "code": "D8F0A5DE8E6-STANDARD",
+  "name": "Demo 8F0A5DE8E6DA1537: Standard rate"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "effective_from": "2026-11-01",
+   "rate": "0.0750",
+   "source": "approved-setup-revision"
+  },
+  "category": "TaxCode",
+  "code": "DC1602C7D05-TX",
+  "name": "Demo C1602C7D05EB35EB: Sales tax"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "rate": "0.05",
+   "source": "current-governed-reference"
+  },
+  "category": "TaxCode",
+  "code": "DEMO-0CD14754C2E0E807-TX",
+  "name": "Demo 0CD14754C2E0E807: Sales tax"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "effective_from": "2026-01-01",
+   "exempt": true,
+   "rate": "0.0000",
+   "source": "retailer"
+  },
+  "category": "TaxCode",
+  "code": "DEMO-8F0A5DE8E6DA1537-EXEMPT",
+  "name": "Demo 8F0A5DE8E6DA1537: Exempt"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "effective_from": "2026-01-01",
+   "jurisdiction": "S1",
+   "rate": "0.2000",
+   "source": "retailer"
+  },
+  "category": "TaxCode",
+  "code": "DEMO-8F0A5DE8E6DA1537-REDUCED",
+  "name": "Demo 8F0A5DE8E6DA1537: Reduced rate"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "effective_from": "2026-01-01",
+   "jurisdiction": "S1",
+   "rate": "0.0500",
+   "source": "retailer"
+  },
+  "category": "TaxCode",
+  "code": "DEMO-8F0A5DE8E6DA1537-STANDARD",
+  "name": "Demo 8F0A5DE8E6DA1537: Standard rate"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "effective_from": "2026-11-01",
+   "rate": "0.0750",
+   "source": "approved-setup-revision"
+  },
+  "category": "TaxCode",
+  "code": "DEMO-C1602C7D05EB35EB-TX",
+  "name": "Demo C1602C7D05EB35EB: Sales tax"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "tender_group": "Card"
+  },
+  "category": "Tender",
+  "code": "Card",
+  "name": "Card"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "tender_group": "Cash"
+  },
+  "category": "Tender",
+  "code": "Cash",
+  "name": "Cash"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "source": "approved-reference-update",
+   "tender_group": "Other"
+  },
+  "category": "Tender",
+  "code": "D15ECF7968E-LocalWallet",
+  "name": "Demo 15ECF7968E46DC6D: Local wallet"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "max_amount": "500.00",
+   "tender_group": "Card"
+  },
+  "category": "Tender",
+  "code": "D2B522726EF-Visa",
+  "name": "Demo 2B522726EF195601: D2B522726EF-Visa"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "requires_reference": true,
+   "tender_group": "D53E6F6F2D3-Card"
+  },
+  "category": "Tender",
+  "code": "D53E6F6F2D3-Card",
+  "name": "Demo 53E6F6F2D37AB90A: D53E6F6F2D3-Card"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "requires_reference": true,
+   "tender_group": "Card"
+  },
+  "category": "Tender",
+  "code": "D6A2D0335E7-Visa",
+  "name": "Demo 6A2D0335E7FAD7EC: D6A2D0335E7-Visa"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "max_amount": "500.00",
+   "tender_group": "Card"
+  },
+  "category": "Tender",
+  "code": "D7347E3D140-Visa",
+  "name": "Demo 7347E3D1401D7A7E: D7347E3D140-Visa"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "requires_reference": true,
+   "tender_group": "D7E708EC021-Card"
+  },
+  "category": "Tender",
+  "code": "D7E708EC021-Card",
+  "name": "Demo 7E708EC021E4F2BF: D7E708EC021-Card"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "max_amount": "500.00",
+   "requires_reference": true,
+   "tender_group": "DDEF071CDE8-Card"
+  },
+  "category": "Tender",
+  "code": "DDEF071CDE8-Card",
+  "name": "Demo DEF071CDE87973D7: DDEF071CDE8-Card"
+ },
+ {
+  "active": false,
+  "attributes": {
+   "tender_group": "DDEF071CDE8-Voucher"
+  },
+  "category": "Tender",
+  "code": "DDEF071CDE8-Voucher",
+  "name": "Demo DEF071CDE87973D7: DDEF071CDE8-Voucher"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "max_amount": "500.00",
+   "requires_reference": true,
+   "tender_group": "DEMO-DEF071CDE87973D7-Card"
+  },
+  "category": "Tender",
+  "code": "DEMO-DEF071CDE87973D7-Card",
+  "name": "Demo DEF071CDE87973D7: DEMO-DEF071CDE87973D7-Card"
+ },
+ {
+  "active": false,
+  "attributes": {
+   "tender_group": "DEMO-DEF071CDE87973D7-Voucher"
+  },
+  "category": "Tender",
+  "code": "DEMO-DEF071CDE87973D7-Voucher",
+  "name": "Demo DEF071CDE87973D7: DEMO-DEF071CDE87973D7-Voucher"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "max_amount": "500.00",
+   "tender_group": "Card"
+  },
+  "category": "Tender",
+  "code": "DFB53CE98B9-Visa",
+  "name": "Demo FB53CE98B9A253D7: DFB53CE98B9-Visa"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "tender_group": "Other"
+  },
+  "category": "Tender",
+  "code": "StoreCredit",
+  "name": "Store credit"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Store",
+  "code": "MX077",
+  "name": "Scenario error POS register is not in references"
+ },
+ {
+  "active": true,
+  "attributes": {},
+  "category": "Store",
+  "code": "MX078",
+  "name": "Scenario error POS cashier is not in references"
+ },
+ {
+  "active": true,
+  "attributes": {
+   "area": 4500
+  },
+  "category": "Store",
+  "code": "MX079",
+  "name": "Scenario edge zero-value sale"
+ }
+]
