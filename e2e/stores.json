@@ -1,0 +1,362 @@
+[
+ {
+  "category": "Store",
+  "code": "E2001",
+  "name": "End-to-end test store 001",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2002",
+  "name": "End-to-end test store 002",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2003",
+  "name": "End-to-end test store 003",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2004",
+  "name": "End-to-end test store 004",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2005",
+  "name": "End-to-end test store 005",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2006",
+  "name": "End-to-end test store 006",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2007",
+  "name": "End-to-end test store 007",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2008",
+  "name": "End-to-end test store 008",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2009",
+  "name": "End-to-end test store 009",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2010",
+  "name": "End-to-end test store 010",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2011",
+  "name": "End-to-end test store 011",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2012",
+  "name": "End-to-end test store 012",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2013",
+  "name": "End-to-end test store 013",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2014",
+  "name": "End-to-end test store 014",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2015",
+  "name": "End-to-end test store 015",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2016",
+  "name": "End-to-end test store 016",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2017",
+  "name": "End-to-end test store 017",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2018",
+  "name": "End-to-end test store 018",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2019",
+  "name": "End-to-end test store 019",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2020",
+  "name": "End-to-end test store 020",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2021",
+  "name": "End-to-end test store 021",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2022",
+  "name": "End-to-end test store 022",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2023",
+  "name": "End-to-end test store 023",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2024",
+  "name": "End-to-end test store 024",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2025",
+  "name": "End-to-end test store 025",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2026",
+  "name": "End-to-end test store 026",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2027",
+  "name": "End-to-end test store 027",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2028",
+  "name": "End-to-end test store 028",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2029",
+  "name": "End-to-end test store 029",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2030",
+  "name": "End-to-end test store 030",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2031",
+  "name": "End-to-end test store 031",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2032",
+  "name": "End-to-end test store 032",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2033",
+  "name": "End-to-end test store 033",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2034",
+  "name": "End-to-end test store 034",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2035",
+  "name": "End-to-end test store 035",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2036",
+  "name": "End-to-end test store 036",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2037",
+  "name": "End-to-end test store 037",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2038",
+  "name": "End-to-end test store 038",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2039",
+  "name": "End-to-end test store 039",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ },
+ {
+  "category": "Store",
+  "code": "E2040",
+  "name": "End-to-end test store 040",
+  "active": true,
+  "attributes": {
+   "area": 4500
+  }
+ }
+]
