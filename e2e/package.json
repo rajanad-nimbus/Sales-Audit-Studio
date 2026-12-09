@@ -1,0 +1,12 @@
+{
+  "name": "zetsa-e2e",
+  "private": true,
+  "type": "module",
+  "description": "End-to-end business scenarios: generate RTLOG files and drive the running application with a browser.",
+  "scripts": {
+    "test": "node run.mjs"
+  },
+  "dependencies": {
+    "playwright": "^1.50.0"
+  }
+}
