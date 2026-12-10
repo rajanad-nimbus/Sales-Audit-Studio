@@ -1,7 +1,7 @@
 """Track POS deliveries per Store Day for multi-file DCLOSE completion."""
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "0148"
 down_revision = "0147"

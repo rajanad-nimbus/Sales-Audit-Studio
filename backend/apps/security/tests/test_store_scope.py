@@ -153,7 +153,6 @@ def test_sales_auditor_store_day_queries_cover_all_stores():
                     )
                 )
             await db.commit()
-            auditor = {"user": "auditor", "role": "analyst"}
             from apps.security.authentication import role_allowed
 
             assert not role_allowed("viewer", ("finance", "it"), "GET", "/api/store-days")

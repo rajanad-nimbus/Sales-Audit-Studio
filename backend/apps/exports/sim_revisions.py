@@ -178,7 +178,7 @@ async def build_sim_revisions(db, destination: ExportDestination, scope: str = "
             )
         ).all()
         revision_sequence = {}
-        for transaction_id, reviewed_at, adjustment_id in revision_rows:
+        for transaction_id, _reviewed_at, adjustment_id in revision_rows:
             revision_sequence[transaction_id] = revision_sequence.get(transaction_id, 0) + 1
             prior_revisions[adjustment_id] = revision_sequence[transaction_id]
     groups = {}

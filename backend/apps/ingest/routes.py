@@ -1,5 +1,6 @@
 import logging
 import uuid
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated
@@ -114,13 +115,16 @@ router.include_router(policy_packages_router)
 async def record_pos_deliveries(
     db, delivery_id: str, records: list[dict], *, extra_scopes: set[tuple[str, str]] | None = None
 ) -> int:
-    """Record one receipt per Store Day represented, even if its records are quarantined."""
-    scopes = {
+    """Record one receipt per Store Day represented, even if its records are quarantined.
+
+    Each receipt counts only that Store Day's records, not the whole delivery's.
+    """
+    record_counts = Counter(
         (record.get("store_id"), record.get("business_date"))
         for record in records
         if isinstance(record.get("store_id"), str) and isinstance(record.get("business_date"), str)
-    }
-    scopes.update(extra_scopes or set())
+    )
+    scopes = set(record_counts) | (extra_scopes or set())
     for store_id, business_date in sorted(scopes):
         existing = await db.get(PosDeliveryReceipt, (store_id, business_date, delivery_id))
         if existing is None:
@@ -129,7 +133,7 @@ async def record_pos_deliveries(
                     store_id=store_id,
                     business_date=business_date,
                     delivery_id=delivery_id,
-                    record_count=len(records),
+                    record_count=record_counts[(store_id, business_date)],
                 )
             )
     return len(scopes)

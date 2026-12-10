@@ -1,7 +1,7 @@
 """Record selected Manage Data template in Foundation import processes."""
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "0136"
 down_revision = "0135"

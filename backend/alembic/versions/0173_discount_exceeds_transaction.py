@@ -1,7 +1,7 @@
 """Define the transaction discount-over-amount finding."""
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "0173"
 down_revision = "0172"
