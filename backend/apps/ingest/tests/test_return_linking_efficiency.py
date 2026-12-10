@@ -44,8 +44,18 @@ class SaleDatabase:
 
 def test_return_linking_stops_after_all_page_returns_find_their_earliest_sale():
     returns = [
-        SimpleNamespace(store_id="S1", original_reference="PAY-1", original_transaction_id=None),
-        SimpleNamespace(store_id="S1", original_reference="PAY-2", original_transaction_id=None),
+        SimpleNamespace(
+            store_id="S1",
+            original_reference="PAY-1",
+            original_transaction_id=None,
+            business_date="2026-10-01",
+        ),
+        SimpleNamespace(
+            store_id="S1",
+            original_reference="PAY-2",
+            original_transaction_id=None,
+            business_date="2026-10-01",
+        ),
     ]
     sales = [
         (SimpleNamespace(id="sale-1", store_id="S1", payment_reference="PAY-1"), None),
@@ -69,7 +79,9 @@ def test_single_store_return_candidate_scan_uses_event_order_index():
         try:
             async with engine.begin() as connection:
                 await connection.run_sync(Base.metadata.create_all)
-                query = return_candidate_query({("S1", "PAY-1"), ("S1", "PAY-2")})
+                query = return_candidate_query(
+                    {("S1", "PAY-1"), ("S1", "PAY-2")}, ("2025-08-27", "2027-11-05")
+                )
                 sql = str(
                     query.compile(
                         dialect=connection.dialect,
@@ -162,7 +174,7 @@ def test_cross_store_policy_links_only_a_unique_exact_reference_from_the_same_so
                         )
                     )
                 await db.commit()
-                linked = await link_returns(db, {("S2", "SALE-100")})
+                linked = await link_returns(db, {("S2", "SALE-100", "2026-10-01")})
                 result = await db.get(CanonicalTransaction, "return-1")
                 return linked, result.original_transaction_id
         finally:

@@ -873,7 +873,11 @@ async def refresh_audit_errors(
 
         pending_return_refs = (
             await db.execute(
-                select(CanonicalTransaction.store_id, CanonicalTransaction.original_reference)
+                select(
+                    CanonicalTransaction.store_id,
+                    CanonicalTransaction.original_reference,
+                    CanonicalTransaction.business_date,
+                )
                 .where(
                     CanonicalTransaction.business_date == business_date,
                     CanonicalTransaction.store_id == store_id,
