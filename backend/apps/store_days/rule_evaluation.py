@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.cases.identifiers import generate_case_number
 from apps.cases.models import Case, Recommendation, Workflow
 from apps.cases.models import Exception as DBException
+from apps.store_days.freshness import lock_store_day_identity
 from apps.store_days.models import AuditTotal, StoreDay
 from apps.totals.calculation import TotalKey, effective_level, store_location_traits
 from apps.totals.models import AuditTotalDefinition
@@ -386,6 +387,8 @@ async def create_rule_breach(
     currency: str,
 ) -> None:
     """Create a configured-rule case or refresh its current breach amounts."""
+    # Finding or creating a case is check-then-insert, so hold the Store Day's lock first.
+    await lock_store_day_identity(db, store_id, business_date)
     case_type = f"Rule breach: {rule.name}"[:50]
     amount = sum((abs(observed) for _, observed in breaches), Decimal("0"))
     exposure = amount if rule.threshold_currency is not None else Decimal("0")

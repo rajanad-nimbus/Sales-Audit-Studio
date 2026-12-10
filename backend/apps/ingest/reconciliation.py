@@ -40,6 +40,7 @@ from apps.ingest.register_events import run_register_event_rules
 from apps.ingest.sequence import run_sequence_rules
 from apps.ingest.shopify.day_controls import run_shopify_day_controls
 from apps.ingest.transaction_counts import run_transaction_count_rules
+from apps.store_days.freshness import lock_store_day_identities
 from apps.system.options import duplicate_missing_transaction_checks_enabled
 from apps.totals.models import SalesAuditErrorDefinition
 from apps.transactions import detail as transaction_detail
@@ -809,6 +810,15 @@ async def create_reconciliation_cases(db, findings: list[tuple]) -> tuple[dict, 
         ].append(finding)
 
     counts, cases = defaultdict(int), 0
+    # Finding or creating a case is check-then-insert, so hold each Store Day's lock first.
+    await lock_store_day_identities(
+        db,
+        {
+            (store, business_date[:10])
+            for _, store, business_date, *_ in groups
+            if isinstance(store, str) and isinstance(business_date, str)
+        },
+    )
     for (
         exception_type,
         store,

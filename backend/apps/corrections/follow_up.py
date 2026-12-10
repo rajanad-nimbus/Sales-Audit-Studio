@@ -22,6 +22,7 @@ from apps.cases.models import (
     Exception as CaseException,
 )
 from apps.security import scope
+from apps.store_days.freshness import lock_store_day_identity
 
 EXCEPTION_COPY_PAGE_SIZE = 500
 
@@ -31,6 +32,8 @@ async def create_follow_up(db: AsyncSession, case_id: str, user: dict, *, expect
 
     await lock_reconciliation(db)
     parent = await lock_root_case(db, case_id, user)
+    # Finding or creating the follow-up case is check-then-insert under the Store Day's lock.
+    await lock_store_day_identity(db, parent.store_id, parent.business_date)
     events = await parent_lineage_events(db, parent.id)
     state = await load_follow_up_state(db, parent.id, events)
     if expected_child_id is not None and (

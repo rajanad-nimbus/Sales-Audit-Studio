@@ -30,7 +30,7 @@ from apps.ingest.common import LINEAGE
 from apps.ingest.models import SourceRecord
 from apps.ingest.reconciliation import lock_reconciliation
 from apps.security.authentication import require_role
-from apps.store_days.freshness import lock_store_day
+from apps.store_days.freshness import lock_store_day, lock_store_day_identities
 from apps.store_days.models import AuditTotal, StoreDay
 from apps.transactions.models import CanonicalTransaction
 
@@ -73,7 +73,7 @@ async def create_revision_cases(db: AsyncSession, delivery_id: str) -> int:
             )
         )
     ).scalars().all()
-    created = 0
+    revisions = []
     for revision in records:
         original = (
             await db.execute(
@@ -95,7 +95,14 @@ async def create_revision_cases(db: AsyncSession, delivery_id: str) -> int:
             payload = json.loads(revision.payload)
         except (TypeError, ValueError):
             continue
-        new_amount = _amount(payload.get("amount"))
+        revisions.append((revision, transaction, _amount(payload.get("amount"))))
+
+    # Finding or creating a case is check-then-insert, so hold each Store Day's lock first.
+    await lock_store_day_identities(
+        db, {(transaction.store_id, transaction.business_date) for _, transaction, _ in revisions}
+    )
+    created = 0
+    for revision, transaction, new_amount in revisions:
         difference = abs(new_amount - abs(transaction.signed_amount))
 
         existing = (

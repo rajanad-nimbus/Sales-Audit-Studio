@@ -22,7 +22,11 @@ from apps.ingest.manifests import validate_business_date
 from apps.ingest.models import RegisterEvent, SourceRecord
 from apps.ingest.shopify.day_totals import RECORD_PREFIX as SHOPIFY_DAY_TOTAL_PREFIX
 from apps.operations.models import BatchRun
-from apps.store_days.freshness import lock_configuration, lock_store_days
+from apps.store_days.freshness import (
+    lock_configuration,
+    lock_store_day_identity,
+    lock_store_days,
+)
 from apps.store_days.models import PeriodClose, StoreDay, StoreDayClosureRequest
 from apps.store_days.readiness import NO_DATA, ingest_states, readiness
 from apps.system.options import (
@@ -465,15 +469,9 @@ async def sync_day_close_dependency_cases(
 
     if not days:
         return 0
-    changed = 0
-    for day in days:
-        state = ingest[(day.store_id, day.business_date)]
-        marker_missing = (
-            state.get("day_close", {}).get("required")
-            and not state.get("day_close", {}).get("markers_complete")
-            and state.get("day_close", {}).get("pos_transactions", 0) > 0
-        )
-        existing = (
+
+    async def open_dependency_case(day: StoreDay):
+        return (
             (
                 await db.execute(
                     select(Case)
@@ -492,6 +490,23 @@ async def sync_day_close_dependency_cases(
             .scalars()
             .first()
         )
+
+    changed = 0
+    for day in days:
+        state = ingest[(day.store_id, day.business_date)]
+        marker_missing = (
+            state.get("day_close", {}).get("required")
+            and not state.get("day_close", {}).get("markers_complete")
+            and state.get("day_close", {}).get("pos_transactions", 0) > 0
+        )
+        existing = await open_dependency_case(day)
+        opens = marker_missing and existing is None
+        closes = not marker_missing and existing is not None
+        if opens or closes:
+            # Finding or creating the case is check-then-insert, so take the Store Day's lock
+            # and look again. Days with nothing to change stay unlocked.
+            await lock_store_day_identity(db, day.store_id, day.business_date)
+            existing = await open_dependency_case(day)
         if marker_missing and existing is None:
             case_id = str(uuid.uuid4())
             case = Case(

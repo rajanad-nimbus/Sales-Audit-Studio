@@ -20,10 +20,28 @@ async def lock_configuration(db: AsyncSession, *, exclusive: bool = False) -> No
 
 async def lock_store_day_identity(db: AsyncSession, store_id: str, business_date: str) -> None:
     """Serialize operations for a store day, including before its row exists."""
-    if db.get_bind().dialect.name != "postgresql":
+    await lock_store_day_identities(db, {(store_id, business_date)})
+
+
+async def lock_store_day_identities(db: AsyncSession, identities: set[tuple[str, str]]) -> None:
+    """Take each store day's advisory lock in one deterministic order, rows or not.
+
+    Every case writer holds this before it finds or creates a case for a store and date.
+    """
+    if not identities or db.get_bind().dialect.name != "postgresql":
         return
-    key = f"store-day:{len(store_id)}:{store_id}:{business_date}"
-    await db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"), {"key": key})
+    lock_keys = [
+        f"store-day:{len(store_id)}:{store_id}:{business_date}"
+        for store_id, business_date in sorted(identities)
+    ]
+    await db.execute(
+        text(
+            "SELECT pg_advisory_xact_lock(hashtextextended(lock_key, 0)) "
+            "FROM unnest(CAST(:lock_keys AS text[])) AS lock_rows(lock_key) "
+            "ORDER BY lock_key"
+        ),
+        {"lock_keys": lock_keys},
+    )
 
 
 async def lock_store_days(
@@ -35,19 +53,7 @@ async def lock_store_days(
     if not ordered_identities:
         return {}
 
-    if db.get_bind().dialect.name == "postgresql":
-        lock_keys = [
-            f"store-day:{len(store_id)}:{store_id}:{business_date}"
-            for store_id, business_date in ordered_identities
-        ]
-        await db.execute(
-            text(
-                "SELECT pg_advisory_xact_lock(hashtextextended(lock_key, 0)) "
-                "FROM unnest(CAST(:lock_keys AS text[])) AS lock_rows(lock_key) "
-                "ORDER BY lock_key"
-            ),
-            {"lock_keys": lock_keys},
-        )
+    await lock_store_day_identities(db, set(ordered_identities))
 
     days: dict[tuple[str, str], StoreDay] = {}
     for offset in range(0, len(ordered_identities), 250):
