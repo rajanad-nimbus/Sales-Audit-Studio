@@ -602,7 +602,9 @@ def source_day_boundary_ready(
     elif pos_expected:
         if require_register_close and not marker_complete:
             return False, pos_day_close_missing_detail(day_close)
-        expected_deliveries = pos.get("expected_delivery_count")
+        expected_deliveries = source_settings.expected_deliveries(
+            {"delivery_mode": pos.get("delivery_mode"), "expected_delivery_count": pos.get("expected_delivery_count")}
+        )
         received_deliveries = day_close.get("received_deliveries", 0)
         if (
             require_register_close
@@ -668,7 +670,7 @@ async def ingest_states(db: AsyncSession, keys: list[Key]) -> dict[Key, dict]:
     source_config = await source_settings.load(db)
     cutoffs = await pos_cutoffs.load(db, {store for store, _business_date in keys})
     require_day_close = source_config["POS"]["require_day_close"]
-    expected_delivery_count = source_config["POS"]["expected_delivery_count"]
+    expected_delivery_count = source_settings.expected_deliveries(source_config["POS"])
     return {
         key: with_day_close(
             {
@@ -751,7 +753,7 @@ async def readiness(
     source_config = await source_settings.load(db)
     cutoffs = await pos_cutoffs.load(db, {store for store, _business_date in keys})
     require_day_close = source_config["POS"]["require_day_close"]
-    expected_delivery_count = source_config["POS"]["expected_delivery_count"]
+    expected_delivery_count = source_settings.expected_deliveries(source_config["POS"])
     result = {}
     for day, key in zip(days, keys, strict=True):
         ingest = with_day_close(

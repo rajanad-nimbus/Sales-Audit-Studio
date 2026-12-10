@@ -79,6 +79,12 @@ class SourceSetting(Base):
     sync_time: Mapped[str | None] = mapped_column(String(5))
     sync_weekday: Mapped[int | None] = mapped_column(Integer)
     sync_timezone: Mapped[str | None] = mapped_column(String(64))
+    # How the source delivers: "end-of-day" (one delivery per store-day, after the day) or
+    # "trickle" (small deliveries all day, polled every poll_interval_minutes for pulled sources).
+    delivery_mode: Mapped[str] = mapped_column(
+        String(12), default="end-of-day", server_default="end-of-day"
+    )
+    poll_interval_minutes: Mapped[int] = mapped_column(Integer, default=15, server_default="15")
     # Daily source-day boundary, independent of a connector's delivery schedule.
     store_day_cutoff_time: Mapped[str | None] = mapped_column(String(5))
     store_day_cutoff_timezone: Mapped[str | None] = mapped_column(String(64))
@@ -94,6 +100,12 @@ class SourceSetting(Base):
         CheckConstraint(
             "expected_delivery_count IS NULL OR expected_delivery_count >= 1",
             name="ck_source_settings_expected_delivery_count",
+        ),
+        CheckConstraint(
+            "delivery_mode IN ('end-of-day', 'trickle')", name="ck_source_settings_delivery_mode"
+        ),
+        CheckConstraint(
+            "poll_interval_minutes >= 5", name="ck_source_settings_poll_interval_minutes"
         ),
     )
 

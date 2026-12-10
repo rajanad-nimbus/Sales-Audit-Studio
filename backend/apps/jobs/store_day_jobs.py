@@ -1,8 +1,10 @@
 """Store-day job kinds: settle (open, total, close) and audit (reconcile one closed day)."""
 
 import logging
+import os
+import uuid
 from collections import Counter
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from model_base import utcnow
 from sqlalchemy import func, select, tuple_, update
@@ -20,6 +22,8 @@ AUDIT = "audit"
 RETURN_REAUDIT = "return_reaudit"
 # Keyed by store and settlement date (held in the job's business_date).
 BANK_SETTLEMENT = "bank_settlement"
+# Keyed by source (in store_id) and the day it was asked for.
+POLL = "poll"
 
 
 async def jobs_pipeline(db: AsyncSession) -> bool:
@@ -217,6 +221,109 @@ async def run_bank_settlement(db: AsyncSession, job: AuditJob) -> None:
     await db.commit()
 
 
+async def _trickle_days(db: AsyncSession, page: list, lineages: set[str]) -> set[tuple[str, str]]:
+    """Which of a page's store-days hold records from a trickle source."""
+    if not lineages:
+        return set()
+    from apps.transactions.models import CanonicalTransaction
+
+    keys = [(row[0], row[1]) for row in page]
+    rows = await db.execute(
+        select(CanonicalTransaction.store_id, CanonicalTransaction.business_date)
+        .where(
+            tuple_(CanonicalTransaction.store_id, CanonicalTransaction.business_date).in_(keys),
+            CanonicalTransaction.source_lineage.in_(lineages),
+        )
+        .distinct()
+    )
+    return {(store, day) for store, day in rows.all()}
+
+
+async def enqueue_due_polls(db: AsyncSession, *, now: datetime | None = None) -> int:
+    """A poll job for each trickle source Nimbus pulls from, once per its interval.
+
+    Run on every worker; a poll job enqueued within the interval already covers the moment.
+    Returns how many were added.
+    """
+    if not await jobs_pipeline(db):
+        return 0
+    from apps.ingest import source_settings
+
+    now = now or utcnow()
+    added = 0
+    for source, state in sorted((await source_settings.load(db)).items()):
+        if source not in source_settings.PULLED or not state["enabled"]:
+            continue
+        if not source_settings.is_trickle(state) or not source_settings.shopify_configured():
+            continue
+        interval = timedelta(minutes=state["poll_interval_minutes"])
+        outcome = await queue.enqueue(
+            db,
+            POLL,
+            source,
+            now.date().isoformat(),
+            trigger=SWEEP,
+            # Due again exactly one interval after the last poll was asked for.
+            unless_enqueued_since=now - interval + timedelta(seconds=1),
+            now=now,
+        )
+        added += outcome == queue.ENQUEUED
+    await db.commit()
+    return added
+
+
+async def run_poll(db: AsyncSession, job: AuditJob, *, now: datetime | None = None) -> None:
+    """Pull a trickle source's recent records and file them as small store-day deliveries.
+
+    Nothing is enqueued: a trickle day is settled only by its Day Close, its online cutoff or a
+    person's intra-day audit. A rate-limited poll just waits for the next interval.
+    """
+    from apps.ingest import source_settings, store_day_deliveries
+    from apps.ingest.shopify import adapter as shopify_adapter
+    from apps.ingest.shopify.scheduler import SourceDisabledDuringSync
+
+    if job.store_id != "Shopify":
+        raise ValueError(f"No poller for source {job.store_id}")
+    state = (await source_settings.load(db))["Shopify"]
+    if not state["enabled"] or not source_settings.is_trickle(state):
+        return  # switched off or back to end-of-day since it was enqueued
+    now = now or utcnow()
+    interval = timedelta(minutes=state["poll_interval_minutes"])
+    try:
+        # Two intervals back, so a poll that ran late still sees what the last one missed.
+        feed = await shopify_adapter.fetch_shopify_feed(
+            os.getenv("SHOPIFY_STORE_ID", "SHOPIFY-MAIN"),
+            created_at_min=now - 2 * interval,
+            created_at_max=now,
+        )
+    except shopify_adapter.ShopifyAPIError as error:
+        if str(error).startswith("Status 429"):
+            logger.info("Shopify poll rate-limited; waiting for the next interval")
+            return
+        raise
+
+    async def still_enabled() -> None:
+        """Hold the source's settings through each delivery's commit, so a switch-off waits."""
+        row = await source_settings.lock_source_settings(db, "Shopify", shared=True)
+        if row is not None and not row.enabled:
+            raise SourceDisabledDuringSync("Shopify was switched off while polling")
+
+    async def commit_delivery(_totals: dict) -> None:
+        await db.commit()
+
+    try:
+        await store_day_deliveries.ingest_store_day_deliveries(
+            db,
+            "Shopify",
+            f"SHOPIFY-POLL-{now:%Y%m%dT%H%M%SZ}-{uuid.uuid4().hex[:6]}",
+            feed.get("Shopify", []),
+            before_each=still_enabled,
+            after_each=commit_delivery,
+        )
+    except SourceDisabledDuringSync:
+        await db.rollback()
+
+
 SWEEP_PAGE = 1000
 
 
@@ -255,6 +362,7 @@ async def enqueue_due_work(db: AsyncSession, *, now: datetime | None = None) -> 
     if not await jobs_pipeline(db):
         return {}
     from apps.ingest import pos_cutoffs, source_settings
+    from apps.ingest.common import LINEAGE
     from apps.ingest.models import RegisterEvent
     from apps.ingest.pos_formats.standard import DAY_CLOSE
     from apps.store_days.models import StoreDay
@@ -284,6 +392,11 @@ async def enqueue_due_work(db: AsyncSession, *, now: datetime | None = None) -> 
         )
         .scalar_subquery()
     )
+    trickle_lineages = {
+        LINEAGE[source]
+        for source, state in settings.items()
+        if source_settings.is_trickle(state) and source in LINEAGE
+    }
     after = ("", "")
     while True:
         page = (
@@ -309,8 +422,12 @@ async def enqueue_due_work(db: AsyncSession, *, now: datetime | None = None) -> 
         if not page:
             break
         cutoffs = await pos_cutoffs.load(db, {row[0] for row in page})
+        trickle_days = await _trickle_days(db, page, trickle_lineages)
         for store_id, business_date, version, stale, updated_at, last_settle, day_close in page:
-            missed = _latest(updated_at if version < 1 or stale else None, day_close)
+            # Data trickling into a day is not a reason to settle it: only its Day Close, its
+            # cutoff or a person's request is.
+            totals_due = (version < 1 or stale) and (store_id, business_date) not in trickle_days
+            missed = _latest(updated_at if totals_due else None, day_close)
             if _after(missed, last_settle):
                 outcome = await queue.enqueue(
                     db,

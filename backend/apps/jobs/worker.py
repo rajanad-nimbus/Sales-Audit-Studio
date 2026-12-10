@@ -62,10 +62,12 @@ async def run_once(
 
 async def run_timers(sessions: async_sessionmaker) -> dict:
     """The cutoff timer and the safety-net sweep. Every worker runs them; enqueuing dedupes."""
+    from apps.jobs.store_day_jobs import enqueue_due_polls
     from apps.operations.batch import finalize_batches
 
     async with sessions() as db:
         result = await enqueue_due_work(db)
+        result["polls_enqueued"] = await enqueue_due_polls(db)
         result["batches_finished"] = len(await finalize_batches(db))
         await db.commit()
         return result

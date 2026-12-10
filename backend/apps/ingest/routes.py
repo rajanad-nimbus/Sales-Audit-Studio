@@ -440,6 +440,23 @@ async def update_source(
             if cutoff_time is None
             else f"Store Day cutoff {cutoff_time} {cutoff_timezone}"
         )
+    if "delivery_mode" in changes or "poll_interval_minutes" in changes:
+        if "poll_interval_minutes" in changes and source_system not in source_settings.PULLED:
+            raise HTTPException(
+                status_code=422,
+                detail=f"{source_system} is delivered to Nimbus, so it has no polling interval",
+            )
+        mode = changes.pop("delivery_mode", row.delivery_mode)
+        interval = changes.pop("poll_interval_minutes", row.poll_interval_minutes)
+        row.delivery_mode, row.poll_interval_minutes = mode, interval
+        notes.append(
+            f"delivery mode trickle polling every {interval} minutes"
+            if mode == source_settings.TRICKLE and source_system in source_settings.PULLED
+            else f"delivery mode {'trickle' if mode == source_settings.TRICKLE else 'end-of-day'}"
+        )
+        delivery = True
+    else:
+        delivery = False
     for field, value in changes.items():
         setattr(row, field, value)
         notes.append(f"{field.replace('_', ' ')} {'on' if value else 'off'}")
@@ -467,7 +484,7 @@ async def update_source(
         notes.append("schedule " + scheduler.describe(row).lower())
     actor = user.get("user") or "ontology.user"
     row.updated_by = actor
-    if changes or schedule or cutoff:
+    if changes or schedule or cutoff or delivery:
         audit(
             db,
             "SOURCE_SETTING_CHANGED",

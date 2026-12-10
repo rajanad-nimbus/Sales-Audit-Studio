@@ -5,6 +5,8 @@ export interface Source {
   manual_sync: boolean;
   require_day_close: boolean;
   expected_delivery_count: number | null;
+  delivery_mode: 'end-of-day' | 'trickle';
+  poll_interval_minutes: number;
   pulled: boolean;
   configured: boolean | null;
   last_received_at: string | null;

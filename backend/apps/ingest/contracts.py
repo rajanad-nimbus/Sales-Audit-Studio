@@ -225,6 +225,8 @@ class SourceSettingPatch(BaseModel):
     manual_sync: bool | None = None
     require_day_close: bool | None = None
     expected_delivery_count: int | None = Field(default=None, ge=1, le=10000)
+    delivery_mode: Literal["end-of-day", "trickle"] | None = None
+    poll_interval_minutes: int | None = Field(default=None, ge=5, le=1440)
     sync_frequency: Literal["off", "daily", "weekly"] | None = None
     sync_time: str | None = None  # HH:MM, 24 hour
     sync_weekday: int | None = Field(default=None, ge=0, le=6)  # 0 = Monday

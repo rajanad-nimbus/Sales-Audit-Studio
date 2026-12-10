@@ -840,3 +840,68 @@ def test_late_rtlog_day_close_marker_resumes_the_store_day(
         )
 
     run_with_db(scenario)
+
+
+def test_the_expected_delivery_count_is_not_checked_for_a_trickle_pos_source():
+    import asyncio
+    from datetime import UTC, datetime
+
+    from apps.ingest.models import RegisterEvent, SourceSetting
+    from apps.ingest.routes import record_pos_deliveries
+    from apps.store_days.readiness import ingest_states, source_day_boundary_ready
+    from models import Base
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from sqlalchemy.pool import StaticPool
+
+    async def scenario():
+        engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool)
+        try:
+            async with engine.begin() as connection:
+                await connection.run_sync(Base.metadata.create_all)
+            async with async_sessionmaker(engine, expire_on_commit=False)() as db:
+                db.add_all(
+                    [
+                        SourceSetting(
+                            source_system="POS",
+                            require_day_close=True,
+                            expected_delivery_count=5,
+                            delivery_mode="trickle",
+                        ),
+                        RegisterEvent(
+                            id="close",
+                            source_record_id="close",
+                            source_format="rtlog",
+                            store_id="S1",
+                            business_date="2026-10-01",
+                            register_id="R1",
+                            event_time=datetime(2026, 10, 1, 23, tzinfo=UTC),
+                            event_type="day_close",
+                            transaction_number="999",
+                        ),
+                    ]
+                )
+                await record_pos_deliveries(
+                    db, "file-1", [{"store_id": "S1", "business_date": "2026-10-01"}]
+                )
+                await db.commit()
+                state = (await ingest_states(db, [("S1", "2026-10-01")]))[("S1", "2026-10-01")]
+                assert state["day_close"]["expected_deliveries"] is None
+                assert state["day_close"]["deliveries_complete"] is True
+                assert "Waiting for POS deliveries" not in state["detail"]
+                ready, _reason = source_day_boundary_ready(
+                    state,
+                    source_settings_by_name={
+                        "POS": {
+                            "require_day_close": True,
+                            "expected_delivery_count": 5,
+                            "delivery_mode": "trickle",
+                        }
+                    },
+                    business_date="2026-10-01",
+                    now=datetime(2026, 10, 2, tzinfo=UTC),
+                )
+                assert ready
+        finally:
+            await engine.dispose()
+
+    asyncio.run(scenario())

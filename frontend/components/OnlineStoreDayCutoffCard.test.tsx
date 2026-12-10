@@ -10,6 +10,8 @@ const source = {
   manual_sync: true,
   require_day_close: false,
   expected_delivery_count: null,
+  delivery_mode: 'end-of-day' as const,
+  poll_interval_minutes: 15,
   pulled: true,
   configured: true,
   last_received_at: null,
