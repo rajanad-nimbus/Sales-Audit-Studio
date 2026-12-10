@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.ingest import auto_audit, source_settings
+from apps.ingest import auto_audit, source_settings, store_day_deliveries
 from apps.ingest import service as ingest
 from apps.ingest.limits import MAX_DELIVERY_BYTES
 from apps.ingest.models import SourceRecord
@@ -83,21 +83,35 @@ async def sync_shopify(
             detail=f"Failed to fetch from Shopify: {shopify_adapter.safe_failure_message(e)}",
         ) from e
 
-    setting = await source_settings.lock_source_settings(db, "Shopify", shared=True)
-    state = source_settings.effective("Shopify", setting)
-    if not state["enabled"]:
-        raise HTTPException(
-            status_code=409, detail="Shopify was switched off while the sync was fetching data"
-        )
-    if not state["manual_sync"]:
-        raise HTTPException(
-            status_code=409, detail="Manual sync was switched off while Shopify was fetching data"
-        )
+    async def still_allowed() -> None:
+        """Hold the source settings through each delivery's commit, re-checked every time."""
+        setting = await source_settings.lock_source_settings(db, "Shopify", shared=True)
+        state = source_settings.effective("Shopify", setting)
+        if not state["enabled"]:
+            raise HTTPException(
+                status_code=409, detail="Shopify was switched off while the sync was fetching data"
+            )
+        if not state["manual_sync"]:
+            raise HTTPException(
+                status_code=409,
+                detail="Manual sync was switched off while Shopify was fetching data",
+            )
+
+    async def commit_delivery(_totals: dict) -> None:
+        await db.commit()
 
     delivery_id = f"SHOPIFY-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}-{uuid.uuid4().hex[:6]}"
 
     try:
-        stats = await ingest.ingest(db, "Shopify", delivery_id, feed.get("Shopify", []))
+        # One delivery per store-day, each committed on its own; a large fetch arrives in pages.
+        stats = await store_day_deliveries.ingest_store_day_deliveries(
+            db,
+            "Shopify",
+            delivery_id,
+            feed.get("Shopify", []),
+            before_each=still_allowed,
+            after_each=commit_delivery,
+        )
         audit(
             db,
             "SHOPIFY_SYNC_COMPLETED",

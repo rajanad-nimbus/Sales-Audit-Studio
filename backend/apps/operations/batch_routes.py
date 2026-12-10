@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.csv_export import csv_table
 from apps.ingest.common import VALID_TYPES
 from apps.ingest.contracts import json_payload_size
-from apps.ingest.limits import MAX_DELIVERY_BYTES, MAX_DELIVERY_RECORDS
+from apps.ingest.limits import MAX_BATCH_BYTES, MAX_BATCH_RECORDS
 from apps.ingest.manifests import validate_business_date
 from apps.operations.batch import run_daily_batch
 from apps.operations.models import BatchRun
@@ -77,12 +77,14 @@ class RunRequest(BaseModel):
         unsupported = set(self.feeds) - set(VALID_TYPES)
         if unsupported:
             raise ValueError(f"Unsupported feed sources: {', '.join(sorted(unsupported))}")
+        # Each store-day is loaded as its own delivery within the delivery limits; these bound
+        # the batch as a whole.
         record_count = sum(len(records) for records in self.feeds.values())
-        if record_count > MAX_DELIVERY_RECORDS:
-            raise ValueError(f"Batch exceeds the {MAX_DELIVERY_RECORDS:,}-record delivery limit")
-        size = json_payload_size(self.feeds, MAX_DELIVERY_BYTES)
-        if size > MAX_DELIVERY_BYTES:
-            raise ValueError(f"Batch payload exceeds {MAX_DELIVERY_BYTES} bytes")
+        if record_count > MAX_BATCH_RECORDS:
+            raise ValueError(f"Batch exceeds the {MAX_BATCH_RECORDS:,}-record batch limit")
+        size = json_payload_size(self.feeds, MAX_BATCH_BYTES)
+        if size > MAX_BATCH_BYTES:
+            raise ValueError(f"Batch payload exceeds {MAX_BATCH_BYTES} bytes")
         return self
 
 

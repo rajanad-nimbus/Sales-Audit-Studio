@@ -378,7 +378,7 @@ def test_post_import_reconciliation_failure_does_not_create_a_connector_failure(
             monkeypatch.setattr(sch, "_claim", claim)
             monkeypatch.setattr(sch.shopify_adapter, "fetch_shopify_feed", fetch)
             monkeypatch.setattr(sch, "_lock_enabled_source", lock_enabled)
-            monkeypatch.setattr(sch.ingest, "ingest", ingest_records)
+            monkeypatch.setattr(sch.store_day_deliveries.ingest, "ingest", ingest_records)
             monkeypatch.setattr(sch.auto_audit, "reconcile_after_import", fail_audit)
             monkeypatch.setenv("SHOPIFY_STORE_ID", "S1")
             monkeypatch.setenv("NIMBUS_AUTO_INVESTIGATE", "0")
