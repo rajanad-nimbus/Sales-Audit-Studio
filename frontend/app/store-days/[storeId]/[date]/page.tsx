@@ -411,6 +411,7 @@ export default function StoreDayDetailPage({
   const [quality, setQuality] = useState<{ state: string; detail: string } | null>(null);
   const [reopens, setReopens] = useState<Reopen[]>([]);
   const [reopenBlockedBy, setReopenBlockedBy] = useState<string[]>([]);
+  const [intradayAvailable, setIntradayAvailable] = useState(false);
   const [gaps, setGaps] = useState<SequenceGapRegister[]>([]);
   const [gapsLoading, setGapsLoading] = useState(false);
   const [gapsError, setGapsError] = useState('');
@@ -664,6 +665,7 @@ export default function StoreDayDetailPage({
         setQuality(data.data_quality ?? null);
         setReopens(data.reopens ?? []);
         setReopenBlockedBy(data.reopen_blocked_by ?? []);
+        setIntradayAvailable(data.intraday_audit_available ?? false);
         setError(null);
         // Keep missing-number review independently paged from the store-day summary.
         void loadSequenceGaps(1, 100);
@@ -1415,6 +1417,23 @@ export default function StoreDayDetailPage({
                   Re-total
                 </Button>
               )}
+              {canRefreshAudit && !viewingOld && intradayAvailable && (
+                <Button
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() =>
+                    void act(
+                      `${base}/intraday-audit`,
+                      undefined,
+                      undefined,
+                      'Intra-day audit queued. The day stays open; findings appear as usual.'
+                    )
+                  }
+                  title="Runs the audit rules on what has arrived so far. No AI investigation, and the day stays open."
+                >
+                  Audit now
+                </Button>
+              )}
               {canRefreshAudit && !viewingOld && (
                 <Button
                   variant="secondary"
@@ -1454,8 +1473,8 @@ export default function StoreDayDetailPage({
                     !viewingOld && (
                       <Button variant="primary" onClick={() => selectTab('closure')}>
                         {operationalCloseReady
-                            ? 'Request operational close…'
-                            : 'Review close readiness'}
+                          ? 'Request operational close…'
+                          : 'Review close readiness'}
                       </Button>
                     )}
             </>
@@ -1472,14 +1491,12 @@ export default function StoreDayDetailPage({
           }
         >
           You are reviewing totals version {version}; the current version is {day?.audit_version}.
-          Close decisions and re-total actions apply to current totals. Switch to the
-          current version to continue.
+          Close decisions and re-total actions apply to current totals. Switch to the current
+          version to continue.
         </Alert>
       )}
       {canRefreshAudit && !closed && (
-        <p className="hint">
-          Sales and source reconciliation runs after operational close.
-        </p>
+        <p className="hint">Sales and source reconciliation runs after operational close.</p>
       )}
       {day && canReconcileBank && !viewingOld && (
         <Card title="Bank settlement reconciliation">

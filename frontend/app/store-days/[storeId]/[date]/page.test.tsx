@@ -142,6 +142,22 @@ describe('Store day detail: initial load recovery', () => {
   });
 });
 
+describe('Store day detail: intra-day audit', () => {
+  it('offers Audit now only when the day reports it is an open trickle day', async () => {
+    await open(detail({ intraday_audit_available: false }));
+    expect(screen.queryByRole('button', { name: 'Audit now' })).toBeNull();
+  });
+
+  it('queues the intra-day audit and says the day stays open', async () => {
+    await open(detail({ intraday_audit_available: true }), ME('finance', 'me'), {
+      [`POST ${DAY}/intraday-audit`]: { outcome: 'enqueued' },
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Audit now' }));
+    await waitFor(() => expect(calls('post', `${DAY}/intraday-audit`)).toHaveLength(1));
+    expect(await screen.findByText(/Intra-day audit queued/)).toBeVisible();
+  });
+});
+
 describe('Store day detail: completeness and readiness', () => {
   it('explains that missing source data must arrive before totaling', async () => {
     await open(

@@ -1353,6 +1353,14 @@ async def store_day_sequence_gaps(
     }
 
 
+async def _intraday_audit_available(db: AsyncSession, day) -> bool:
+    from apps.jobs import store_day_jobs
+
+    return await store_day_jobs.jobs_pipeline(db) and await store_day_jobs.is_open_trickle_day(
+        db, day.store_id, day.business_date
+    )
+
+
 @router.get("/{store_id}/{business_date}")
 async def get_store_day(
     store_id: str,
@@ -1636,6 +1644,7 @@ async def get_store_day(
         "readiness": day_readiness,
         "unexplained_variances": unexplained,
         "reopen_blocked_by": reopen_blocked_by,
+        "intraday_audit_available": await _intraday_audit_available(db, day),
         "period_closed_through": period.period_end if period else None,
         "reopens": [
             {
@@ -1988,6 +1997,28 @@ async def store_day_errors(
         "page_size": page_size,
         "pages": max(1, -(-total // page_size)),
     }
+
+
+@router.post("/{store_id}/{business_date}/intraday-audit", status_code=202)
+async def request_intraday_audit(
+    store_id: str,
+    business_date: str,
+    db: AsyncSession = Depends(get_db),
+    user: dict = Depends(require_role("finance", "it")),
+):
+    """Audit an open trickle-polled day now with the deterministic rules; the day stays open."""
+    from apps.jobs import store_day_jobs
+
+    scope.require_store(user, store_id)
+    if not await store_day_jobs.jobs_pipeline(db):
+        raise HTTPException(status_code=409, detail="Intra-day audit needs the jobs pipeline")
+    if not await store_day_jobs.is_open_trickle_day(db, store_id, business_date):
+        raise HTTPException(
+            status_code=409, detail="Intra-day audit is only for open trickle store days"
+        )
+    outcome = await store_day_jobs.enqueue_intraday_audit(db, store_id, business_date)
+    await db.commit()
+    return {"outcome": outcome}
 
 
 @router.post("/{store_id}/{business_date}/retotal")

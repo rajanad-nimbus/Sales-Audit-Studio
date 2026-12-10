@@ -7,11 +7,13 @@ from apps.jobs.queue import Handler
 from apps.jobs.store_day_jobs import (
     AUDIT,
     BANK_SETTLEMENT,
+    INTRADAY_AUDIT,
     POLL,
     RETURN_REAUDIT,
     SETTLE,
     run_audit,
     run_bank_settlement,
+    run_intraday_audit,
     run_poll,
     run_return_reaudit,
     run_settle,
@@ -31,6 +33,7 @@ HANDLERS: dict[str, Handler] = {
     RETURN_REAUDIT: run_return_reaudit,
     BANK_SETTLEMENT: run_bank_settlement,
     POLL: run_poll,
+    INTRADAY_AUDIT: run_intraday_audit,
 }
 
 
