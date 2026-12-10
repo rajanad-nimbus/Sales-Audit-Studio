@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 
 SETTLE = "settle"
 AUDIT = "audit"
+RETURN_REAUDIT = "return_reaudit"
 
 
 async def jobs_pipeline(db: AsyncSession) -> bool:
@@ -95,6 +96,63 @@ async def run_audit(db: AsyncSession, job: AuditJob) -> None:
         raise
     await db.commit()
     await after_reconciliation(db, business_date, {store_id}, reconciled=True)
+
+
+async def enqueue_return_reaudit(
+    db: AsyncSession, store_id: str, business_date: str, transaction_ids: list[str]
+) -> None:
+    """Another store-day's audit found these returns over-sold: this store-day's job flags them."""
+    await queue.enqueue(
+        db, RETURN_REAUDIT, store_id, business_date, transaction_ids=transaction_ids
+    )
+
+
+async def run_return_reaudit(db: AsyncSession, job: AuditJob) -> None:
+    """Re-audit the listed returns against what their sales carried, under this store-day's lock.
+
+    Only returns that belong to this store-day are written. It runs whether the day is open or
+    closed, as the direct re-audit does.
+    """
+    from apps.ingest.audit_rules import flag_returns_over_sold, load_lines
+    from apps.ingest.reconciliation import create_reconciliation_cases
+    from apps.store_days.freshness import lock_store_day_identity
+    from apps.transactions.models import CanonicalTransaction
+
+    await lock_store_day_identity(db, job.store_id, job.business_date)
+    returns = [
+        transaction
+        for transaction in (
+            await db.execute(
+                select(CanonicalTransaction)
+                .where(
+                    CanonicalTransaction.id.in_(job.transaction_ids or []),
+                    CanonicalTransaction.store_id == job.store_id,
+                )
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).scalars()
+        if str(transaction.business_date)[:10] == job.business_date
+    ]
+    findings = []
+
+    def flag(exception_type, amount, transaction):
+        findings.append(
+            (
+                exception_type,
+                transaction.store_id,
+                transaction.business_date,
+                amount,
+                [transaction.id],
+                transaction.currency,
+            )
+        )
+        transaction.reconciliation_status, transaction.disposition = "Exception", "Awaiting"
+
+    lines = await load_lines(db, [transaction.id for transaction in returns])
+    await flag_returns_over_sold(db, returns, lines, flag)
+    await create_reconciliation_cases(db, findings)
+    await db.commit()
 
 
 SWEEP_PAGE = 1000

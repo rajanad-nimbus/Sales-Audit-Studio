@@ -3,7 +3,7 @@
 from datetime import datetime
 
 from model_base import Base, utcnow
-from sqlalchemy import Boolean, DateTime, Index, Integer, String, Text, text
+from sqlalchemy import JSON, Boolean, DateTime, Index, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 PENDING, RUNNING, DONE, FAILED = "Pending", "Running", "Done", "Failed"
@@ -46,6 +46,8 @@ class AuditJob(Base):
     available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     rerun_requested: Mapped[bool] = mapped_column(Boolean, default=False)
     trigger: Mapped[str] = mapped_column(String(20), default=EVENT, server_default=EVENT)
+    # Specific transactions a job must look at, for kinds that need them (return re-audits).
+    transaction_ids: Mapped[list[str] | None] = mapped_column(JSON)
     policy_id: Mapped[str | None] = mapped_column(String(36))
     last_error: Mapped[str | None] = mapped_column(Text)
     enqueued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

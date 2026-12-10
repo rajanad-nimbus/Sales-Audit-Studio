@@ -216,7 +216,21 @@ async def reconcile(
             t.reconciliation_status, t.disposition = "Exception", "Awaiting"
 
     await reconcile_shopify(db, txns, flag)
-    await run_transaction_audit(db, txns, flag, business_date=business_date, store_ids=store_ids)
+    defer_return_reaudit = None
+    if store_day_lock:
+        from apps.jobs.store_day_jobs import enqueue_return_reaudit
+
+        async def defer_return_reaudit(store_id, day, transaction_ids):
+            await enqueue_return_reaudit(db, store_id, day, transaction_ids)
+
+    await run_transaction_audit(
+        db,
+        txns,
+        flag,
+        business_date=business_date,
+        store_ids=store_ids,
+        defer_return_reaudit=defer_return_reaudit,
+    )
     await run_transaction_count_rules(
         db,
         add,
@@ -1041,7 +1055,13 @@ async def create_reconciliation_cases(db, findings: list[tuple]) -> tuple[dict, 
 
 
 async def run_transaction_audit(
-    db, txns, flag, *, business_date: str | None = None, store_ids: set[str] | None = None
+    db,
+    txns,
+    flag,
+    *,
+    business_date: str | None = None,
+    store_ids: set[str] | None = None,
+    defer_return_reaudit=None,
 ):
     """Per-transaction audit errors from stored detail: out of balance, a manual discount with no reason, and the line rules."""
     all_pos = [
@@ -1076,7 +1096,12 @@ async def run_transaction_audit(
     await run_configured_transaction_rules(
         db, pos, flag, business_date=business_date, store_ids=store_ids
     )
-    await reaudit_returns_linked_to_sales(db, all_pos, flag)
+    own_store_days = None
+    if defer_return_reaudit is not None:
+        own_store_days = {(store, business_date) for store in store_ids}
+    await reaudit_returns_linked_to_sales(
+        db, all_pos, flag, own_store_days=own_store_days, defer=defer_return_reaudit
+    )
 
 
 from apps.ingest.controls import (

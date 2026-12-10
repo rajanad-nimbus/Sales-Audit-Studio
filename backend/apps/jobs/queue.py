@@ -85,6 +85,7 @@ async def enqueue(
     priority: int = ORDINARY,
     trigger: str = EVENT,
     unless_enqueued_since: datetime | None = None,
+    transaction_ids: list[str] | None = None,
     now: datetime | None = None,
 ) -> str:
     """Ask for a job to run, inside the caller's transaction; the caller commits.
@@ -94,6 +95,8 @@ async def enqueue(
 
     Timers pass ``unless_enqueued_since``, the moment that made the work due: a job of this kind
     enqueued since then already covers it, so timers on several workers never add another.
+
+    ``transaction_ids`` are merged into a waiting or running job's own list.
 
     Returns ENQUEUED, ALREADY_PENDING, RERUN_REQUESTED or ALREADY_COVERED.
     """
@@ -130,11 +133,13 @@ async def enqueue(
     pending = next((job for job in active if job.status == PENDING), None)
     if pending is not None:
         pending.priority = min(pending.priority, priority)
+        pending.transaction_ids = _merged(pending.transaction_ids, transaction_ids)
         return ALREADY_PENDING
     running = next((job for job in active if job.status == RUNNING), None)
     if running is not None:
         running.rerun_requested = True
         running.priority = min(running.priority, priority)
+        running.transaction_ids = _merged(running.transaction_ids, transaction_ids)
         return RERUN_REQUESTED
     now = now or utcnow()
     db.add(
@@ -148,12 +153,19 @@ async def enqueue(
             attempts=0,
             rerun_requested=False,
             trigger=trigger,
+            transaction_ids=_merged(None, transaction_ids),
             available_at=now,
             enqueued_at=now,
         )
     )
     await db.flush()
     return ENQUEUED
+
+
+def _merged(current: list[str] | None, more: list[str] | None) -> list[str] | None:
+    if not more:
+        return current
+    return sorted(set(current or ()) | set(more))
 
 
 async def claim(
@@ -248,7 +260,13 @@ async def finish(db: AsyncSession, job: AuditJob, worker_id: str, *, now: dateti
     await db.flush()
     if rerun:
         await enqueue(
-            db, owned.kind, owned.store_id, owned.business_date, priority=owned.priority, now=now
+            db,
+            owned.kind,
+            owned.store_id,
+            owned.business_date,
+            priority=owned.priority,
+            transaction_ids=owned.transaction_ids,
+            now=now,
         )
 
 
