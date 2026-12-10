@@ -108,7 +108,7 @@ SCREENS: tuple[Screen, ...] = (
         "Store Days & Totals",
         "Store Day Audit",
         ("analyst", "finance", "it"),
-        ("/api/store-days", "/api/me/saved-views"),
+        ("/api/store-days", "/api/audit-jobs", "/api/me/saved-views"),
     ),
     Screen(
         "totals-review",

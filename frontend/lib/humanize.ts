@@ -271,6 +271,7 @@ export const auditStatusLabel = (text: string | null | undefined) => {
     'Re-Totalling/Auditing Required': 'Re-total required',
     'Store Errors Pending': 'Store findings pending',
     'HQ Errors Pending': 'Central review pending',
+    'Audit Failed': 'Audit failed',
   };
   if (labels[text]) return labels[text];
   return statusLabel(text);

@@ -181,6 +181,26 @@ describe('Store day detail: completeness and readiness', () => {
     expect(within(readiness).getByRole('button', { name: 'Review cases' })).toBeInTheDocument();
   });
 
+  it('shows a failed audit job on the Store Day until a job succeeds', async () => {
+    await open(
+      detail({
+        readiness: {
+          ...detail().readiness,
+          audit: {
+            ...detail().readiness.audit,
+            audit_status: 'Audit Failed',
+            audit_failed: true,
+            detail: 'An audit job failed; Audit job failed (RuntimeError); 1 open case(s)',
+          },
+        },
+      })
+    );
+
+    const readiness = screen.getByRole('table', { name: 'Store Day readiness' });
+    expect(within(readiness).getByRole('row', { name: /Rule checks Audit failed/ })).toBeVisible();
+    expect(within(readiness).getByText(/Audit job failed \(RuntimeError\)/)).toBeVisible();
+  });
+
   it.each([
     { state: 'Not totaled', audit_version: 0, totals_stale: false },
     { state: 'Out of date', audit_version: 1, totals_stale: true },
@@ -358,9 +378,7 @@ describe('Store day detail: completeness and readiness', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'v1' }));
     expect(
-      await screen.findByText(
-        /Close decisions and re-total actions apply to current totals/
-      )
+      await screen.findByText(/Close decisions and re-total actions apply to current totals/)
     ).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Re-total' })).not.toBeInTheDocument();
     expect(
@@ -1553,9 +1571,7 @@ describe('Store day detail: reopening', () => {
     expect(reconcile.closest('.action-buttons')).toHaveAttribute('id', 'store-day-audit-actions');
     expect(reconcile).toBeDisabled();
     expect(
-      screen.getByText(
-        'Sales and source reconciliation runs after operational close.'
-      )
+      screen.getByText('Sales and source reconciliation runs after operational close.')
     ).toBeVisible();
     expect(reconcile).toHaveAttribute(
       'title',
@@ -1567,9 +1583,7 @@ describe('Store day detail: reopening', () => {
     await open(detail(), ME('finance', 'finance.reviewer'));
 
     expect(
-      screen.getByText(
-        'Sales and source reconciliation runs after operational close.'
-      )
+      screen.getByText('Sales and source reconciliation runs after operational close.')
     ).toBeVisible();
     expect(
       screen.getByRole('button', { name: 'Run sales & source reconciliation' })

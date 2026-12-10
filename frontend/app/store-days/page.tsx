@@ -83,7 +83,16 @@ interface StoreDayStatusHistory {
   not_loaded_days: number;
   partially_loaded_days: number;
 }
-type ListTab = 'days' | 'late' | 'stuck' | 'status-history';
+interface FailedAuditJob {
+  id: string;
+  kind: string;
+  store_id: string;
+  business_date: string;
+  attempts: number;
+  error: string | null;
+  failed_at: string | null;
+}
+type ListTab = 'days' | 'late' | 'stuck' | 'failed-audits' | 'status-history';
 const DATA_STATUSES = ['Ready for Import', 'Loading', 'Partially Loaded', 'Fully Loaded', 'Purged'];
 const SOURCE_STATUSES = ['Complete', 'Incomplete', 'Not reconciled', 'No control total', 'No data'];
 const storeDayDataStatusLabel = (status: string | undefined) =>
@@ -142,9 +151,7 @@ function ReadinessBadge({
         {label}
       </Badge>
       {part === 'audit' &&
-        (r.audit.open_cases > 0 ||
-          r.audit.unexplained_variances > 0 ||
-          storeDay?.totals_stale) && (
+        (r.audit.open_cases > 0 || r.audit.unexplained_variances > 0 || storeDay?.totals_stale) && (
           <small className="store-day-audit-issues">
             {storeDay?.totals_stale && (
               <Link href={`${dayPath(storeDay)}?tab=totals`}>Totals out of date</Link>
@@ -176,6 +183,11 @@ export default function StoreDaysPage() {
   const toast = useToast();
   const { me } = useMe();
   const canOpen = !!me && ['analyst', 'it', 'admin'].includes(me.role);
+  // Only Finance and IT work failed audit jobs; analysts see the other queues but not this one.
+  const canRetryAudits = !!me && ['finance', 'it', 'admin'].includes(me.role);
+  const [failedJobs, setFailedJobs] = useState<FailedAuditJob[] | null>(null);
+  const [failedJobsError, setFailedJobsError] = useState<string | null>(null);
+  const [retryingJob, setRetryingJob] = useState<string | null>(null);
   const [days, setDays] = useState<StoreDay[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -260,6 +272,7 @@ export default function StoreDaysPage() {
       requestedTab === 'days' ||
       requestedTab === 'late' ||
       requestedTab === 'stuck' ||
+      requestedTab === 'failed-audits' ||
       requestedTab === 'status-history'
     )
       setTab(requestedTab);
@@ -405,6 +418,34 @@ export default function StoreDaysPage() {
   useEffect(() => {
     loadAttention();
   }, [loadAttention]);
+
+  const loadFailedJobs = useCallback(async () => {
+    if (!canRetryAudits) return;
+    setFailedJobsError(null);
+    try {
+      const { data } = await api.get<{ items: FailedAuditJob[] }>('/api/audit-jobs/failed');
+      setFailedJobs(data.items);
+    } catch {
+      setFailedJobs(null);
+      setFailedJobsError('Could not load failed audits. Check your connection and retry.');
+    }
+  }, [canRetryAudits]);
+  useEffect(() => {
+    void loadFailedJobs();
+  }, [loadFailedJobs]);
+
+  const retryJob = async (job: FailedAuditJob) => {
+    setRetryingJob(job.id);
+    try {
+      await api.post(`/api/audit-jobs/${job.id}/retry`);
+      toast(`Retrying the ${job.kind} job for ${job.store_id} on ${job.business_date}`, 'success');
+    } catch (e) {
+      toast(apiError(e, 'Could not retry the job'), 'error');
+    } finally {
+      setRetryingJob(null);
+      void loadFailedJobs();
+    }
+  };
 
   const loadStatusHistory = useCallback(async () => {
     if (!filtersReady) return;
@@ -564,7 +605,7 @@ export default function StoreDaysPage() {
     setAuditStatus(AUDIT_STATUSES.includes(nextAuditStatus) ? nextAuditStatus : '');
     setOverallStatus(OVERALL_STATUSES.includes(nextOverallStatus) ? nextOverallStatus : '');
     setTab(
-      ['days', 'late', 'stuck', 'status-history'].includes(params.tab)
+      ['days', 'late', 'stuck', 'failed-audits', 'status-history'].includes(params.tab)
         ? (params.tab as ListTab)
         : 'days'
     );
@@ -641,9 +682,7 @@ export default function StoreDaysPage() {
     () => ({
       ready: days.filter((d) => d.readiness?.operational_close_ready).length,
       incomplete: days.filter((d) => d.readiness && d.readiness.ingest.state !== 'Complete').length,
-      attention: days.filter(
-        (d) => d.readiness && d.readiness.audit.state !== 'Clean'
-      ).length,
+      attention: days.filter((d) => d.readiness && d.readiness.audit.state !== 'Clean').length,
     }),
     [days]
   );
@@ -775,6 +814,9 @@ export default function StoreDaysPage() {
                 ? `${formatNumber(attention.stuck_store_days.length)}+`
                 : attention?.stuck_store_days.length,
             },
+            ...(canRetryAudits
+              ? [{ id: 'failed-audits', label: 'Failed audits', count: failedJobs?.length }]
+              : []),
             {
               id: 'status-history',
               label: '7-day status history',
@@ -969,6 +1011,87 @@ export default function StoreDaysPage() {
               failed={!!attentionError}
               onRowClick={(d: StuckDay) => router.push(dayPath(d))}
               emptyTitle="No store day has been open that long"
+            />
+          </>
+        )}
+        {tab === 'failed-audits' && canRetryAudits && (
+          <>
+            {failedJobsError && (
+              <Alert
+                tone="error"
+                action={
+                  <Button size="sm" onClick={() => void loadFailedJobs()}>
+                    Retry
+                  </Button>
+                }
+              >
+                {failedJobsError}
+              </Alert>
+            )}
+            <p className="hint">
+              Audit jobs that failed after every attempt. Retry puts one back in the queue ahead of
+              ordinary jobs.
+            </p>
+            <DataTable
+              columns={[
+                {
+                  key: 'store',
+                  header: 'Store',
+                  primary: true,
+                  stopRowClick: true,
+                  render: (j: FailedAuditJob) => (
+                    <Link href={dayPath({ store_id: j.store_id, business_date: j.business_date })}>
+                      {j.store_id}
+                    </Link>
+                  ),
+                  csvValue: (j: FailedAuditJob) => j.store_id,
+                },
+                {
+                  key: 'date',
+                  header: 'Business date',
+                  nowrap: true,
+                  render: (j: FailedAuditJob) => j.business_date,
+                  csvValue: (j: FailedAuditJob) => j.business_date,
+                },
+                {
+                  key: 'kind',
+                  header: 'Job',
+                  render: (j: FailedAuditJob) => j.kind,
+                  csvValue: (j: FailedAuditJob) => j.kind,
+                },
+                {
+                  key: 'attempts',
+                  header: 'Attempts',
+                  numeric: true,
+                  render: (j: FailedAuditJob) => j.attempts,
+                  csvValue: (j: FailedAuditJob) => j.attempts,
+                },
+                {
+                  key: 'error',
+                  header: 'Error',
+                  render: (j: FailedAuditJob) => j.error || '—',
+                  csvValue: (j: FailedAuditJob) => j.error ?? '',
+                },
+                {
+                  key: 'retry',
+                  header: '',
+                  stopRowClick: true,
+                  render: (j: FailedAuditJob) => (
+                    <Button
+                      size="sm"
+                      disabled={retryingJob === j.id}
+                      onClick={() => void retryJob(j)}
+                      aria-label={`Retry ${j.kind} job for ${j.store_id} on ${j.business_date}`}
+                    >
+                      {retryingJob === j.id ? 'Retrying…' : 'Retry'}
+                    </Button>
+                  ),
+                },
+              ]}
+              rows={failedJobs ?? (failedJobsError ? [] : null)}
+              rowKey={(j: FailedAuditJob) => j.id}
+              failed={!!failedJobsError}
+              emptyTitle="No audit has failed"
             />
           </>
         )}
