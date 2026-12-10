@@ -14,7 +14,7 @@ from pathlib import Path
 from fastapi import HTTPException
 from integrations.ontology.nimbus import audit
 from model_base import utcnow
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.audit.models import AuditEvent
@@ -31,10 +31,15 @@ from apps.transactions.models import (
 
 DATASETS = {
     "source_records": (SourceRecord, SourceRecord.received_at),
+    # Clears the raw payload only; the row keeps its identity, hash and lineage.
+    "source_payloads": (SourceRecord, SourceRecord.received_at),
     "canonical_transactions": (CanonicalTransaction, CanonicalTransaction.created_at),
     "batch_runs": (BatchRun, BatchRun.finished_at),
     "audit_events": (AuditEvent, AuditEvent.created_at),
 }
+# Rows a run may pick besides being old: a payload already cleared is not eligible again.
+ELIGIBLE_WHERE = {"source_payloads": SourceRecord.payload != b""}
+DEFAULT_RETENTION = {"source_payloads": 90}
 MAX_RETENTION_BATCH = 5000
 MAX_RETENTION_ARCHIVE_BYTES = 64 * 1024 * 1024
 
@@ -204,11 +209,16 @@ async def source_record_has_dependents(db: AsyncSession, record_ids: list[str]) 
     return (await db.execute(query)).first() is not None
 
 
-async def retention_candidates(db: AsyncSession, model, timestamp, cutoff):
+def _eligible(dataset: str) -> tuple:
+    extra = ELIGIBLE_WHERE.get(dataset)
+    return () if extra is None else (extra,)
+
+
+async def retention_candidates(db: AsyncSession, model, timestamp, cutoff, dataset: str = ""):
     """Select one deterministic, locked batch of expired records."""
     query = (
         select(model.id)
-        .where(timestamp < cutoff)
+        .where(timestamp < cutoff, *_eligible(dataset))
         .order_by(timestamp, model.id)
         .limit(MAX_RETENTION_BATCH + 1)
         .with_for_update(skip_locked=True)
@@ -216,11 +226,13 @@ async def retention_candidates(db: AsyncSession, model, timestamp, cutoff):
     return await stream_retention_rows(db, query, None)
 
 
-async def retention_preview_candidates(db: AsyncSession, model, timestamp, cutoff):
+async def retention_preview_candidates(
+    db: AsyncSession, model, timestamp, cutoff, dataset: str = ""
+):
     """Return a preview-bound first batch, its total count, and whether another batch exists."""
     query = (
         select(model.id, func.count().over())
-        .where(timestamp < cutoff)
+        .where(timestamp < cutoff, *_eligible(dataset))
         .order_by(timestamp, model.id)
         .limit(MAX_RETENTION_BATCH + 1)
     )
@@ -327,8 +339,22 @@ async def archive_retention_candidates(
         raise
 
 
-async def purge_retention_candidates(db: AsyncSession, model, record_ids: list[str]) -> int:
-    """Delete only the selected IDs and return the database's affected row count."""
+async def purge_retention_candidates(
+    db: AsyncSession, model, record_ids: list[str], dataset: str = ""
+) -> int:
+    """Delete only the selected IDs and return the database's affected row count.
+
+    A payload purge keeps the row (identity, payload hash, lineage) and clears only the payload,
+    so resend detection and lineage links keep working.
+    """
+    if dataset == "source_payloads":
+        result = await db.execute(
+            update(model)
+            .where(model.id.in_(record_ids))
+            .values(payload=b"")
+            .execution_options(synchronize_session=False)
+        )
+        return result.rowcount or 0
     result = await db.execute(
         delete(model).where(model.id.in_(record_ids)).execution_options(synchronize_session=False)
     )

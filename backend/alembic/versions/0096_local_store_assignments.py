@@ -21,5 +21,6 @@ def upgrade() -> None:
         sa.UniqueConstraint("user_identifier"),
     )
 
+
 def downgrade() -> None:
     op.drop_table("store_assignments")

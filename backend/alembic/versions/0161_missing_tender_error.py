@@ -20,7 +20,9 @@ ROW = (
 
 
 def upgrade() -> None:
-    values = ", ".join("NULL" if value is None else "'" + value.replace("'", "''") + "'" for value in ROW)
+    values = ", ".join(
+        "NULL" if value is None else "'" + value.replace("'", "''") + "'" for value in ROW
+    )
     op.execute(
         sa.text(
             f"INSERT INTO sales_audit_error_definitions ({', '.join(COLUMNS)}) "

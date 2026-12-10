@@ -11,7 +11,9 @@ depends_on = None
 
 def upgrade() -> None:
     op.alter_column("vouchers", "amount", type_=sa.Numeric(20, 4), existing_type=sa.Numeric(15, 2))
-    op.alter_column("voucher_identities", "amount", type_=sa.Numeric(20, 4), existing_type=sa.Numeric(15, 2))
+    op.alter_column(
+        "voucher_identities", "amount", type_=sa.Numeric(20, 4), existing_type=sa.Numeric(15, 2)
+    )
     op.add_column("vouchers", sa.Column("savo_sequence", sa.String(length=20)))
     op.add_column("vouchers", sa.Column("redeemed_amount", sa.Numeric(20, 4)))
     op.add_column("vouchers", sa.Column("savo_details", sa.JSON()))
@@ -39,5 +41,7 @@ def downgrade() -> None:
     op.drop_column("vouchers", "savo_details")
     op.drop_column("vouchers", "redeemed_amount")
     op.drop_column("vouchers", "savo_sequence")
-    op.alter_column("voucher_identities", "amount", type_=sa.Numeric(15, 2), existing_type=sa.Numeric(20, 4))
+    op.alter_column(
+        "voucher_identities", "amount", type_=sa.Numeric(15, 2), existing_type=sa.Numeric(20, 4)
+    )
     op.alter_column("vouchers", "amount", type_=sa.Numeric(15, 2), existing_type=sa.Numeric(20, 4))

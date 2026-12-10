@@ -12,7 +12,9 @@ depends_on = None
 def upgrade() -> None:
     op.add_column(
         "audit_total_definitions",
-        sa.Column("store_override_allowed", sa.Boolean(), server_default=sa.false(), nullable=False),
+        sa.Column(
+            "store_override_allowed", sa.Boolean(), server_default=sa.false(), nullable=False
+        ),
     )
     op.add_column(
         "audit_total_definitions",

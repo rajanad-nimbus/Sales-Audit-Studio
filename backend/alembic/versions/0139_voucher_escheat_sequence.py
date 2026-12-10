@@ -25,7 +25,9 @@ def upgrade() -> None:
         sa.Column("block_size", sa.Integer(), nullable=False, server_default="100"),
         sa.CheckConstraint("next_value > 0", name="ck_voucher_escheat_sequence_next_positive"),
         sa.CheckConstraint("block_end >= 0", name="ck_voucher_escheat_sequence_block_nonnegative"),
-        sa.CheckConstraint("block_size > 0", name="ck_voucher_escheat_sequence_block_size_positive"),
+        sa.CheckConstraint(
+            "block_size > 0", name="ck_voucher_escheat_sequence_block_size_positive"
+        ),
     )
 
     op.execute(

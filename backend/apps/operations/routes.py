@@ -150,7 +150,7 @@ async def preview_retention(
     model, timestamp = DATASETS[dataset]
     cutoff = utcnow() - timedelta(days=policy.retain_days)
     record_ids, count, more_eligible = await retention_preview_candidates(
-        db, model, timestamp, cutoff
+        db, model, timestamp, cutoff, dataset
     )
     return {
         "dataset": dataset,
@@ -314,7 +314,7 @@ async def execute_retention(
         )
     cutoff = body.preview_cutoff or utcnow() - timedelta(days=policy.retain_days)
     candidate_ids, _, eligible_count, has_more = await retention_candidates(
-        db, model, timestamp, cutoff
+        db, model, timestamp, cutoff, dataset
     )
     if body.preview_token is not None:
         current_token = retention_preview_token(
@@ -368,7 +368,7 @@ async def execute_retention(
             run.archive_location = str(archive_path)
             run.archive_hash = archive_hash
         if body.confirm_purge:
-            run.purged_records = await purge_retention_candidates(db, model, record_ids)
+            run.purged_records = await purge_retention_candidates(db, model, record_ids, dataset)
         db.add(run)
         audit_retention_run(db, run, dataset)
         await db.flush()

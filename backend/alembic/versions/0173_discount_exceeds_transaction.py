@@ -27,7 +27,6 @@ def upgrade():
 def downgrade():
     op.execute(
         sa.text(
-            "DELETE FROM sales_audit_error_definitions "
-            "WHERE code = 'DISCOUNT_EXCEEDS_TRANSACTION'"
+            "DELETE FROM sales_audit_error_definitions WHERE code = 'DISCOUNT_EXCEEDS_TRANSACTION'"
         )
     )

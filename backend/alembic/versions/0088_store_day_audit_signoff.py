@@ -15,9 +15,7 @@ def upgrade() -> None:
     op.add_column(
         "store_days", sa.Column("audit_signed_at", sa.DateTime(timezone=True), nullable=True)
     )
-    op.add_column(
-        "store_days", sa.Column("audit_signoff_rationale", sa.Text(), nullable=True)
-    )
+    op.add_column("store_days", sa.Column("audit_signoff_rationale", sa.Text(), nullable=True))
 
 
 def downgrade() -> None:
