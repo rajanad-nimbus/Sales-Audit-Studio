@@ -11,7 +11,7 @@ from sqlalchemy import func, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.jobs import queue
-from apps.jobs.models import CUTOFF, EVENT, SWEEP, AuditJob
+from apps.jobs.models import CUTOFF, EVENT, PERSON_WAITING, SWEEP, AuditJob
 from apps.system.models import SystemOption
 from apps.system.options import AUDIT_PIPELINE_KEY, audit_pipeline
 
@@ -24,6 +24,7 @@ RETURN_REAUDIT = "return_reaudit"
 BANK_SETTLEMENT = "bank_settlement"
 # Keyed by source (in store_id) and the day it was asked for.
 POLL = "poll"
+INTRADAY_AUDIT = "intraday_audit"
 
 
 async def jobs_pipeline(db: AsyncSession) -> bool:
@@ -239,6 +240,59 @@ async def _trickle_days(db: AsyncSession, page: list, lineages: set[str]) -> set
     return {(store, day) for store, day in rows.all()}
 
 
+async def trickle_lineages(db: AsyncSession) -> set[str]:
+    from apps.ingest import source_settings
+    from apps.ingest.common import LINEAGE
+
+    return {
+        LINEAGE[source]
+        for source, state in (await source_settings.load(db)).items()
+        if source_settings.is_trickle(state) and source in LINEAGE
+    }
+
+
+async def is_open_trickle_day(db: AsyncSession, store_id: str, business_date: str) -> bool:
+    """An Open Store Day that holds records from a trickle source."""
+    from apps.store_days.models import StoreDay
+
+    status = await db.scalar(
+        select(StoreDay.status).where(
+            StoreDay.store_id == store_id, StoreDay.business_date == business_date
+        )
+    )
+    if status != "Open":
+        return False
+    return bool(await _trickle_days(db, [(store_id, business_date)], await trickle_lineages(db)))
+
+
+async def enqueue_intraday_audit(db: AsyncSession, store_id: str, business_date: str) -> str:
+    """A person asked for an audit of an open trickle day now: run it ahead of ordinary jobs."""
+    return await queue.enqueue(db, INTRADAY_AUDIT, store_id, business_date, priority=PERSON_WAITING)
+
+
+async def run_intraday_audit(db: AsyncSession, job: AuditJob) -> None:
+    """Deterministic rules only, on a day that stays open.
+
+    Unlike ``run_audit`` it never runs the AI case investigation or exports, and it does not
+    close the day: the real audit still follows the close.
+    """
+    from apps.ingest import reconciliation
+    from apps.store_days.freshness import lock_store_day_identity
+
+    store_id, business_date = job.store_id, job.business_date
+    await lock_store_day_identity(db, store_id, business_date)
+    if not await is_open_trickle_day(db, store_id, business_date):
+        logger.info(
+            "intraday audit skipped: %s/%s is not an open trickle day", store_id, business_date
+        )
+        return
+    policy = await reconciliation.active_reconciliation_policy(db)
+    await reconciliation.reconcile(
+        db, business_date, store_ids={store_id}, store_day_lock=True, policy=policy
+    )
+    await db.commit()
+
+
 async def enqueue_due_polls(db: AsyncSession, *, now: datetime | None = None) -> int:
     """A poll job for each trickle source Nimbus pulls from, once per its interval.
 
@@ -362,7 +416,6 @@ async def enqueue_due_work(db: AsyncSession, *, now: datetime | None = None) -> 
     if not await jobs_pipeline(db):
         return {}
     from apps.ingest import pos_cutoffs, source_settings
-    from apps.ingest.common import LINEAGE
     from apps.ingest.models import RegisterEvent
     from apps.ingest.pos_formats.standard import DAY_CLOSE
     from apps.store_days.models import StoreDay
@@ -392,11 +445,7 @@ async def enqueue_due_work(db: AsyncSession, *, now: datetime | None = None) -> 
         )
         .scalar_subquery()
     )
-    trickle_lineages = {
-        LINEAGE[source]
-        for source, state in settings.items()
-        if source_settings.is_trickle(state) and source in LINEAGE
-    }
+    lineages = await trickle_lineages(db)
     after = ("", "")
     while True:
         page = (
@@ -422,7 +471,7 @@ async def enqueue_due_work(db: AsyncSession, *, now: datetime | None = None) -> 
         if not page:
             break
         cutoffs = await pos_cutoffs.load(db, {row[0] for row in page})
-        trickle_days = await _trickle_days(db, page, trickle_lineages)
+        trickle_days = await _trickle_days(db, page, lineages)
         for store_id, business_date, version, stale, updated_at, last_settle, day_close in page:
             # Data trickling into a day is not a reason to settle it: only its Day Close, its
             # cutoff or a person's request is.
