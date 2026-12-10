@@ -210,6 +210,40 @@ async def audit_work_checks(db: AsyncSession, now: datetime) -> list[dict]:
     ]
 
 
+async def audit_job_checks(db: AsyncSession, now: datetime) -> list[dict]:
+    from apps.jobs import health as jobs
+
+    figures = await jobs.pipeline_figures(db, now)
+    reasons = jobs.degraded_reasons(figures)
+    oldest = figures["oldest_pending_seconds"]
+    return [
+        check(
+            "Audit job queue",
+            WARNING if "audit_queue_stalled" in reasons else OK,
+            f"The oldest waiting job has waited {oldest // 60} minutes"
+            if "audit_queue_stalled" in reasons
+            else "Audit jobs are being picked up",
+            oldest,
+        ),
+        check(
+            "Audit workers",
+            WARNING if "audit_workers_silent" in reasons else OK,
+            f"{figures['running']} job(s) are running but no worker has renewed its lease in 5 minutes"
+            if "audit_workers_silent" in reasons
+            else f"{figures['workers_alive']} worker(s) active",
+            figures["workers_alive"],
+        ),
+        check(
+            "Failed audit jobs",
+            CRITICAL if figures["failed"] else OK,
+            f"{figures['failed']} audit job(s) failed and need a retry"
+            if figures["failed"]
+            else "No audit job has failed",
+            figures["failed"],
+        ),
+    ]
+
+
 async def system_health(db: AsyncSession, now: datetime | None = None) -> dict:
     from integrations.ontology.ontology_integration import integration
 
@@ -234,4 +268,5 @@ async def system_health(db: AsyncSession, now: datetime | None = None) -> dict:
     ]
     checks += await pipeline_checks(db, now)
     checks += await audit_work_checks(db, now)
+    checks += await audit_job_checks(db, now)
     return {"status": worst(checks), "checked_at": now, "checks": checks}

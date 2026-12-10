@@ -515,10 +515,13 @@ async def root():
 @router.get("/api/health")
 async def health_check(db: AsyncSession = Depends(get_db)):
     await db.execute(select(1))
-    return {
-        "status": "healthy",
-        "database": "healthy",
-    }
+    from apps.jobs import health
+
+    # Still a 200: the container health check only asks whether the API answers. Degraded is for
+    # monitors that read the body. This endpoint is public, so it says that and no more; which
+    # condition it is shows only on the signed-in System Health screen.
+    degraded = health.degraded_reasons(await health.pipeline_figures(db))
+    return {"status": "degraded" if degraded else "healthy", "database": "healthy"}
 
 
 @router.get("/api/production-readiness")

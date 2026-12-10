@@ -31,6 +31,14 @@ async def health(db: AsyncSession = Depends(get_db), _: dict = Depends(system_wi
     return await system_health(db)
 
 
+@router.get("/audit-jobs")
+async def audit_jobs(db: AsyncSession = Depends(get_db), _: dict = Depends(system_wide)):
+    """The audit job pipeline: queue, workers, failures and latency for the last 30 days."""
+    from apps.jobs import health as jobs
+
+    return await jobs.panel(db)
+
+
 @router.get("/feeds")
 async def feeds(db: AsyncSession = Depends(get_db), _: dict = Depends(system_wide)):
     return await feed_status(db)
