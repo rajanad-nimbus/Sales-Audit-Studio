@@ -39,7 +39,9 @@ def upgrade():
     op.create_index("ix_ach_adjustments_business_date", "ach_adjustments", ["business_date"])
     op.create_index("ix_ach_adjustments_status", "ach_adjustments", ["status"])
     op.create_index("ix_ach_adjustments_bank_day", "ach_adjustments", ["bank_id", "business_date"])
-    op.create_index("ix_ach_adjustments_store_day", "ach_adjustments", ["store_id", "business_date"])
+    op.create_index(
+        "ix_ach_adjustments_store_day", "ach_adjustments", ["store_id", "business_date"]
+    )
 
 
 def downgrade():

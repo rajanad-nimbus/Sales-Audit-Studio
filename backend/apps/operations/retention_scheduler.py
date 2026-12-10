@@ -128,7 +128,7 @@ async def sweep_once(now: datetime | None = None, session_factory=None) -> dict:
                     await db.execute(
                         select(RetentionPolicy.dataset).where(
                             RetentionPolicy.dataset.in_(
-                                ["canonical_transactions", "source_records", "batch_runs"]
+                                ["canonical_transactions", "source_payloads", "batch_runs"]
                             )
                         )
                     )

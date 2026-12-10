@@ -26,7 +26,5 @@ def upgrade():
 
 def downgrade():
     op.execute(
-        sa.text(
-            "DELETE FROM sales_audit_error_definitions WHERE code = 'NEGATIVE_SELLING_PRICE'"
-        )
+        sa.text("DELETE FROM sales_audit_error_definitions WHERE code = 'NEGATIVE_SELLING_PRICE'")
     )

@@ -12,11 +12,15 @@ depends_on = None
 def upgrade():
     op.add_column(
         "sales_audit_error_definitions",
-        sa.Column("export_impact_configured", sa.Boolean(), nullable=False, server_default=sa.false()),
+        sa.Column(
+            "export_impact_configured", sa.Boolean(), nullable=False, server_default=sa.false()
+        ),
     )
     op.add_column(
         "sales_audit_error_definitions",
-        sa.Column("export_block_destinations", sa.JSON(), nullable=False, server_default=sa.text("'[]'")),
+        sa.Column(
+            "export_block_destinations", sa.JSON(), nullable=False, server_default=sa.text("'[]'")
+        ),
     )
 
 

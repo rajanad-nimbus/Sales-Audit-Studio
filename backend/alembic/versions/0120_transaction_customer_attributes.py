@@ -112,12 +112,7 @@ def normalize(value):
         return None
     attributes = {}
     for name, raw_value in value.items():
-        if (
-            not isinstance(name, str)
-            or not name.strip()
-            or name != name.strip()
-            or len(name) > 64
-        ):
+        if not isinstance(name, str) or not name.strip() or name != name.strip() or len(name) > 64:
             return None
         if isinstance(raw_value, bool):
             text = str(raw_value).lower()

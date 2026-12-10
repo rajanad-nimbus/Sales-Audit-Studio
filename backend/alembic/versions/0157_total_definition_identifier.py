@@ -81,9 +81,13 @@ def upgrade() -> None:
         return
 
     connection = op.get_bind()
-    names = connection.execute(
-        sa.text("SELECT DISTINCT name FROM audit_total_definitions ORDER BY name")
-    ).scalars().all()
+    names = (
+        connection.execute(
+            sa.text("SELECT DISTINCT name FROM audit_total_definitions ORDER BY name")
+        )
+        .scalars()
+        .all()
+    )
     used: dict[str, str] = {}
     for name in names:
         total_id = _candidate(name)

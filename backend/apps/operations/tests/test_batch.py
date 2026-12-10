@@ -503,9 +503,7 @@ def test_a_batch_writes_one_delivery_per_store_day_and_checkpoints_after_each(mo
 
 
 def test_a_batch_over_50k_records_is_accepted_when_each_delivery_is_under_it(monkeypatch):
-    feeds = {
-        "POS": [{"source_record_id": str(n), "store_id": f"S{n % 2}"} for n in range(50_001)]
-    }
+    feeds = {"POS": [{"source_record_id": str(n), "store_id": f"S{n % 2}"} for n in range(50_001)]}
 
     assert len(RunRequest(feeds=feeds).feeds["POS"]) == 50_001
     monkeypatch.setattr(batch_routes, "MAX_BATCH_RECORDS", 50_000)

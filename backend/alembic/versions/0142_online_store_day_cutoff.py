@@ -11,9 +11,7 @@ depends_on = None
 
 def upgrade() -> None:
     op.add_column("source_settings", sa.Column("store_day_cutoff_time", sa.String(length=5)))
-    op.add_column(
-        "source_settings", sa.Column("store_day_cutoff_timezone", sa.String(length=64))
-    )
+    op.add_column("source_settings", sa.Column("store_day_cutoff_timezone", sa.String(length=64)))
     op.execute(
         """
         UPDATE source_settings

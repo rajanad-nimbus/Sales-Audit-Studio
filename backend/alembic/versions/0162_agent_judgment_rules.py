@@ -57,7 +57,9 @@ def upgrade() -> None:
     )
     op.create_index("ix_judgment_rule_evidence_rule_id", "judgment_rule_evidence", ["rule_id"])
     op.create_index(
-        "ix_judgment_rule_evidence_decision_signal_id", "judgment_rule_evidence", ["decision_signal_id"]
+        "ix_judgment_rule_evidence_decision_signal_id",
+        "judgment_rule_evidence",
+        ["decision_signal_id"],
     )
     op.create_index("ix_judgment_rule_evidence_case_id", "judgment_rule_evidence", ["case_id"])
 
@@ -73,8 +75,12 @@ def upgrade() -> None:
         sa.Column("applied_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("decided_at", sa.DateTime(timezone=True)),
     )
-    op.create_index("ix_judgment_rule_applications_rule_id", "judgment_rule_applications", ["rule_id"])
-    op.create_index("ix_judgment_rule_applications_case_id", "judgment_rule_applications", ["case_id"])
+    op.create_index(
+        "ix_judgment_rule_applications_rule_id", "judgment_rule_applications", ["rule_id"]
+    )
+    op.create_index(
+        "ix_judgment_rule_applications_case_id", "judgment_rule_applications", ["case_id"]
+    )
     op.create_index(
         "ix_judgment_rule_applications_recommendation_id",
         "judgment_rule_applications",
@@ -101,7 +107,9 @@ def upgrade() -> None:
         sa.Column("decided_at", sa.DateTime(timezone=True), nullable=False),
     )
     op.create_index("ix_decision_signals_case_id", "decision_signals", ["case_id"])
-    op.create_index("ix_decision_signals_recommendation_id", "decision_signals", ["recommendation_id"])
+    op.create_index(
+        "ix_decision_signals_recommendation_id", "decision_signals", ["recommendation_id"]
+    )
     op.create_index("ix_decision_signals_exception_type", "decision_signals", ["exception_type"])
     op.create_index("ix_decision_signals_decided_at", "decision_signals", ["decided_at"])
     op.create_index(

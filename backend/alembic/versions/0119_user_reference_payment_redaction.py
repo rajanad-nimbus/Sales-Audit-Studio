@@ -59,7 +59,12 @@ def redact_user_reference_list(value):
     safe = []
     for row in value:
         if isinstance(row, dict) and "field" in row and "value" in row:
-            safe.append({key: mask_pan(item) if key == "value" else redact(item) for key, item in row.items()})
+            safe.append(
+                {
+                    key: mask_pan(item) if key == "value" else redact(item)
+                    for key, item in row.items()
+                }
+            )
         else:
             safe.append(redact(row))
     return safe
