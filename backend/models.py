@@ -73,6 +73,7 @@ from apps.ingest.models import (
     SourceSetting,
     StorePosCutoff,
 )
+from apps.jobs.models import AuditJob
 from apps.operations.models import (
     BatchRun,
     RetentionPolicy,
@@ -175,6 +176,7 @@ __all__ = [
     "VerifiedStoreUser",
     "Connector",
     "SystemOption",
+    "AuditJob",
     "AuditTotal",
     "StoreDay",
     "StoreDayClosureRequest",

@@ -21,7 +21,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: zetsa_backend
-    environment:
+    environment: &backend-environment
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-dbname}
       NIMBUS_DB_POOL_SIZE: ${NIMBUS_DB_POOL_SIZE:-10}
       NIMBUS_DB_MAX_OVERFLOW: ${NIMBUS_DB_MAX_OVERFLOW:-10}
@@ -68,6 +68,26 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+
+  # Audit job workers: same image, one job at a time each, small database pools.
+  # They claim nothing until the audit_pipeline system option is "jobs".
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    command: ["python", "-m", "apps.jobs.worker"]
+    environment:
+      <<: *backend-environment
+      NIMBUS_DB_POOL_SIZE: ${NIMBUS_WORKER_DB_POOL_SIZE:-2}
+      NIMBUS_DB_MAX_OVERFLOW: ${NIMBUS_WORKER_DB_MAX_OVERFLOW:-2}
+    volumes:
+      - ./exports:/app/exports
+    deploy:
+      replicas: ${NIMBUS_WORKERS:-4}
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
 
   frontend:
     build:
