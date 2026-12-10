@@ -18,6 +18,8 @@ from apps.ingest.common import VALID_TYPES
 from apps.ingest.models import SourceSetting
 
 SOURCES = ("POS", "OMS", "POSControl", "OMSControl", "Processor", "Bank", "ERP", "Shopify")
+END_OF_DAY, TRICKLE = "end-of-day", "trickle"
+DEFAULT_POLL_MINUTES, MIN_POLL_MINUTES = 15, 5
 PULLED = {"Shopify"}  # sources Nimbus fetches itself; the rest are delivered to it
 
 
@@ -59,6 +61,8 @@ def effective(source: str, row: SourceSetting | None) -> dict:
             "manual_sync": row.manual_sync,
             "require_day_close": row.require_day_close,
             "expected_delivery_count": row.expected_delivery_count,
+            "delivery_mode": row.delivery_mode,
+            "poll_interval_minutes": row.poll_interval_minutes,
             "sync_frequency": row.sync_frequency,
             "sync_time": row.sync_time,
             "sync_weekday": row.sync_weekday,
@@ -80,6 +84,8 @@ def effective(source: str, row: SourceSetting | None) -> dict:
         "manual_sync": True,
         "require_day_close": False,
         "expected_delivery_count": None,
+        "delivery_mode": END_OF_DAY,
+        "poll_interval_minutes": DEFAULT_POLL_MINUTES,
         "sync_frequency": None,
         "sync_time": None,
         "sync_weekday": None,
@@ -95,6 +101,15 @@ def effective(source: str, row: SourceSetting | None) -> dict:
 async def load(db: AsyncSession) -> dict[str, dict]:
     rows = {r.source_system: r for r in (await db.execute(select(SourceSetting))).scalars().all()}
     return {s: effective(s, rows.get(s)) for s in SOURCES}
+
+
+def is_trickle(state: dict) -> bool:
+    return state.get("delivery_mode") == TRICKLE
+
+
+def expected_deliveries(state: dict) -> int | None:
+    """The POS expected delivery count, which a trickle source (many small deliveries) never meets."""
+    return None if is_trickle(state) else state["expected_delivery_count"]
 
 
 async def batch_sources(db: AsyncSession) -> set[str]:

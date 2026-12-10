@@ -316,6 +316,7 @@ export default function ImportsPage() {
   const canReviewCases = !!me && ['admin', 'analyst', 'finance'].includes(me.role);
   const [sources, setSources] = useState<Source[]>([]);
   const [expectedDeliveryDrafts, setExpectedDeliveryDrafts] = useState<Record<string, string>>({});
+  const [intervalDrafts, setIntervalDrafts] = useState<Record<string, string>>({});
   const [stats, setStats] = useState<Stats | null>(null);
   const [runs, setRuns] = useState<Run[]>([]);
   const [selectedRunId, setSelectedRunId] = useState('');
@@ -844,6 +845,31 @@ export default function ImportsPage() {
       toast(`${sourceLabel(source.source_system)} updated.`, 'success');
     } catch (e) {
       toast(apiError(e, 'Could not change this source.'), 'error');
+    }
+  };
+  const setDelivery = async (
+    source: Source,
+    change: { delivery_mode?: Source['delivery_mode']; poll_interval_minutes?: number }
+  ) => {
+    if (
+      change.poll_interval_minutes !== undefined &&
+      (!Number.isInteger(change.poll_interval_minutes) ||
+        change.poll_interval_minutes < 5 ||
+        change.poll_interval_minutes > 1440)
+    ) {
+      toast('The polling interval must be between 5 and 1,440 minutes.', 'error');
+      return;
+    }
+    try {
+      const { data } = await api.put(`/api/ingest/sources/${source.source_system}`, change);
+      setSources((all) => all.map((s) => (s.source_system === data.source_system ? data : s)));
+      setIntervalDrafts((all) => ({
+        ...all,
+        [data.source_system]: String(data.poll_interval_minutes),
+      }));
+      toast(`${sourceLabel(source.source_system)} delivery updated.`, 'success');
+    } catch (e) {
+      toast(apiError(e, 'Could not change how this source delivers.'), 'error');
     }
   };
   const setExpectedDeliveryCount = async (source: Source, raw: string) => {
@@ -1561,6 +1587,66 @@ export default function ImportsPage() {
                         ),
                       csvValue: (s) =>
                         s.source_system === 'POS' ? (s.expected_delivery_count ?? '—') : '—',
+                    },
+                    {
+                      key: 'delivery',
+                      header: 'Delivery',
+                      render: (s: Source) => (
+                        <div className="toolbar">
+                          <select
+                            aria-label={`${sourceLabel(s.source_system)} delivery mode`}
+                            value={s.delivery_mode}
+                            disabled={!canManage || !s.enabled}
+                            onChange={(e) =>
+                              void setDelivery(s, {
+                                delivery_mode: e.target.value as Source['delivery_mode'],
+                              })
+                            }
+                          >
+                            <option value="end-of-day">End of day</option>
+                            <option value="trickle">Trickle polling</option>
+                          </select>
+                          {s.pulled && s.delivery_mode === 'trickle' && (
+                            <>
+                              <input
+                                aria-label={`${sourceLabel(s.source_system)} polling interval in minutes`}
+                                type="number"
+                                min={5}
+                                max={1440}
+                                step={1}
+                                value={
+                                  intervalDrafts[s.source_system] ?? String(s.poll_interval_minutes)
+                                }
+                                disabled={!canManage || !s.enabled}
+                                onChange={(e) =>
+                                  setIntervalDrafts((all) => ({
+                                    ...all,
+                                    [s.source_system]: e.target.value,
+                                  }))
+                                }
+                              />
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                disabled={!canManage || !s.enabled}
+                                onClick={() =>
+                                  void setDelivery(s, {
+                                    poll_interval_minutes: Number(
+                                      intervalDrafts[s.source_system] ?? s.poll_interval_minutes
+                                    ),
+                                  })
+                                }
+                              >
+                                Save interval
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      ),
+                      csvValue: (s: Source) =>
+                        s.delivery_mode === 'trickle'
+                          ? `Trickle polling${s.pulled ? ` every ${s.poll_interval_minutes} min` : ''}`
+                          : 'End of day',
                     },
                     {
                       key: 'last',

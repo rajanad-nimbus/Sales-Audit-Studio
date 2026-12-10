@@ -355,6 +355,48 @@ describe('Imports manual upload', () => {
     });
   });
 
+  it('lets IT switch a pulled source to trickle polling and set its interval', async () => {
+    const shopify = {
+      ...source,
+      source_system: 'Shopify',
+      pulled: true,
+      configured: true,
+      delivery_mode: 'end-of-day',
+      poll_interval_minutes: 15,
+    };
+    let current = shopify;
+    await renderAs(<ImportsPage />, ME('it'), {
+      ...baseRoutes,
+      'GET /api/ingest/sources': () => [current],
+      'PUT /api/ingest/sources/Shopify': (config) => {
+        current = { ...current, ...(config?.data as object) };
+        return current;
+      },
+    });
+
+    const mode = await screen.findByRole('combobox', { name: 'Shopify delivery mode' });
+    expect(screen.queryByRole('spinbutton', { name: /polling interval/ })).toBeNull();
+    await userEvent.selectOptions(mode, 'trickle');
+    expect(calls('put', '/api/ingest/sources/Shopify').at(-1)?.[1]).toEqual({
+      delivery_mode: 'trickle',
+    });
+
+    const interval = await screen.findByRole('spinbutton', {
+      name: 'Shopify polling interval in minutes',
+    });
+    expect(interval).toHaveValue(15);
+    await userEvent.clear(interval);
+    await userEvent.type(interval, '3');
+    await userEvent.click(screen.getByRole('button', { name: 'Save interval' }));
+    expect(calls('put', '/api/ingest/sources/Shopify')).toHaveLength(1); // under 5: refused here
+    await userEvent.clear(interval);
+    await userEvent.type(interval, '10');
+    await userEvent.click(screen.getByRole('button', { name: 'Save interval' }));
+    expect(calls('put', '/api/ingest/sources/Shopify').at(-1)?.[1]).toEqual({
+      poll_interval_minutes: 10,
+    });
+  });
+
   it('lets IT upload total adjustments and displays staged versus unmapped outcomes', async () => {
     const routes: Routes = {
       ...baseRoutes,

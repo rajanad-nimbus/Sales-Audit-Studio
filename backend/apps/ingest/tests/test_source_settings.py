@@ -16,6 +16,8 @@ def row(**kw):
             "manual_sync": True,
             "require_day_close": False,
             "expected_delivery_count": None,
+            "delivery_mode": "end-of-day",
+            "poll_interval_minutes": 15,
             "sync_frequency": None,
             "sync_time": None,
             "sync_weekday": None,
