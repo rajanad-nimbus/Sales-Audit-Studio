@@ -961,7 +961,12 @@ async def sweep_once(session_factory=None) -> dict:
     today = datetime_today_utc()
     result = {}
     async with session_factory() as db:
-        for day in (today - timedelta(days=1), today):
+        from apps.jobs.store_day_jobs import jobs_pipeline
+
+        # Workers own settling and auditing in the jobs pipeline: no per-day work here, only the
+        # bank-settlement enqueue and case escalations below, which are not store-day audits.
+        days = () if await jobs_pipeline(db) else (today - timedelta(days=1), today)
+        for day in days:
             try:
                 result = await run_store_day_agent(db, day.isoformat())
                 await db.commit()

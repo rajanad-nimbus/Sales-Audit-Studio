@@ -32,8 +32,8 @@ DEFAULT_SASTDYCR_COMMIT_INTERVAL = 1
 MAX_SASTDYCR_COMMIT_INTERVAL = 100_000
 AUDIT_PIPELINE_KEY = "audit_pipeline"
 AUDIT_PIPELINES = ("current", "jobs")
-# Stays "current" until the cutover proof passes; workers claim nothing until then.
-DEFAULT_AUDIT_PIPELINE = "current"
+# Cutover proof: docs/wayfinder/audit-scale/cutover-proof.md. Set "current" to roll back.
+DEFAULT_AUDIT_PIPELINE = "jobs"
 
 
 def valid_card_number_mask(value: str) -> bool:
