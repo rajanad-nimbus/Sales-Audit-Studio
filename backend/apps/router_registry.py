@@ -33,6 +33,7 @@ from apps.exports.routes import router as exports_router
 from apps.ingest.routes import router as ingest_router
 from apps.ingest.rpm_promotions import router as rpm_promotions_router
 from apps.ingest.shopify.routes import router as shopify_router
+from apps.jobs.routes import router as audit_job_router
 from apps.ontology.routes import router as ontology_router
 from apps.operations.batch_routes import router as batch_router
 from apps.operations.routes import router as operations_router
@@ -75,6 +76,7 @@ ROUTERS = (
     diagnostics_router,
     exports_router,
     store_day_router,
+    audit_job_router,
     store_day_io_log_router,
     sequence_gap_router,
     total_history_router,

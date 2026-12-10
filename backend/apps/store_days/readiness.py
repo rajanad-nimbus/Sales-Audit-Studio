@@ -728,6 +728,9 @@ async def readiness(
     counts = await transaction_counts(db, keys)
     cases = case_counts if case_counts is not None else await open_case_counts(db, keys)
     pending_authorities = await pending_error_authorities(db, keys)
+    from apps.jobs.failed_audits import failed_store_days
+
+    failed_audit_jobs = await failed_store_days(db, keys)
     gaps = await missing_data_errors(db, keys)
     control_variances = await source_control_variance_days(db, keys)
     markers = await day_close_markers(db, keys)
@@ -835,6 +838,14 @@ async def readiness(
                 if authorities
                 else "Store Errors Pending"
             )
+        audit_failure = failed_audit_jobs.get(key)
+        if audit_failure is not None:
+            # A job for this store-day failed and none has succeeded since: say so over any
+            # status the earlier audit left behind.
+            audit_status = "Audit Failed"
+            audit_detail = "; ".join(
+                part for part in ("An audit job failed", audit_failure, audit_detail) if part
+            )
         overall_status = (
             "Sales Audit Complete"
             if audited
@@ -866,6 +877,7 @@ async def readiness(
                 "unexplained_variances": variances,
                 "missing_transactions": missing_transactions,
                 "detail": audit_detail,
+                "audit_failed": audit_failure is not None,
                 "audited": audited,
             },
             "export": export,

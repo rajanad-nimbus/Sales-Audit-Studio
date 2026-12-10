@@ -62,6 +62,7 @@ describe('generic audit terminology', () => {
     expect(auditStatusLabel('Re-Totalling/Auditing Required')).toBe('Re-total required');
     expect(auditStatusLabel('Store Errors Pending')).toBe('Store findings pending');
     expect(auditStatusLabel('HQ Errors Pending')).toBe('Central review pending');
+    expect(auditStatusLabel('Audit Failed')).toBe('Audit failed');
   });
 
   it('humanizes camel-case reconciliation statuses', () => {

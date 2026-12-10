@@ -157,6 +157,51 @@ describe('Store Days page: showing a large list', () => {
     });
   });
 
+  it('lists failed audit jobs for Finance and retries one', async () => {
+    let failed = [
+      {
+        id: 'job-1',
+        kind: 'audit',
+        store_id: 'S2',
+        business_date: '2026-10-01',
+        attempts: 5,
+        error: 'Audit job failed (RuntimeError)',
+        failed_at: '2026-10-02T03:00:00Z',
+      },
+    ];
+    await renderAs(
+      <StoreDaysPage />,
+      ME('finance'),
+      routes({
+        'GET /api/audit-jobs/failed': () => ({ items: failed }),
+        'POST /api/audit-jobs/job-1/retry': () => {
+          failed = [];
+          return { id: 'job-1' };
+        },
+      })
+    );
+
+    await userEvent.click(await screen.findByRole('tab', { name: /Failed audits/ }));
+    expect(await screen.findByText('Audit job failed (RuntimeError)')).toBeVisible();
+    expect(screen.getByText('2026-10-01')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /skip|dismiss/i })).toBeNull();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Retry audit job for S2 on 2026-10-01' })
+    );
+
+    await waitFor(() => expect(calls('post', '/api/audit-jobs/job-1/retry')).toHaveLength(1));
+    expect(await screen.findByText('No audit has failed')).toBeVisible();
+  });
+
+  it('does not show the failed audits queue to an analyst', async () => {
+    await renderAs(<StoreDaysPage />, ME('analyst'), routes());
+
+    await screen.findByRole('tab', { name: /Late stores/ });
+    expect(screen.queryByRole('tab', { name: /Failed audits/ })).toBeNull();
+    expect(calls('get', '/api/audit-jobs/failed')).toHaveLength(0);
+  });
+
   it('shows readiness for the page of store days it was given', async () => {
     await renderAs(<StoreDaysPage />, ME('finance'), routes());
 
