@@ -743,9 +743,6 @@ async def calculate_store_day(
 
     if balancing_projection and balancing_root_id:
         root = next(definition for definition in definitions if definition.id == balancing_root_id)
-        projected_root = next(
-            definition for definition in balancing_projection if definition.id == balancing_root_id
-        )
         # The workbook declares OVRSHT_B at Store level, but the standard requires its values at
         # the configured system balancing level. Recalculate its full pinned operand graph
         # dimensionally while retaining the workbook revisions and Store-level components.

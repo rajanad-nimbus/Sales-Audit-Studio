@@ -1,8 +1,6 @@
 import asyncio
 
 import pytest
-from fastapi import HTTPException
-
 from apps.controls.foundation.routes import ReferenceBody, create_reference, update_reference
 from apps.totals.routes import (
     activate_definition,
@@ -12,16 +10,14 @@ from apps.totals.routes import (
     update_definition,
 )
 from apps.totals.schemas import ActivationBody, TotalDefinitionBody
+from fastapi import HTTPException
 from model_base import utcnow
 from models import (
     Base,
-    CanonicalTransaction,
     Case,
     EvidenceSnapshot,
-    FoundationReference,
     StoreDay,
     StoreDayClosureRequest,
-    TransactionLine,
 )
 from models import (
     Exception as DBException,

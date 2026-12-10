@@ -1,7 +1,7 @@
 """Define the excessive post-void audit finding."""
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "0169"
 down_revision = "0168"

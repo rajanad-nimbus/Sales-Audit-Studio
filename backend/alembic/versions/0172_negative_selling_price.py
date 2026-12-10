@@ -1,7 +1,7 @@
 """Define the configured negative selling price audit finding."""
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "0172"
 down_revision = "0171"

@@ -182,6 +182,7 @@ __all__ = [
     "Voucher",
     "VoucherOption",
     "VoucherIdentity",
+    "VoucherEscheatSequence",
     "VoucherRoutingPolicy",
     "VoucherSavoImport",
     "VarianceExplanation",

@@ -3,7 +3,6 @@
 import ast
 from pathlib import Path
 
-
 EXTENSION = Path(__file__).resolve().parents[4] / "ontology" / "extend_sales_audit.py"
 
 

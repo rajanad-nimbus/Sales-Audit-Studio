@@ -10,6 +10,7 @@ from sqlalchemy.pool import StaticPool
 
 def test_approved_tax_summary_correction_updates_tax_and_stales_day():
     from models import Base, CanonicalTransaction, TransactionAdjustment, TransactionTax
+
     from apps.corrections.history import build_history
     from apps.corrections.routes import AdjustmentBody, approve_adjustment, propose_adjustment
     from apps.ingest.service import ingest

@@ -8,7 +8,12 @@ from decimal import Decimal
 import pytest
 from apps.ingest.auto_audit import reconcile_store_scope
 from apps.store_days.tests.test_functional_ft002 import DAY, FIXTURES, RTLOG, STORE, setup, totals
-from apps.store_days.tests.test_functional_sales_audit_import import blocks, edit_sale_two, load, rtlog
+from apps.store_days.tests.test_functional_sales_audit_import import (
+    blocks,
+    edit_sale_two,
+    load,
+    rtlog,
+)
 from apps.store_days.tests.test_store_day_agent import run_with_db
 from fastapi import HTTPException
 from models import CanonicalTransaction, Case
