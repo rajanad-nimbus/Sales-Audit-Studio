@@ -15,7 +15,7 @@ from sqlalchemy import or_, select, text, update
 from sqlalchemy.exc import DBAPIError, DisconnectionError, InterfaceError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from apps.jobs.models import DONE, FAILED, ORDINARY, PENDING, RUNNING, AuditJob
+from apps.jobs.models import DONE, EVENT, FAILED, ORDINARY, PENDING, RUNNING, AuditJob
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +26,13 @@ RETRY_BACKOFF = tuple(timedelta(minutes=minutes) for minutes in (1, 2, 4, 8, 16)
 MAX_RETRIES = len(RETRY_BACKOFF)
 # Postgres deadlock and serialization failures: the work is sound, the timing was not.
 TRANSIENT_SQLSTATES = {"40P01", "40001"}
+
+ENQUEUED, ALREADY_PENDING, RERUN_REQUESTED, ALREADY_COVERED = (
+    "enqueued",
+    "already pending",
+    "rerun requested",
+    "already covered",
+)
 
 Handler = Callable[[AsyncSession, AuditJob], Awaitable[None]]
 
@@ -76,14 +83,34 @@ async def enqueue(
     business_date: str,
     *,
     priority: int = ORDINARY,
+    trigger: str = EVENT,
+    unless_enqueued_since: datetime | None = None,
     now: datetime | None = None,
-) -> None:
+) -> str:
     """Ask for a job to run, inside the caller's transaction; the caller commits.
 
     A waiting job already covers the request (it takes the higher priority). A running job may
     have read its data already, so it is asked to run once more when it finishes.
+
+    Timers pass ``unless_enqueued_since``, the moment that made the work due: a job of this kind
+    enqueued since then already covers it, so timers on several workers never add another.
+
+    Returns ENQUEUED, ALREADY_PENDING, RERUN_REQUESTED or ALREADY_COVERED.
     """
     await lock_job_key(db, kind, store_id, business_date)
+    if unless_enqueued_since is not None:
+        covering = await db.scalar(
+            select(AuditJob.id)
+            .where(
+                AuditJob.kind == kind,
+                AuditJob.store_id == store_id,
+                AuditJob.business_date == business_date,
+                AuditJob.enqueued_at >= unless_enqueued_since,
+            )
+            .limit(1)
+        )
+        if covering is not None:
+            return ALREADY_COVERED
     active = (
         (
             await db.execute(
@@ -103,12 +130,12 @@ async def enqueue(
     pending = next((job for job in active if job.status == PENDING), None)
     if pending is not None:
         pending.priority = min(pending.priority, priority)
-        return
+        return ALREADY_PENDING
     running = next((job for job in active if job.status == RUNNING), None)
     if running is not None:
         running.rerun_requested = True
         running.priority = min(running.priority, priority)
-        return
+        return RERUN_REQUESTED
     now = now or utcnow()
     db.add(
         AuditJob(
@@ -120,11 +147,13 @@ async def enqueue(
             priority=priority,
             attempts=0,
             rerun_requested=False,
+            trigger=trigger,
             available_at=now,
             enqueued_at=now,
         )
     )
     await db.flush()
+    return ENQUEUED
 
 
 async def claim(

@@ -12,11 +12,14 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from apps.jobs.handlers import HANDLERS, unknown_kind
 from apps.jobs.models import AuditJob
 from apps.jobs.queue import LEASE_RENEWAL_SECONDS, Handler, claim, renew_lease, run_job
+from apps.jobs.store_day_jobs import enqueue_due_work
 from apps.system.options import audit_pipeline
 
 logger = logging.getLogger("apps.jobs.worker")
 
 IDLE_POLL_SECONDS = float(os.getenv("NIMBUS_WORKER_POLL_SECONDS", "2"))
+# How often each worker runs the cutoff timer and the safety-net sweep.
+TIMER_SECONDS = float(os.getenv("NIMBUS_SWEEP_SECONDS", "300"))
 
 
 def worker_name() -> str:
@@ -57,9 +60,23 @@ async def run_once(
     return True
 
 
+async def run_timers(sessions: async_sessionmaker) -> dict:
+    """The cutoff timer and the safety-net sweep. Every worker runs them; enqueuing dedupes."""
+    async with sessions() as db:
+        return await enqueue_due_work(db)
+
+
 async def serve(sessions: async_sessionmaker, worker_id: str, stop: asyncio.Event) -> None:
     logger.info("audit job worker started id=%s", worker_id)
+    loop = asyncio.get_running_loop()
+    timers_due = loop.time()
     while not stop.is_set():
+        if loop.time() >= timers_due:
+            timers_due = loop.time() + TIMER_SECONDS
+            try:
+                await run_timers(sessions)
+            except Exception:
+                logger.exception("audit job timers failed id=%s", worker_id)
         try:
             worked = await run_once(sessions, worker_id)
         except Exception:

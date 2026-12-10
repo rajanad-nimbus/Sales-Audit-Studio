@@ -10,6 +10,9 @@ PENDING, RUNNING, DONE, FAILED = "Pending", "Running", "Done", "Failed"
 JOB_STATUSES = (PENDING, RUNNING, DONE, FAILED)
 # Lower runs first: a person is waiting on these (manual retries, intra-day audit requests).
 PERSON_WAITING, ORDINARY = 0, 1
+# What asked for the job: an event (import, DCLOSE, close), a cutoff timer, or the safety-net
+# sweep, which only finds work the events missed.
+EVENT, CUTOFF, SWEEP = "event", "cutoff", "sweep"
 
 
 class AuditJob(Base):
@@ -42,6 +45,7 @@ class AuditJob(Base):
     lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     rerun_requested: Mapped[bool] = mapped_column(Boolean, default=False)
+    trigger: Mapped[str] = mapped_column(String(20), default=EVENT, server_default=EVENT)
     policy_id: Mapped[str | None] = mapped_column(String(36))
     last_error: Mapped[str | None] = mapped_column(Text)
     enqueued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

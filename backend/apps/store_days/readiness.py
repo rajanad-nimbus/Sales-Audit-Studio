@@ -518,6 +518,45 @@ def pos_day_close_missing_detail(counts: dict | None) -> str:
     return "Required POS Day Close marker has not been received"
 
 
+ONLINE_SOURCES = ("Shopify", "OMS")
+
+
+def online_cutoff(source: str, config: dict) -> tuple[str | None, str | None]:
+    """An online source's Store Day cutoff time and timezone, as configured."""
+    cutoff_time = config.get("store_day_cutoff_time")
+    cutoff_timezone = config.get("store_day_cutoff_timezone")
+    # Existing daily Shopify schedules remain a compatibility fallback for records
+    # created before the independent cutoff fields were introduced.
+    if source == "Shopify" and not cutoff_time and config.get("sync_frequency") == "daily":
+        cutoff_time = config.get("sync_time")
+        cutoff_timezone = config.get("sync_timezone")
+    return cutoff_time, cutoff_timezone
+
+
+def time_boundaries(
+    business_date: str, *, source_settings_by_name: dict[str, dict], pos_cutoff: dict | None
+) -> list[datetime]:
+    """Every moment at which this day's source boundary can be met by time passing alone.
+
+    The configured online cutoffs, the store's POS cutoff, and the end of the business date
+    (after which received data counts as a completed day). Data arriving is an event of its own.
+    """
+    day = date.fromisoformat(business_date)
+    moments = [datetime.combine(day + timedelta(days=1), time.min, tzinfo=UTC)]
+    if pos_cutoff:
+        moments.append(pos_cutoffs.cutoff_at(business_date, pos_cutoff))
+    for source in ONLINE_SOURCES:
+        config = source_settings_by_name.get(source, {})
+        cutoff_time, cutoff_timezone = online_cutoff(source, config)
+        if cutoff_time and cutoff_timezone:
+            moments.append(
+                datetime.combine(
+                    day, time.fromisoformat(cutoff_time), tzinfo=ZoneInfo(cutoff_timezone)
+                )
+            )
+    return moments
+
+
 def source_day_boundary_ready(
     ingest: dict,
     *,
@@ -586,13 +625,7 @@ def source_day_boundary_ready(
     )
     for source, present in online_sources:
         config = source_settings_by_name.get(source, {})
-        cutoff_time = config.get("store_day_cutoff_time")
-        cutoff_timezone = config.get("store_day_cutoff_timezone")
-        # Existing daily Shopify schedules remain a compatibility fallback for records
-        # created before the independent cutoff fields were introduced.
-        if source == "Shopify" and not cutoff_time and config.get("sync_frequency") == "daily":
-            cutoff_time = config.get("sync_time")
-            cutoff_timezone = config.get("sync_timezone")
+        cutoff_time, cutoff_timezone = online_cutoff(source, config)
         cutoff_configured = bool(cutoff_time and cutoff_timezone)
         # An explicit cutoff is itself the boundary for an online source, including
         # days with zero sales and no imported day-total record. A disabled empty
