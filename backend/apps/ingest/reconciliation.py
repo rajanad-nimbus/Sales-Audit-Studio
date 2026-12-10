@@ -285,10 +285,20 @@ async def reconcile_bank_settlements(
     settlement_date: str,
     *,
     store_ids: set[str] | None = None,
+    store_day_lock: bool = False,
 ) -> dict:
-    """Reconcile bank evidence for one settlement date without rerunning the sales audit."""
+    """Reconcile bank evidence for one settlement date without rerunning the sales audit.
+
+    By default the run holds the global reconciliation lock. A bank-settlement job instead
+    passes ``store_day_lock=True`` with explicit stores: it takes no global lock, and the Store
+    Day locks taken when its cases are created keep it from racing that day's audit.
+    """
     validate_business_date(settlement_date)
-    await lock_reconciliation(db)
+    if store_day_lock:
+        if store_ids is None:
+            raise ValueError("A store-day locked bank reconciliation needs explicit stores")
+    else:
+        await lock_reconciliation(db)
     policy = (
         await db.execute(
             select(ReconciliationPolicy)

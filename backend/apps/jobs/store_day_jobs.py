@@ -9,7 +9,7 @@ from sqlalchemy import func, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.jobs import queue
-from apps.jobs.models import CUTOFF, SWEEP, AuditJob
+from apps.jobs.models import CUTOFF, EVENT, SWEEP, AuditJob
 from apps.system.models import SystemOption
 from apps.system.options import AUDIT_PIPELINE_KEY, audit_pipeline
 
@@ -18,6 +18,8 @@ logger = logging.getLogger(__name__)
 SETTLE = "settle"
 AUDIT = "audit"
 RETURN_REAUDIT = "return_reaudit"
+# Keyed by store and settlement date (held in the job's business_date).
+BANK_SETTLEMENT = "bank_settlement"
 
 
 async def jobs_pipeline(db: AsyncSession) -> bool:
@@ -152,6 +154,36 @@ async def run_return_reaudit(db: AsyncSession, job: AuditJob) -> None:
     lines = await load_lines(db, [transaction.id for transaction in returns])
     await flag_returns_over_sold(db, returns, lines, flag)
     await create_reconciliation_cases(db, findings)
+    await db.commit()
+
+
+async def enqueue_bank_settlement_jobs(
+    db: AsyncSession, scopes: set[tuple[str, str]], *, trigger: str = EVENT
+) -> int:
+    """One bank-settlement job per (store, settlement date). Returns how many were asked for."""
+    for store_id, settlement_date in sorted(scopes):
+        await queue.enqueue(db, BANK_SETTLEMENT, store_id, settlement_date, trigger=trigger)
+    return len(scopes)
+
+
+async def run_bank_settlement(db: AsyncSession, job: AuditJob) -> None:
+    """Reconcile one store's bank evidence for one settlement date, in one transaction."""
+    from apps.ingest import reconciliation
+
+    try:
+        await reconciliation.reconcile_bank_settlements(
+            db, job.business_date, store_ids={job.store_id}, store_day_lock=True
+        )
+    except Exception as error:
+        await reconciliation.record_failed_run(
+            db,
+            operation="bank-settlement",
+            date_kind="settlement_date",
+            run_date=job.business_date,
+            store_ids={job.store_id},
+            error=error,
+        )
+        raise
     await db.commit()
 
 

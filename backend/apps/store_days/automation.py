@@ -1029,6 +1029,19 @@ async def reconcile_recent_bank_settlements(db: AsyncSession, today: date) -> di
             .order_by(CanonicalTransaction.settlement_date, CanonicalTransaction.store_id)
         )
     ).all()
+    from apps.jobs.models import SWEEP
+    from apps.jobs.store_day_jobs import enqueue_bank_settlement_jobs, jobs_pipeline
+
+    if await jobs_pipeline(db):
+        enqueued = await enqueue_bank_settlement_jobs(
+            db, {(store_id, settlement_date) for settlement_date, store_id in scopes}, trigger=SWEEP
+        )
+        await db.commit()
+        return {
+            "settlement_dates_checked": len({settlement_date for settlement_date, _ in scopes}),
+            "runs": [],
+            "bank_settlement_jobs_enqueued": enqueued,
+        }
     stores_by_date: dict[str, set[str]] = {}
     for settlement_date, store_id in scopes:
         stores_by_date.setdefault(settlement_date, set()).add(store_id)
