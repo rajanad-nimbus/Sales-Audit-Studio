@@ -872,7 +872,7 @@ def test_late_original_sale_validates_persisted_unresolved_return_case():
                 db.add_all([sale_source, sale])
                 await db.flush()
 
-                linked = await ingest_service.link_returns(db, {("S1", "SALE-44")})
+                linked = await ingest_service.link_returns(db, {("S1", "SALE-44", sale.business_date)})
                 assert linked == 1
                 assert returned.original_transaction_id == sale.id
 

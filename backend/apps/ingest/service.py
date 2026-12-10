@@ -13,6 +13,7 @@ from model_base import utcnow
 from sqlalchemy import and_, or_, select, text, tuple_
 
 from apps.ingest.common import COMPOSITE_SCOPE_BATCH_SIZE, LINEAGE, REQUIRED, SIGN, VALID_TYPES
+from apps.ingest.limits import event_time_window, return_link_window
 from apps.ingest.manifests import validate_business_date
 from apps.ingest.models import ReconciliationPolicy, SourceRecord
 from apps.ingest.shopify import ingest as shopify_ingest
@@ -78,7 +79,7 @@ class IngestResult:
         }
     )
     changed_days: set[tuple[str, str]] = dataclass_field(default_factory=set)
-    return_reference_keys: set[tuple[str, str]] = dataclass_field(default_factory=set)
+    return_reference_keys: set[tuple[str, str, str]] = dataclass_field(default_factory=set)
 
 
 @dataclass(slots=True)
@@ -345,9 +346,11 @@ def collect_return_reference(reference_keys, record, transaction) -> None:
     if record["record_type"] == "Sale":
         for reference in (record.get("source_record_id"), record.get("payment_reference")):
             if isinstance(reference, str) and reference:
-                reference_keys.add((transaction.store_id, reference))
+                reference_keys.add((transaction.store_id, reference, transaction.business_date))
     elif record["record_type"] == "Return" and transaction.original_reference:
-        reference_keys.add((transaction.store_id, transaction.original_reference))
+        reference_keys.add(
+            (transaction.store_id, transaction.original_reference, transaction.business_date)
+        )
 
 
 async def lock_source_record_identities(db, source: str, record_ids: set[str]) -> None:
@@ -526,8 +529,11 @@ def store_detail(db, tx: CanonicalTransaction, detail: dict | None, mask_charact
     tx.detail_status = transaction_detail.check(detail, tx.signed_amount)["status"]
 
 
-async def link_returns(db, reference_keys: set[tuple[str, str]]) -> int:
-    """Link returns affected by this delivery's sale or return references."""
+async def link_returns(db, reference_keys: set[tuple[str, str, str]]) -> int:
+    """Link returns affected by this delivery's sale or return references.
+
+    Each key is (store, reference, business date of the sale or return that carried it).
+    """
     if not reference_keys:
         return 0
 
@@ -563,13 +569,15 @@ async def load_pending_return_page(
     db, batch_keys, last_id: str, page_size: int, *, allow_cross_store: bool = False
 ):
     """Load the next locked page of unlinked returns for a reference batch."""
+    pairs = {(store_id, reference) for store_id, reference, _ in batch_keys}
     reference_condition = (
-        CanonicalTransaction.original_reference.in_({reference for _, reference in batch_keys})
+        CanonicalTransaction.original_reference.in_({reference for _, reference in pairs})
         if allow_cross_store
         else tuple_(CanonicalTransaction.store_id, CanonicalTransaction.original_reference).in_(
-            batch_keys
+            sorted(pairs)
         )
     )
+    first_date, last_date = return_link_window(business_date for *_, business_date in batch_keys)
     query = (
         select(CanonicalTransaction)
         .where(
@@ -577,6 +585,7 @@ async def load_pending_return_page(
             CanonicalTransaction.original_reference.is_not(None),
             CanonicalTransaction.original_transaction_id.is_(None),
             CanonicalTransaction.id > last_id,
+            CanonicalTransaction.business_date.between(first_date, last_date),
             reference_condition,
         )
         .order_by(CanonicalTransaction.id)
@@ -586,8 +595,8 @@ async def load_pending_return_page(
     return (await db.execute(query)).scalars().all()
 
 
-def return_candidate_query(reference_keys: set[tuple[str, str]]):
-    """Build the ordered candidate scan used to find earliest matching sales."""
+def return_candidate_query(reference_keys: set[tuple[str, str]], window: tuple[str, str]):
+    """Build the ordered candidate scan used to find earliest matching sales in a date window."""
     conditions = [
         and_(
             CanonicalTransaction.store_id == store_id,
@@ -601,13 +610,22 @@ def return_candidate_query(reference_keys: set[tuple[str, str]]):
     return (
         select(CanonicalTransaction, SourceRecord.source_record_id)
         .outerjoin(SourceRecord, CanonicalTransaction.source_record_id == SourceRecord.id)
-        .where(CanonicalTransaction.transaction_type == "Sale", or_(*conditions))
+        .where(
+            CanonicalTransaction.transaction_type == "Sale",
+            CanonicalTransaction.business_date.between(*window),
+            # The same window in event time keeps the scan on the store/type/event-time index,
+            # read in order and stopped early, instead of sorting every sale in the window.
+            CanonicalTransaction.event_timestamp.between(*event_time_window(window)),
+            or_(*conditions),
+        )
         .order_by(CanonicalTransaction.event_timestamp, CanonicalTransaction.id)
         .execution_options(yield_per=500)
     )
 
 
-def cross_store_return_candidate_query(keys: set[tuple[str, str, str]]):
+def cross_store_return_candidate_query(
+    keys: set[tuple[str, str, str]], window: tuple[str, str]
+):
     """Find exact-reference sales from the same source system in other Stores."""
     conditions = [
         and_(
@@ -623,7 +641,11 @@ def cross_store_return_candidate_query(keys: set[tuple[str, str, str]]):
     return (
         select(CanonicalTransaction, SourceRecord.source_record_id, SourceRecord.source_system)
         .join(SourceRecord, CanonicalTransaction.source_record_id == SourceRecord.id)
-        .where(CanonicalTransaction.transaction_type == "Sale", or_(*conditions))
+        .where(
+            CanonicalTransaction.transaction_type == "Sale",
+            CanonicalTransaction.business_date.between(*window),
+            or_(*conditions),
+        )
         .order_by(CanonicalTransaction.event_timestamp, CanonicalTransaction.id)
         .execution_options(yield_per=500)
     )
@@ -645,7 +667,10 @@ async def link_return_page(
             remaining += 1
     if not returns_by_reference:
         return 0
-    candidates = await db.stream(return_candidate_query(set(returns_by_reference)))
+    window = return_link_window(
+        transaction.business_date for returns in returns_by_reference.values() for transaction in returns
+    )
+    candidates = await db.stream(return_candidate_query(set(returns_by_reference), window))
     linked = 0
     try:
         async for sale, source_record_id in candidates:
@@ -697,7 +722,10 @@ async def link_unambiguous_cross_store_returns(db, returns_by_reference) -> int:
     if not returns_by_exact_key:
         return 0
 
-    candidates = await db.stream(cross_store_return_candidate_query(set(returns_by_exact_key)))
+    window = return_link_window(row.business_date for rows in returns_by_exact_key.values() for row in rows)
+    candidates = await db.stream(
+        cross_store_return_candidate_query(set(returns_by_exact_key), window)
+    )
     sales_by_key: dict[tuple[str, str, str], dict[str, CanonicalTransaction]] = defaultdict(dict)
     try:
         async for sale, sale_source_id, sale_source_system in candidates:

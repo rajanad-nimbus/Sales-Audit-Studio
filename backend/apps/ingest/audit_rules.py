@@ -23,6 +23,7 @@ from apps.controls.foundation.product_effectivity import (
 )
 from apps.controls.rules.transaction_logic import condition_matches, sql_condition
 from apps.ingest.common import LINEAGE
+from apps.ingest.limits import return_link_window
 from apps.ingest.models import SourceRecord
 from apps.store_days.models import StoreDay
 from apps.totals.calculation import store_location_traits
@@ -1156,10 +1157,14 @@ async def original_sales(db, returns) -> dict[str, CanonicalTransaction]:
         for t in returns
         if t.id not in linked and t.original_reference
     }
+    if not refs:
+        return found
+    window = return_link_window(t.business_date for t in refs.values())
     for batch in chunks(refs):
         rows = await db.execute(
             select(CanonicalTransaction).where(
                 CanonicalTransaction.transaction_type == "Order",
+                CanonicalTransaction.business_date.between(*window),
                 tuple_(CanonicalTransaction.store_id, CanonicalTransaction.payment_reference).in_(
                     batch
                 ),
