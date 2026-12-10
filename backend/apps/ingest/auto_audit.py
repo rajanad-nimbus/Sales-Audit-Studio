@@ -56,8 +56,30 @@ async def reconcile_store_scope(
             raise
         await db.commit()
 
+    result.update(
+        await after_reconciliation(
+            db,
+            business_date,
+            store_ids,
+            request=request,
+            reconciled=not result.get("reconciliation", {}).get("deferred"),
+        )
+    )
+    return result
+
+
+async def after_reconciliation(
+    db: AsyncSession,
+    business_date: str,
+    store_ids: set[str] | None,
+    *,
+    request=None,
+    reconciled: bool,
+) -> dict:
+    """Investigate waiting and new cases, then export valid transactions, as configured."""
     from apps.agents import agent_settings, investigation_service
 
+    result: dict = {}
     investigation_enabled = (await agent_settings.load(db))["auto_investigate"]
     result["case_investigation"] = {
         "enabled": investigation_enabled,
@@ -79,7 +101,7 @@ async def reconcile_store_scope(
         # Fresh reconciliation cases otherwise remain Pending until a later batch or a
         # user opens them. Only investigate new cases after source reconciliation ran;
         # an open Store Day is explicitly deferred and must not be treated as audited.
-        if not result.get("reconciliation", {}).get("deferred"):
+        if reconciled:
             investigation_outcomes: dict[str, int] = {}
             result["case_investigation"]["new_cases_investigated"] = (
                 await investigation_service.auto_investigate(
@@ -110,8 +132,15 @@ async def reconcile_after_import(
     extra_scopes: set[tuple[str, str]] | None = None,
     force: bool = False,
 ) -> dict | None:
-    """Reconcile each affected store/date after ingestion has committed; batch runs still reconcile once at end."""
-    if not force and not await automatic_audit_after_import_enabled(db):
+    """Reconcile each affected store/date after ingestion has committed; batch runs still reconcile once at end.
+
+    With the audit pipeline at "jobs", nothing is audited here: each store-day the import
+    touched gets a settle job, and the request returns at once.
+    """
+    from apps.jobs.store_day_jobs import enqueue_settle_jobs, jobs_pipeline
+
+    pipeline_jobs = await jobs_pipeline(db)
+    if not pipeline_jobs and not force and not await automatic_audit_after_import_enabled(db):
         return None
 
     stores_by_date: dict[str, set[str]] = defaultdict(set)
@@ -137,6 +166,18 @@ async def reconcile_after_import(
         stores_by_date[business_date].add(store_id)
 
     runs = []
+    settle_jobs = None
+    if pipeline_jobs:
+        settle_jobs = await enqueue_settle_jobs(
+            db,
+            {
+                (store_id, business_date)
+                for business_date, store_ids in stores_by_date.items()
+                for store_id in store_ids
+            },
+        )
+        await db.commit()
+        stores_by_date = {}
     for business_date, store_ids in sorted(stores_by_date.items()):
         try:
             result = await reconcile_store_scope(db, business_date, store_ids, request=request)
@@ -197,4 +238,7 @@ async def reconcile_after_import(
                     else f"Bank settlement reconciliation failed ({type(exc).__name__})",
                 }
             )
-    return {"enabled": True, "runs": runs, "bank_settlement_runs": bank_settlement_runs}
+    result = {"enabled": True, "runs": runs, "bank_settlement_runs": bank_settlement_runs}
+    if settle_jobs is not None:
+        result.update(pipeline="jobs", settle_jobs_enqueued=settle_jobs)
+    return result

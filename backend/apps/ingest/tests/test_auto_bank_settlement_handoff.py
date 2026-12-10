@@ -33,6 +33,9 @@ def test_processor_and_bank_imports_trigger_scoped_bank_settlement_reconciliatio
     )
 
     class Session:
+        async def scalar(self, _query):
+            return None  # no system option stored: the "current" audit pipeline
+
         async def commit(self):
             pass
 

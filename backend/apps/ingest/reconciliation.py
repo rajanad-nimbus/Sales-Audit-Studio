@@ -101,15 +101,42 @@ async def record_failed_run(
         await db.rollback()
 
 
+async def active_reconciliation_policy(db) -> ReconciliationPolicy | None:
+    return (
+        await db.execute(
+            select(ReconciliationPolicy)
+            .where(ReconciliationPolicy.active.is_(True))
+            .order_by(ReconciliationPolicy.updated_at.desc(), ReconciliationPolicy.id.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+
+_ACTIVE_POLICY = object()
+
+
 async def reconcile(
     db,
     business_date: str | None = None,
     *,
     store_ids: set[str] | None = None,
+    store_day_lock: bool = False,
+    policy=_ACTIVE_POLICY,
 ) -> dict:
+    """Reconcile unmatched transactions and raise findings as cases.
+
+    By default the whole run holds the global reconciliation lock. An audit job instead passes
+    ``store_day_lock=True`` for one date and explicit stores, holding only those Store Days'
+    locks, and the policy it read at its start.
+    """
     if business_date is not None:
         validate_business_date(business_date)
-    await lock_reconciliation(db)
+    if store_day_lock:
+        if business_date is None or store_ids is None:
+            raise ValueError("A store-day locked reconciliation needs a date and explicit stores")
+        await lock_store_day_identities(db, {(store, business_date) for store in store_ids})
+    else:
+        await lock_reconciliation(db)
     q = select(CanonicalTransaction).where(
         CanonicalTransaction.reconciliation_status == "Unmatched",
         ~post_voided(),
@@ -135,14 +162,8 @@ async def reconcile(
     transactions_by_source = dict(
         sorted(Counter(lineage_sources.get(txn.source_lineage, "Unknown") for txn in txns).items())
     )
-    policy = (
-        await db.execute(
-            select(ReconciliationPolicy)
-            .where(ReconciliationPolicy.active.is_(True))
-            .order_by(ReconciliationPolicy.updated_at.desc(), ReconciliationPolicy.id.desc())
-            .limit(1)
-        )
-    ).scalar_one_or_none()
+    if policy is _ACTIVE_POLICY:
+        policy = await active_reconciliation_policy(db)
     amount_tolerance = policy.amount_tolerance if policy else Decimal("0")
     tolerance_currency = policy.amount_tolerance_currency if policy else "USD"
     integrity_checks_enabled = await duplicate_missing_transaction_checks_enabled(db)
