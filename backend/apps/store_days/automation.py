@@ -21,6 +21,7 @@ from apps.ingest.common import LINEAGE
 from apps.ingest.manifests import validate_business_date
 from apps.ingest.models import RegisterEvent, SourceRecord
 from apps.ingest.shopify.day_totals import RECORD_PREFIX as SHOPIFY_DAY_TOTAL_PREFIX
+from apps.jobs.store_day_jobs import store_day_closed
 from apps.operations.models import BatchRun
 from apps.store_days.freshness import (
     lock_configuration,
@@ -303,7 +304,11 @@ async def closed_stores_on(db: AsyncSession, business_date: str, stores: set[str
 
 
 async def run_store_day_agent(
-    db: AsyncSession, business_date: str | None = None, *, store_ids: set[str] | None = None
+    db: AsyncSession,
+    business_date: str | None = None,
+    *,
+    store_ids: set[str] | None = None,
+    single_day: bool = False,
 ) -> dict:
     """Open, total and operationally close source-complete store days without a person.
 
@@ -313,6 +318,9 @@ async def run_store_day_agent(
     findings and reconciliation cases remain follow-up work; they do not block operational close.
 
     Each store day is its own transaction, so one failure never holds back the others.
+
+    A settle job passes ``single_day=True``: only ``business_date`` is settled for its stores, and
+    a failure propagates so the job can retry it.
     """
     result = {"opened": 0, "totaled": 0, "closed": 0, "needs_review": 0, "failed": 0}
     if business_date is not None:
@@ -324,6 +332,8 @@ async def run_store_day_agent(
     query = select(StoreDay.store_id, StoreDay.business_date).where(StoreDay.status != "Closed")
     if store_ids is not None:
         query = query.where(StoreDay.store_id.in_(store_ids))
+    if single_day:
+        query = query.where(StoreDay.business_date == business_date)
     keys = [
         tuple(row)
         for row in await db.execute(
@@ -417,6 +427,8 @@ async def run_store_day_agent(
                 outcome = {"closed": False}
             except Exception:
                 await db.rollback()
+                if single_day:
+                    raise
                 logger.exception("Store-day agent failed on %s/%s", store_id, day_date)
                 result["failed"] += 1
                 continue
@@ -848,6 +860,7 @@ async def settle_day(db: AsyncSession, store_id: str, business_date: str, *, clo
     )
     outcome["closed"] = True
     await open_following_day(db, store_id, business_date)
+    await store_day_closed(db, store_id, business_date)
     return outcome
 
 
