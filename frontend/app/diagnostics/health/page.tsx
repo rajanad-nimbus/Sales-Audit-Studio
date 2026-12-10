@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { AuditJobsPanel } from '@/components/diagnostics/AuditJobsPanel';
 import { DataFeeds } from '@/components/diagnostics/DataFeeds';
 import { SystemHealth } from '@/components/diagnostics/SystemHealth';
 import { PageHeader, Tabs } from '@/components/ui';
@@ -34,7 +35,12 @@ export default function SystemStatusPage() {
         />
         <Tabs value={tab} onChange={change} items={TABS} />
       </main>
-      {tab === 'health' && <SystemHealth embedded />}
+      {tab === 'health' && (
+        <>
+          <SystemHealth embedded />
+          <AuditJobsPanel />
+        </>
+      )}
       {tab === 'feeds' && <DataFeeds embedded />}
     </>
   );
