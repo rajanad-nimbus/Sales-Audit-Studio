@@ -79,6 +79,18 @@ def middleware_database(monkeypatch, tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
+def current_audit_pipeline(monkeypatch):
+    """Tests written for the in-process pipeline keep it; jobs-mode tests set the option.
+
+    The shipped default is "jobs" (see test_pipeline_parity.py); the in-process path stays
+    covered until it is removed.
+    """
+    from apps.system import options
+
+    monkeypatch.setattr(options, "DEFAULT_AUDIT_PIPELINE", "current")
+
+
+@pytest.fixture(autouse=True)
 def install_controls(monkeypatch):
     """Stand in for an approved Ontology Studio release.
 

@@ -909,6 +909,8 @@ def test_a_duplicate_that_differs_from_the_original_is_left_for_a_person():
 def test_scheduler_runs_case_deadline_escalations_even_when_auto_investigation_is_off(monkeypatch):
     async def run():
         engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool)
+        async with engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
         sessions = async_sessionmaker(engine, expire_on_commit=False)
         reconciliation_calls = []
         escalation_calls = []
