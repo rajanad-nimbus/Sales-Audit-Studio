@@ -30,6 +30,10 @@ CREATE_STORE_DAY_PRIOR_VALUES = (1, 2)
 SASTDYCR_COMMIT_INTERVAL_KEY = "sastdycr_commit_interval"
 DEFAULT_SASTDYCR_COMMIT_INTERVAL = 1
 MAX_SASTDYCR_COMMIT_INTERVAL = 100_000
+AUDIT_PIPELINE_KEY = "audit_pipeline"
+AUDIT_PIPELINES = ("current", "jobs")
+# Stays "current" until the cutover proof passes; workers claim nothing until then.
+DEFAULT_AUDIT_PIPELINE = "current"
 
 
 def valid_card_number_mask(value: str) -> bool:
@@ -192,3 +196,11 @@ async def sastdycr_commit_interval(db: AsyncSession) -> int:
     if interval < 1 or interval > MAX_SASTDYCR_COMMIT_INTERVAL:
         return DEFAULT_SASTDYCR_COMMIT_INTERVAL
     return interval
+
+
+async def audit_pipeline(db: AsyncSession) -> str:
+    """Which audit pipeline runs store-day work: "current" (in-process) or "jobs" (workers)."""
+    value = await db.scalar(
+        select(SystemOption.value).where(SystemOption.key == AUDIT_PIPELINE_KEY)
+    )
+    return value if value in AUDIT_PIPELINES else DEFAULT_AUDIT_PIPELINE
