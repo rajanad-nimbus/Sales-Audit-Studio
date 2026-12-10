@@ -36,6 +36,7 @@ from apps.cases.schemas import Exception as ExceptionSchema
 from apps.corrections.follow_up import create_follow_up
 from apps.security import scope
 from apps.security.authentication import require_role
+from apps.store_days.freshness import lock_store_day_identity
 from apps.store_days.models import AuditTotal, StoreDay
 from apps.store_days.rule_evaluation import (
     current_controls,
@@ -296,6 +297,7 @@ async def create_case(
 ):
     if case.priority not in nimbus.SLA_HOURS:
         raise HTTPException(status_code=422, detail="Invalid priority")
+    await lock_store_day_identity(db, case.store_id, case.business_date)
     case_id = str(uuid.uuid4())
     case_number = generate_case_number(datetime.now(UTC).strftime("%Y%m%d"))
     db_case = Case(
