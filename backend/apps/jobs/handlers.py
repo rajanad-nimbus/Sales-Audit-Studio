@@ -6,9 +6,11 @@ from apps.jobs.models import AuditJob
 from apps.jobs.queue import Handler
 from apps.jobs.store_day_jobs import (
     AUDIT,
+    BANK_SETTLEMENT,
     RETURN_REAUDIT,
     SETTLE,
     run_audit,
+    run_bank_settlement,
     run_return_reaudit,
     run_settle,
 )
@@ -25,6 +27,7 @@ HANDLERS: dict[str, Handler] = {
     SETTLE: run_settle,
     AUDIT: run_audit,
     RETURN_REAUDIT: run_return_reaudit,
+    BANK_SETTLEMENT: run_bank_settlement,
 }
 
 

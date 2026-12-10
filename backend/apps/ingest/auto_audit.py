@@ -137,7 +137,11 @@ async def reconcile_after_import(
     With the audit pipeline at "jobs", nothing is audited here: each store-day the import
     touched gets a settle job, and the request returns at once.
     """
-    from apps.jobs.store_day_jobs import enqueue_settle_jobs, jobs_pipeline
+    from apps.jobs.store_day_jobs import (
+        enqueue_bank_settlement_jobs,
+        enqueue_settle_jobs,
+        jobs_pipeline,
+    )
 
     pipeline_jobs = await jobs_pipeline(db)
     if not pipeline_jobs and not force and not await automatic_audit_after_import_enabled(db):
@@ -166,8 +170,17 @@ async def reconcile_after_import(
         stores_by_date[business_date].add(store_id)
 
     runs = []
-    settle_jobs = None
+    settle_jobs = bank_jobs = None
     if pipeline_jobs:
+        bank_jobs = await enqueue_bank_settlement_jobs(
+            db,
+            {
+                (store_id, settlement_date)
+                for settlement_date, store_ids in stores_by_settlement_date.items()
+                for store_id in store_ids
+            },
+        )
+        stores_by_settlement_date = {}
         settle_jobs = await enqueue_settle_jobs(
             db,
             {
@@ -240,5 +253,9 @@ async def reconcile_after_import(
             )
     result = {"enabled": True, "runs": runs, "bank_settlement_runs": bank_settlement_runs}
     if settle_jobs is not None:
-        result.update(pipeline="jobs", settle_jobs_enqueued=settle_jobs)
+        result.update(
+            pipeline="jobs",
+            settle_jobs_enqueued=settle_jobs,
+            bank_settlement_jobs_enqueued=bank_jobs,
+        )
     return result
