@@ -88,6 +88,7 @@ async def ingest_register_events(db, log: standard.StandardLog, currency: str = 
     created = 0
     quarantined = 0
     duplicates_skipped = 0
+    day_closes: set[tuple[str, str]] = set()
     for tx in events:
         if tx["_card_data_blocked"]:
             quarantined += 1
@@ -121,11 +122,16 @@ async def ingest_register_events(db, log: standard.StandardLog, currency: str = 
         )
         if tx["type"] in TOTALS_AFFECTING:
             changed_total_days.add((tx["store_id"], tx["business_date"]))
+        if tx["type"] == standard.DAY_CLOSE:
+            day_closes.add((tx["store_id"], tx["business_date"]))
         created += 1
     await invalidate_totals_many(
         db, [days[key] for key in changed_total_days if key in days], "ingest:POS"
     )
     await db.flush()
+    from apps.jobs.store_day_jobs import day_closes_arrived
+
+    await day_closes_arrived(db, day_closes)
     return {
         "received": len(events),
         "created": created,
