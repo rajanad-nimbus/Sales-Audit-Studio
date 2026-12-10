@@ -33,6 +33,36 @@ async def enqueue_settle_jobs(db: AsyncSession, store_days: set[tuple[str, str]]
     return len(store_days)
 
 
+async def enqueue_imported_store_days(
+    db: AsyncSession, store_days: set[tuple[str, str]]
+) -> tuple[int, int]:
+    """After an import: settle each open day, and re-audit each day already closed.
+
+    A late delivery leaves a closed day closed with its totals marked stale: recalculating
+    them stays a person's action, since they feed Finance. Its findings are refreshed by an
+    audit job, whose clock starts now. Returns (settle jobs, audit jobs) asked for.
+    """
+    from apps.store_days.models import StoreDay
+
+    closed: set[tuple[str, str]] = set()
+    for batch in _chunks(sorted(store_days)):
+        rows = await db.execute(
+            select(StoreDay.store_id, StoreDay.business_date).where(
+                tuple_(StoreDay.store_id, StoreDay.business_date).in_(batch),
+                StoreDay.status == "Closed",
+            )
+        )
+        closed.update((store_id, business_date) for store_id, business_date in rows.all())
+    for store_id, business_date in sorted(closed):
+        await queue.enqueue(db, AUDIT, store_id, business_date)
+    return await enqueue_settle_jobs(db, store_days - closed), len(closed)
+
+
+def _chunks(items: list, size: int = 500):
+    for start in range(0, len(items), size):
+        yield items[start : start + size]
+
+
 async def day_closes_arrived(db: AsyncSession, store_days: set[tuple[str, str]]) -> None:
     """A register Day Close may complete a day's source boundary: settle it now, not later."""
     if store_days and await jobs_pipeline(db):

@@ -45,6 +45,8 @@ class AuditJob(Base):
     lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     rerun_requested: Mapped[bool] = mapped_column(Boolean, default=False)
+    # When the first rerun was asked for: the follow-up job is enqueued as of then.
+    rerun_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     trigger: Mapped[str] = mapped_column(String(20), default=EVENT, server_default=EVENT)
     # Specific transactions a job must look at, for kinds that need them (return re-audits).
     transaction_ids: Mapped[list[str] | None] = mapped_column(JSON)

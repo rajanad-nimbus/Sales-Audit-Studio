@@ -139,7 +139,7 @@ async def reconcile_after_import(
     """
     from apps.jobs.store_day_jobs import (
         enqueue_bank_settlement_jobs,
-        enqueue_settle_jobs,
+        enqueue_imported_store_days,
         jobs_pipeline,
     )
 
@@ -170,7 +170,7 @@ async def reconcile_after_import(
         stores_by_date[business_date].add(store_id)
 
     runs = []
-    settle_jobs = bank_jobs = None
+    settle_jobs = audit_jobs = bank_jobs = None
     if pipeline_jobs:
         bank_jobs = await enqueue_bank_settlement_jobs(
             db,
@@ -181,7 +181,7 @@ async def reconcile_after_import(
             },
         )
         stores_by_settlement_date = {}
-        settle_jobs = await enqueue_settle_jobs(
+        settle_jobs, audit_jobs = await enqueue_imported_store_days(
             db,
             {
                 (store_id, business_date)
@@ -256,6 +256,7 @@ async def reconcile_after_import(
         result.update(
             pipeline="jobs",
             settle_jobs_enqueued=settle_jobs,
+            audit_jobs_enqueued=audit_jobs,
             bank_settlement_jobs_enqueued=bank_jobs,
         )
     return result
