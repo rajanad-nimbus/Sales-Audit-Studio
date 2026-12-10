@@ -19,8 +19,7 @@ from integrations.ontology.nimbus import audit
 from model_base import utcnow
 from sqlalchemy import text, update
 
-from apps.ingest import auto_audit, reconciliation, source_settings
-from apps.ingest import service as ingest
+from apps.ingest import auto_audit, reconciliation, source_settings, store_day_deliveries
 from apps.ingest.models import SourceSetting
 from apps.ingest.shopify import adapter as shopify_adapter
 
@@ -207,9 +206,24 @@ async def run_if_due(session_factory=async_session, now: datetime | None = None)
             feed = await shopify_adapter.fetch_shopify_feed(
                 store_id, created_at_min=window[0], created_at_max=window[1], day_totals=True
             )
-            await _lock_enabled_source(db)
             delivery = f"SHOPIFY-{now.strftime('%Y%m%dT%H%M%SZ')}-{uuid.uuid4().hex[:6]}"  # same shape as a manual sync; fits the audit column
-            stats = await ingest.ingest(db, SOURCE, delivery, feed.get(SOURCE, []))
+
+            async def still_enabled() -> None:
+                await _lock_enabled_source(db)
+
+            async def commit_delivery(_totals: dict) -> None:
+                await db.commit()
+
+            # One delivery per store-day, each committed on its own; a large fetch arrives in
+            # pages. The outcome is recorded once every delivery is in.
+            stats = await store_day_deliveries.ingest_store_day_deliveries(
+                db,
+                SOURCE,
+                delivery,
+                feed.get(SOURCE, []),
+                before_each=still_enabled,
+                after_each=commit_delivery,
+            )
             message = f"{stats['received']} received, {stats['canonical_created']} new, {stats['quarantined']} quarantined"
             audit(
                 db,

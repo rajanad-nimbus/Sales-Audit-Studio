@@ -4,6 +4,10 @@ from datetime import UTC, date, datetime, time, timedelta
 
 MAX_DELIVERY_RECORDS = 50_000
 MAX_DELIVERY_BYTES = 25 * 1024 * 1024
+# A scheduled load (the batch API, a Shopify fetch) is split into store-day deliveries, each
+# within the limits above; these bound the load as a whole: 100 stores of 10,000 a day.
+MAX_BATCH_RECORDS = 1_000_000
+MAX_BATCH_BYTES = 40 * MAX_DELIVERY_BYTES
 MAX_RECONCILIATION_TRANSACTIONS = 50_000
 # Return-link lookups search business dates this many days either side of the record they start
 # from. Longer than the 13 months transactions stay online, so every retained sale is in reach.

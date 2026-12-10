@@ -328,7 +328,7 @@ def test_fetch_refunds_rejects_repeated_cursor(monkeypatch):
 
 def test_fetch_refunds_respects_delivery_limit(monkeypatch):
     adapter = sa.ShopifyAdapter(require_credentials=False)
-    monkeypatch.setattr(sa, "MAX_DELIVERY_RECORDS", 1)
+    monkeypatch.setattr(sa, "MAX_BATCH_RECORDS", 1)
 
     async def refunds(_order_id):
         yield {"id": 1}
@@ -469,7 +469,7 @@ def test_shopify_feed_stops_at_delivery_record_limit(monkeypatch):
 
     adapter = FakeAdapter()
     monkeypatch.setattr(sa, "ShopifyAdapter", lambda: adapter)
-    monkeypatch.setattr(sa, "MAX_DELIVERY_RECORDS", 1)
+    monkeypatch.setattr(sa, "MAX_BATCH_RECORDS", 1)
 
     with pytest.raises(sa.ShopifyFeedLimitError, match="1-record"):
         asyncio.run(sa.fetch_shopify_feed("S1"))
@@ -506,7 +506,7 @@ def test_shopify_feed_enforces_delivery_limit_while_streaming_refunds(monkeypatc
 
     adapter = FakeAdapter()
     monkeypatch.setattr(sa, "ShopifyAdapter", lambda: adapter)
-    monkeypatch.setattr(sa, "MAX_DELIVERY_RECORDS", 2)
+    monkeypatch.setattr(sa, "MAX_BATCH_RECORDS", 2)
 
     with pytest.raises(sa.ShopifyFeedLimitError, match="2-record"):
         asyncio.run(sa.fetch_shopify_feed("S1"))
@@ -529,7 +529,7 @@ def test_shopify_feed_stops_at_delivery_byte_limit(monkeypatch):
             pass
 
     monkeypatch.setattr(sa, "ShopifyAdapter", FakeAdapter)
-    monkeypatch.setattr(sa, "MAX_DELIVERY_BYTES", 2)
+    monkeypatch.setattr(sa, "MAX_BATCH_BYTES", 2)
 
     with pytest.raises(sa.ShopifyFeedLimitError, match="2-byte"):
         asyncio.run(sa.fetch_shopify_feed("S1"))

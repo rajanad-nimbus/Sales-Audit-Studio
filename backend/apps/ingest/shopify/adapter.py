@@ -19,7 +19,7 @@ from urllib.parse import parse_qs, urlsplit
 import aiohttp
 from multidict import CIMultiDict
 
-from apps.ingest.limits import MAX_DELIVERY_BYTES, MAX_DELIVERY_RECORDS
+from apps.ingest.limits import MAX_BATCH_BYTES, MAX_BATCH_RECORDS, MAX_DELIVERY_BYTES
 from apps.ingest.shopify import day_totals as shopify_day_totals
 from apps.ingest.shopify import detail as shopify_detail
 
@@ -44,8 +44,8 @@ def safe_failure_message(error: Exception) -> str:
         message = str(error)
         safe_patterns = (
             r"Shopify API response exceeds the [\d,]+-byte limit",
-            r"Shopify feed exceeds the [\d,]+-record delivery limit",
-            r"Shopify feed exceeds the [\d,]+-byte delivery limit",
+            r"Shopify feed exceeds the [\d,]+-record fetch limit",
+            r"Shopify feed exceeds the [\d,]+-byte fetch limit",
             r"Shopify pagination exceeded the [\d,]+-page limit",
             r"Shopify returned a repeated pagination cursor",
             r"Shopify returned an invalid pagination link",
@@ -68,24 +68,27 @@ SHOPIFY_RESPONSE_CHUNK_BYTES = 64 * 1024
 
 
 class _DeliveryBuffer:
-    """Collect records within the same count and JSON size limits as ingestion."""
+    """Collect one fetch's records within the limits for a whole load.
+
+    Ingestion splits the fetch into store-day deliveries, paging any too large for one.
+    """
 
     def __init__(self) -> None:
         self.records: list[dict] = []
         self._payload_size = 2
 
     def append(self, record: dict) -> None:
-        if len(self.records) >= MAX_DELIVERY_RECORDS:
+        if len(self.records) >= MAX_BATCH_RECORDS:
             raise ShopifyFeedLimitError(
-                f"Shopify feed exceeds the {MAX_DELIVERY_RECORDS:,}-record delivery limit"
+                f"Shopify feed exceeds the {MAX_BATCH_RECORDS:,}-record fetch limit"
             )
         encoded_size = len(
             json.dumps(record, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
         )
         next_size = self._payload_size + encoded_size + bool(self.records)
-        if next_size > MAX_DELIVERY_BYTES:
+        if next_size > MAX_BATCH_BYTES:
             raise ShopifyFeedLimitError(
-                f"Shopify feed exceeds the {MAX_DELIVERY_BYTES:,}-byte delivery limit"
+                f"Shopify feed exceeds the {MAX_BATCH_BYTES:,}-byte fetch limit"
             )
         self.records.append(record)
         self._payload_size = next_size
@@ -358,7 +361,7 @@ class ShopifyAdapter:
             params = next_params
 
     async def fetch_refunds(self, order_id: str) -> list[dict]:
-        """Collect an order's refunds within the ingestion delivery limits."""
+        """Collect an order's refunds within the fetch limits."""
         refunds = _DeliveryBuffer()
         async for refund in self.iter_refunds(order_id):
             refunds.append(refund)

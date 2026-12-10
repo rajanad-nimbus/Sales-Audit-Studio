@@ -15,8 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.agents import agent_settings, investigation_service
 from apps.database_errors import violates_unique_constraint
-from apps.ingest import reconciliation, source_settings
-from apps.ingest import service as ingest
+from apps.ingest import reconciliation, source_settings, store_day_deliveries
 from apps.ingest.manifests import validate_business_date
 from apps.ingest.shopify import adapter as shopify_adapter
 from apps.ingest.simulation import simulate_feed
@@ -259,14 +258,23 @@ async def claim_batch(db: AsyncSession, business_date: str, trigger: str, rerun:
 
 
 async def execute_batch(db: AsyncSession, run: BatchRun, business_date: str, feeds: dict | None):
-    """Load all feeds with per-feed durable checkpoints before Store Day processing."""
+    """Load each feed as one delivery per store-day, checkpointing after each delivery."""
     if feeds is None:
         feeds = await resolve_batch_feeds(db, business_date)
-    delivery = f"BATCH-{business_date}-{run.id[:6]}"
     counts = {}
     for source, records in feeds.items():
-        counts[source] = await ingest.ingest(db, source, delivery, records)
-        await checkpoint_batch_progress(db, run.id, business_date, counts)
+
+        async def checkpoint(totals: dict, source: str = source) -> None:
+            counts[source] = {key: value for key, value in totals.items() if key != "deliveries"}
+            await checkpoint_batch_progress(db, run.id, business_date, counts)
+
+        await store_day_deliveries.ingest_store_day_deliveries(
+            db,
+            source,
+            f"BATCH-{business_date}-{run.id[:6]}-{source}",
+            records,
+            after_each=checkpoint,
+        )
     return counts
 
 

@@ -19,11 +19,11 @@ from sqlalchemy.pool import StaticPool
 def test_batch_feed_size_validation_counts_utf8_and_enforces_limit(monkeypatch):
     feeds = {"POS": [{"source_record_id": "sale", "note": "é"}]}
     size = json_payload_size(feeds, 10_000)
-    monkeypatch.setattr(batch_routes, "MAX_DELIVERY_BYTES", size)
+    monkeypatch.setattr(batch_routes, "MAX_BATCH_BYTES", size)
 
     assert RunRequest(feeds=feeds).feeds == feeds
 
-    monkeypatch.setattr(batch_routes, "MAX_DELIVERY_BYTES", size - 1)
+    monkeypatch.setattr(batch_routes, "MAX_BATCH_BYTES", size - 1)
     with pytest.raises(ValidationError, match="Batch payload exceeds"):
         RunRequest(feeds=feeds)
 
@@ -186,7 +186,7 @@ def test_failed_batch_is_recorded_after_rollback(monkeypatch):
     async def ingest(_db, _source, _delivery, _records):
         raise RuntimeError("source unavailable")
 
-    monkeypatch.setattr(batch.ingest, "ingest", ingest)
+    monkeypatch.setattr(batch.store_day_deliveries.ingest, "ingest", ingest)
 
     async def run():
         engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool)
@@ -213,7 +213,7 @@ def test_cancelled_batch_is_recorded_failed_before_cancellation_propagates(monke
         started.set()
         await asyncio.Future()
 
-    monkeypatch.setattr(batch.ingest, "ingest", wait_for_shutdown)
+    monkeypatch.setattr(batch.store_day_deliveries.ingest, "ingest", wait_for_shutdown)
 
     async def run():
         engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool)
@@ -248,7 +248,7 @@ def test_failure_preserves_counts_for_feeds_already_committed(monkeypatch):
             raise RuntimeError("processor unavailable")
         return {"received": 3, "canonical_created": 2, "quarantined": 1}
 
-    monkeypatch.setattr(batch.ingest, "ingest", ingest)
+    monkeypatch.setattr(batch.store_day_deliveries.ingest, "ingest", ingest)
 
     async def run():
         engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool)
@@ -278,7 +278,7 @@ def test_batch_failure_does_not_persist_sensitive_exception_text(monkeypatch):
     async def ingest(_db, _source, _delivery, _records):
         raise RuntimeError(f"failed to fetch {secret}")
 
-    monkeypatch.setattr(batch.ingest, "ingest", ingest)
+    monkeypatch.setattr(batch.store_day_deliveries.ingest, "ingest", ingest)
 
     async def run():
         engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool)
@@ -313,7 +313,7 @@ def test_recovered_batch_worker_cannot_checkpoint_or_report_success(monkeypatch)
         await db.commit()
         return {"received": 1, "canonical_created": 1}
 
-    monkeypatch.setattr(batch.ingest, "ingest", ingest)
+    monkeypatch.setattr(batch.store_day_deliveries.ingest, "ingest", ingest)
 
     async def run():
         engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool)
@@ -449,3 +449,65 @@ def test_latest_successful_batch_lookup_uses_composite_index():
             await engine.dispose()
 
     asyncio.run(run())
+
+
+def test_a_batch_writes_one_delivery_per_store_day_and_checkpoints_after_each(monkeypatch):
+    delivered = []
+    checkpoints = []
+
+    async def ingest(_db, source, delivery, records):
+        delivered.append((source, delivery, len(records)))
+        return {"received": len(records), "canonical_created": len(records)}
+
+    original_checkpoint = batch.checkpoint_batch_progress
+
+    async def checkpoint(db, run_id, business_date, counts):
+        checkpoints.append({source: dict(count) for source, count in counts.items()})
+        await original_checkpoint(db, run_id, business_date, counts)
+
+    monkeypatch.setattr(batch.store_day_deliveries.ingest, "ingest", ingest)
+    monkeypatch.setattr(batch, "checkpoint_batch_progress", checkpoint)
+
+    def sale(record_id, store):
+        return {
+            "source_record_id": record_id,
+            "record_type": "Sale",
+            "event_time": "2026-10-01T10:00:00Z",
+            "amount": "1.00",
+            "store_id": store,
+        }
+
+    async def run():
+        engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool)
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+            async with async_sessionmaker(engine, expire_on_commit=False)() as db:
+                return await batch.run_daily_batch(
+                    db,
+                    "2026-10-01",
+                    feeds={"POS": [sale("a", "S1"), sale("b", "S2"), sale("c", "S1")]},
+                )
+        finally:
+            await engine.dispose()
+
+    result = asyncio.run(run())
+
+    prefix = f"BATCH-2026-10-01-{result.id[:6]}-POS"
+    assert delivered == [
+        ("POS", f"{prefix}-S1-2026-10-01", 2),
+        ("POS", f"{prefix}-S2-2026-10-01", 1),
+    ]
+    assert [count["POS"]["received"] for count in checkpoints] == [2, 3]
+    assert result.transactions_loaded == 3
+
+
+def test_a_batch_over_50k_records_is_accepted_when_each_delivery_is_under_it(monkeypatch):
+    feeds = {
+        "POS": [{"source_record_id": str(n), "store_id": f"S{n % 2}"} for n in range(50_001)]
+    }
+
+    assert len(RunRequest(feeds=feeds).feeds["POS"]) == 50_001
+    monkeypatch.setattr(batch_routes, "MAX_BATCH_RECORDS", 50_000)
+    with pytest.raises(ValidationError, match="50,000-record batch limit"):
+        RunRequest(feeds=feeds)
