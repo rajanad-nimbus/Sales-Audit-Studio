@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from fastapi import HTTPException
 from integrations.ontology.nimbus import audit
 from model_base import utcnow
-from sqlalchemy import select, update
+from sqlalchemy import select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -60,7 +60,12 @@ async def run_daily_batch(
     validate_batch_date(business_date)
     run = await claim_batch(db, business_date, trigger, rerun)
     try:
-        counts = await execute_batch(db, run, business_date, feeds)
+        store_days: set[tuple[str, str]] = set()
+        counts = await execute_batch(db, run, business_date, feeds, store_days)
+        from apps.jobs.store_day_jobs import jobs_pipeline
+
+        if await jobs_pipeline(db):
+            return await hand_to_jobs(db, run, business_date, counts, store_days)
         await complete_batch(
             db,
             run,
@@ -257,7 +262,101 @@ async def claim_batch(db: AsyncSession, business_date: str, trigger: str, rerun:
     return run
 
 
-async def execute_batch(db: AsyncSession, run: BatchRun, business_date: str, feeds: dict | None):
+async def hand_to_jobs(
+    db: AsyncSession,
+    run: BatchRun,
+    business_date: str,
+    counts: dict,
+    store_days: set[tuple[str, str]],
+) -> BatchRun:
+    """Ingest is done: queue a settle job per store-day. The run stays Running until they finish."""
+    from apps.jobs.store_day_jobs import enqueue_settle_jobs
+
+    await enqueue_settle_jobs(db, store_days)
+    handed = await db.execute(
+        update(BatchRun)
+        .where(BatchRun.id == run.id, BatchRun.status == "Running")
+        .values(
+            source_counts=counts,
+            transactions_loaded=sum(count["canonical_created"] for count in counts.values()),
+            awaiting_store_days=[list(key) for key in sorted(store_days)],
+            heartbeat_at=utcnow(),
+        )
+    )
+    if handed.rowcount != 1:
+        raise BatchRunOwnershipLost(f"Batch run {run.id} no longer owns {business_date}")
+    await db.commit()
+    return await load_batch(db, run.id)
+
+
+async def finalize_batches(db: AsyncSession) -> list[str]:
+    """Decide every jobs-mode run whose store-day jobs are all finished.
+
+    Succeeded when every settle and audit job is Done; Partial when ingest succeeded but a job
+    failed; a run with a job still waiting or running is left Running (its heartbeat renewed).
+    Returns the outcomes decided. The caller commits.
+    """
+    from apps.jobs.models import FAILED, PENDING, RUNNING, AuditJob
+    from apps.jobs.store_day_jobs import AUDIT, SETTLE
+
+    runs = (
+        (
+            await db.execute(
+                select(BatchRun)
+                .where(BatchRun.status == "Running", BatchRun.awaiting_store_days.is_not(None))
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    outcomes = []
+    for run in runs:
+        keys = [tuple(key) for key in run.awaiting_store_days]
+        started = run.started_at if run.started_at.tzinfo else run.started_at.replace(tzinfo=UTC)
+        rows = (
+            await db.execute(
+                select(AuditJob.status, AuditJob.finished_at).where(
+                    AuditJob.kind.in_((SETTLE, AUDIT)),
+                    tuple_(AuditJob.store_id, AuditJob.business_date).in_(keys),
+                )
+            )
+        ).all()
+        if any(status in (PENDING, RUNNING) for status, _ in rows):
+            run.heartbeat_at = utcnow()
+            continue
+        failed = any(
+            status == FAILED
+            and finished is not None
+            and (finished if finished.tzinfo else finished.replace(tzinfo=UTC)) >= started
+            for status, finished in rows
+        )
+        run.status = "Partial" if failed else "Succeeded"
+        run.finished_at = utcnow()
+        run.heartbeat_at = None
+        run.awaiting_store_days = None
+        audit(
+            db,
+            "BATCH_COMPLETED",
+            None,
+            "BatchRun",
+            run.id,
+            f"Daily batch {run.business_date}: {run.transactions_loaded} transactions loaded; "
+            f"store-day jobs {'finished with a failure' if failed else 'all finished'}",
+            actor="batch-scheduler",
+        )
+        outcomes.append(run.status)
+    return outcomes
+
+
+async def execute_batch(
+    db: AsyncSession,
+    run: BatchRun,
+    business_date: str,
+    feeds: dict | None,
+    store_days: set[tuple[str, str]] | None = None,
+):
     """Load each feed as one delivery per store-day, checkpointing after each delivery."""
     if feeds is None:
         feeds = await resolve_batch_feeds(db, business_date)
@@ -274,6 +373,7 @@ async def execute_batch(db: AsyncSession, run: BatchRun, business_date: str, fee
             f"BATCH-{business_date}-{run.id[:6]}-{source}",
             records,
             after_each=checkpoint,
+            store_days=store_days,
         )
     return counts
 

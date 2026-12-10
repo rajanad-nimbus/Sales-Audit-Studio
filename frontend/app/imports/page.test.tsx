@@ -211,6 +211,42 @@ describe('Imports manual upload', () => {
     else delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
   });
 
+  it('shows a Partial batch as its own status and offers it as a filter', async () => {
+    const partialRun = {
+      id: 'partial-run',
+      business_date: '2026-10-01',
+      status: 'Partial',
+      trigger: 'schedule',
+      started_at: '2026-10-02T01:00:00Z',
+      finished_at: '2026-10-02T01:40:00Z',
+      transactions_loaded: 12,
+      matched_pairs: 0,
+      cases_created: 0,
+      error: null,
+      store_day_open_status: null,
+      store_days_opened: 0,
+      store_days_already_open: 0,
+      store_day_open_error: null,
+      source_counts: { POS: 12 },
+      heartbeat_at: null,
+    };
+    await renderAs(<ImportsPage />, ME('it'), {
+      ...baseRoutes,
+      'GET /api/batch/runs/history': {
+        items: [partialRun],
+        page: 1,
+        page_size: 50,
+        has_more: false,
+      },
+      'GET /api/batch/runs/partial-run': partialRun,
+    });
+
+    await userEvent.click(await screen.findByRole('tab', { name: 'Batch runs' }));
+
+    expect((await screen.findAllByText('Partial')).length).toBeGreaterThan(0);
+    expect(screen.getByRole('option', { name: 'Partial' })).toBeInTheDocument();
+  });
+
   it('shows a post-close reconciliation deferral instead of a false success', async () => {
     const routes: Routes = {
       ...baseRoutes,
