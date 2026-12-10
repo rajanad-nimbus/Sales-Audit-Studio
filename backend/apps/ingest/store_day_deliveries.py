@@ -76,11 +76,13 @@ async def ingest_store_day_deliveries(
     *,
     before_each: Callable[[], Awaitable[None]] | None = None,
     after_each: Callable[[dict], Awaitable[None]] | None = None,
+    store_days: set[tuple[str, str]] | None = None,
 ) -> dict:
     """Ingest each store-day delivery in turn and return the summed statistics.
 
     ``before_each`` runs before a delivery is ingested (a caller re-checks its source is still
     on); ``after_each`` gets the running totals once it is, to commit and checkpoint.
+    ``store_days``, if given, collects the (store, date) of every delivery.
     """
     totals: dict[str, int] = {"deliveries": 0}
     for page in delivery_pages(source, records):
@@ -90,6 +92,8 @@ async def ingest_store_day_deliveries(
         for key, value in stats.items():
             totals[key] = totals.get(key, 0) + value
         totals["deliveries"] += 1
+        if store_days is not None and page.store_id is not None:
+            store_days.add((page.store_id, page.business_date))
         if after_each is not None:
             await after_each(dict(totals))
     return totals

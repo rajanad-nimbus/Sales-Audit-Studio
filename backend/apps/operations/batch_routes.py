@@ -179,7 +179,7 @@ RUN_HISTORY_COLUMNS = [
 async def run_history(
     start: Annotated[str | None, Query(min_length=10, max_length=10)] = None,
     end: Annotated[str | None, Query(min_length=10, max_length=10)] = None,
-    status: Annotated[str | None, Query(pattern="^(Running|Succeeded|Failed)$")] = None,
+    status: Annotated[str | None, Query(pattern="^(Running|Succeeded|Partial|Failed)$")] = None,
     page: Annotated[int, Query(ge=1, le=100_000)] = 1,
     page_size: Annotated[int, Query(ge=10, le=RUN_HISTORY_MAX_PAGE_SIZE)] = RUN_HISTORY_PAGE_SIZE,
     db: AsyncSession = Depends(get_db),
@@ -203,7 +203,7 @@ async def run_history(
 async def export_run_history(
     start: Annotated[str | None, Query(min_length=10, max_length=10)] = None,
     end: Annotated[str | None, Query(min_length=10, max_length=10)] = None,
-    status: Annotated[str | None, Query(pattern="^(Running|Succeeded|Failed)$")] = None,
+    status: Annotated[str | None, Query(pattern="^(Running|Succeeded|Partial|Failed)$")] = None,
     db: AsyncSession = Depends(get_db),
     _: dict = Depends(require_role("finance", "it")),
 ):

@@ -60,6 +60,8 @@ class BatchRun(Base):
     store_days_opened: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     store_days_already_open: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     store_day_open_error: Mapped[str | None] = mapped_column(Text)
+    # Jobs mode: the (store, date) pairs whose settle and audit jobs decide this run's outcome.
+    awaiting_store_days: Mapped[list | None] = mapped_column(JSON)
 
     __table_args__ = (
         Index(

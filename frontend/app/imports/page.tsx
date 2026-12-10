@@ -287,6 +287,9 @@ const apiError = (e: unknown, fallback: string) =>
   (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail ?? fallback;
 const runTone = (s: string) =>
   s === 'Succeeded' ? 'badge-success' : s === 'Failed' ? 'badge-error' : 'badge-warning';
+// A batch still working through its store-day jobs is neither a success nor an error yet.
+const batchTone = (status: string) =>
+  status === 'Succeeded' ? 'success' : status === 'Running' ? 'info' : 'error';
 const feedTone = (s: FeedHealth['state']) =>
   s === 'fresh'
     ? 'badge-success'
@@ -1073,8 +1076,8 @@ export default function ImportsPage() {
   const runBatch = () =>
     run('batch', async () => {
       const { data } = await api.post('/api/batch/run', {});
-      const message = `Batch for ${data.business_date}: ${data.status}. ${countLabel(data.transactions_loaded, 'transaction')} loaded, ${countLabel(data.cases_created, 'case')} raised.`;
-      return { message, tone: data.status === 'Succeeded' ? 'success' : 'error' };
+      const message = `Batch for ${data.business_date}: ${data.status}. ${countLabel(data.transactions_loaded, 'transaction')} loaded, ${countLabel(data.cases_created, 'case')} raised.${data.status === 'Partial' ? ' Ingest succeeded; at least one store-day audit failed.' : ''}`;
+      return { message, tone: batchTone(data.status) };
     });
   const retryFailedBatch = () => {
     if (!selectedRun || selectedRun.status !== 'Failed' || !canManage) return;
@@ -1085,7 +1088,7 @@ export default function ImportsPage() {
       });
       openBatchRun(data);
       const message = `Retry for ${businessDate}: ${data.status}. ${countLabel(data.transactions_loaded, 'transaction')} loaded, ${countLabel(data.cases_created, 'case')} raised.`;
-      return { message, tone: data.status === 'Succeeded' ? 'success' : 'error' };
+      return { message, tone: batchTone(data.status) };
     });
   };
 
@@ -2066,6 +2069,7 @@ export default function ImportsPage() {
                     <option value="">All statuses</option>
                     <option value="Running">Running</option>
                     <option value="Succeeded">Succeeded</option>
+                    <option value="Partial">Partial</option>
                     <option value="Failed">Failed</option>
                   </select>
                 </FilterField>
