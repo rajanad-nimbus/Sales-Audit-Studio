@@ -137,6 +137,8 @@ async def enqueue(
         return ALREADY_PENDING
     running = next((job for job in active if job.status == RUNNING), None)
     if running is not None:
+        if not running.rerun_requested:
+            running.rerun_requested_at = now or utcnow()
         running.rerun_requested = True
         running.priority = min(running.priority, priority)
         running.transaction_ids = _merged(running.transaction_ids, transaction_ids)
@@ -257,8 +259,10 @@ async def finish(db: AsyncSession, job: AuditJob, worker_id: str, *, now: dateti
     owned.lease_until = None
     owned.last_error = None
     rerun, owned.rerun_requested = owned.rerun_requested, False
+    requested_at, owned.rerun_requested_at = owned.rerun_requested_at, None
     await db.flush()
     if rerun:
+        # Timed from the request, so the latency clock counts the wait behind this run.
         await enqueue(
             db,
             owned.kind,
@@ -266,7 +270,7 @@ async def finish(db: AsyncSession, job: AuditJob, worker_id: str, *, now: dateti
             owned.business_date,
             priority=owned.priority,
             transaction_ids=owned.transaction_ids,
-            now=now,
+            now=requested_at or now,
         )
 
 

@@ -203,3 +203,37 @@ def test_in_current_mode_an_import_still_audits_inline_and_enqueues_nothing(pipe
         assert await jobs(db) == []
 
     run_with_db(scenario)
+
+
+def test_a_late_delivery_to_a_closed_day_enqueues_its_audit_and_leaves_the_totals_alone():
+    async def scenario(db):
+        db.add(option("audit_pipeline", "jobs"))
+        await import_shopify(db, "S1")
+        [settle] = await jobs(db, SETTLE)
+        await run_settle(db, settle)
+        [first_audit] = await jobs(db, AUDIT)
+        first_audit.status = "Done"
+        settle.status = "Done"
+        await db.commit()
+        closed = await day_of(db, "S1")
+        audit_version = closed.audit_version
+
+        late = {
+            **shopify_feed("S1")["Shopify"][0],
+            "source_record_id": "order-S1-late",
+            "order_id": "1002-S1",
+            "payment_reference": "pay-S1-late",
+        }
+        await ingest.ingest(db, "Shopify", "delivery-late", [late])
+        await db.commit()
+        result = await auto_audit.reconcile_after_import(db, "Shopify", [late])
+
+        day = await day_of(db, "S1")
+        assert (day.status, day.totals_stale, day.audit_version) == ("Closed", True, audit_version)
+        assert (result["settle_jobs_enqueued"], result["audit_jobs_enqueued"]) == (0, 1)
+        pending = [
+            (job.kind, job.store_id, job.trigger) for job in await jobs(db) if job.status == PENDING
+        ]
+        assert pending == [(AUDIT, "S1", "event")]
+
+    run_with_db(scenario)
