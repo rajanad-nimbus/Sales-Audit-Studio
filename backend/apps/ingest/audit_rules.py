@@ -1093,8 +1093,16 @@ async def return_over_sold_ids(db, returns, lines=None) -> set[str]:
     return over_sold
 
 
-async def reaudit_returns_linked_to_sales(db, changed_transactions, flag=None):
-    """Return eligible linked receipts whose return quantity audit may have changed."""
+async def reaudit_returns_linked_to_sales(
+    db, changed_transactions, flag=None, *, own_store_days=None, defer=None
+):
+    """Return eligible linked receipts whose return quantity audit may have changed.
+
+    With ``flag``, flag the over-sold ones instead. With ``own_store_days`` and ``defer`` too,
+    only returns in those store-days are flagged here: over-sold returns in any other store-day
+    go to ``defer(store_id, business_date, transaction_ids)``, so that store-day's own audit job
+    writes them.
+    """
     changed = list(changed_transactions)
     sale_ids = [row.id for row in changed if row.transaction_type == "Sale"]
     returns = [row for row in changed if row.transaction_type in ("Return", "Refund")]
@@ -1137,9 +1145,23 @@ async def reaudit_returns_linked_to_sales(db, changed_transactions, flag=None):
         if transaction.id not in changed_ids and return_lines.get(transaction.id)
     ]
     if flag is not None:
+        if defer is not None:
+            elsewhere = [t for t in eligible if _store_day(t) not in own_store_days]
+            eligible = [t for t in eligible if _store_day(t) in own_store_days]
+            over_sold = await return_over_sold_ids(db, elsewhere, return_lines)
+            by_store_day = defaultdict(list)
+            for transaction in elsewhere:
+                if transaction.id in over_sold:
+                    by_store_day[_store_day(transaction)].append(transaction.id)
+            for (store_id, business_date), ids in sorted(by_store_day.items()):
+                await defer(store_id, business_date, ids)
         await flag_returns_over_sold(db, eligible, return_lines, flag)
         return None
     return eligible
+
+
+def _store_day(transaction) -> tuple[str, str]:
+    return transaction.store_id, str(transaction.business_date)[:10]
 
 
 async def original_sales(db, returns) -> dict[str, CanonicalTransaction]:
