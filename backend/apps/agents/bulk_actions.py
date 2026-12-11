@@ -74,7 +74,7 @@ async def _load_action_data(db: AsyncSession, action: str, cases: list[Case]) ->
         for row in rows:
             data.exceptions.setdefault(row.case_id, []).append(row)
 
-    if action in {"approve", "escalate"} and case_ids:
+    if action == "approve" and case_ids:
         rows = (
             await db.execute(
                 select(Recommendation)
@@ -224,10 +224,6 @@ async def _decide_case(db, case, action, user, actor, data, skipped) -> bool:
         recommendation.status = "Approved"
         nimbus.start_workflow(db, case, recommendation)
         decision = "Approved"
-    else:
-        recommendation.status = "Escalated"
-        case.status = "Escalated"
-        decision = "Escalated"
 
     human_decision = HumanDecision(
         id=str(uuid.uuid4()),
@@ -286,7 +282,7 @@ async def _apply_case_action(db, case, action, params, user, actor, data, now, s
         return _apply_simple_action(case, action, params, actor, now, skipped)
     if action == "investigate":
         return await _investigate_case(db, case, data, skipped)
-    if action in {"approve", "escalate"}:
+    if action == "approve":
         return await _decide_case(db, case, action, user, actor, data, skipped)
     if action == "advance":
         return _advance_case(db, case, data, skipped)

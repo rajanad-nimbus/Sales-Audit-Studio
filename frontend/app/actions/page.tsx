@@ -137,7 +137,6 @@ const BULK_RESULT_LABELS: Record<string, { title: string; verb: string }> = {
   assign: { title: 'Assignment', verb: 'assigned' },
   investigate: { title: 'Investigation', verb: 'investigated' },
   approve: { title: 'Recommendation approval', verb: 'approved' },
-  escalate: { title: 'Escalation', verb: 'escalated' },
   advance: { title: 'Workflow advance', verb: 'advanced' },
   snooze: { title: 'Snooze', verb: 'snoozed' },
   unassign: { title: 'Unassignment', verb: 'unassigned' },
@@ -155,7 +154,6 @@ const ACTIONS: { id: string; label: string; params?: object; danger?: boolean }[
   { id: 'assign', label: 'Assign to me', params: { assignee: 'me' } },
   { id: 'investigate', label: 'Investigate' },
   { id: 'approve', label: 'Approve' },
-  { id: 'escalate', label: 'Escalate' },
   { id: 'advance', label: 'Advance' },
   { id: 'snooze', label: 'Snooze 24h', params: { hours: 24 } },
   { id: 'unsnooze', label: 'Unsnooze' },
@@ -1486,7 +1484,7 @@ export default function ActionCenter() {
                 </>
               )}
             </p>
-            {['approve', 'escalate', 'investigate', 'advance'].includes(confirm.id) && (
+            {['approve', 'investigate', 'advance'].includes(confirm.id) && (
               <p className="ac-hint">
                 Agent and decision actions run on at most 200 cases per run. Approvals above $5,000
                 of financial movement, or without a policy pass, are skipped and listed afterwards.

@@ -45,7 +45,7 @@ def agent_supported(result: dict | None) -> bool:
 def shadow_report(runs: dict, decisions: dict, types: dict) -> dict:
     """runs: case_id -> agent result|None (latest run); decisions: case_id -> latest human decision;
     types: case_id -> exception_type. Agreement = agent supported a cause and the human approved, or the agent
-    did not and the human rejected/escalated. 'missed' = agent inconclusive but human approved (too cautious);
+    did not and the human rejected. 'missed' = agent inconclusive but human approved (too cautious);
     'overconfident' = agent supported but human rejected (the dangerous cell)."""
     out = defaultdict(
         lambda: {"cases": 0, "agree": 0, "missed": 0, "overconfident": 0, "agent_failed": 0}
@@ -450,7 +450,7 @@ def agent_registry(cfg: dict, auto_close: bool = True) -> list[dict]:
                 "Point the user to the control that makes a decision",
             ],
             "cannot": [
-                "Approve, escalate, execute, validate or change anything",
+                "Approve, execute, validate or change anything",
                 "Answer from data outside the context it is given",
                 "Give legal, tax or accounting advice",
             ],

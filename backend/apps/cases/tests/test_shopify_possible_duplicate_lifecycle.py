@@ -4,6 +4,7 @@ import asyncio
 from datetime import UTC, datetime
 from decimal import Decimal
 
+import pytest
 from apps.cases.models import EvidenceSnapshot, ExceptionTransaction
 from apps.cases.models import Exception as CaseException
 from apps.cases.records import create_decision
@@ -14,6 +15,7 @@ from apps.cases.shopify_duplicate_review import (
 )
 from apps.ingest.models import SourceRecord
 from apps.transactions.models import CanonicalTransaction, TransactionLine
+from fastapi import HTTPException
 from models import (
     AuditEvent,
     Base,
@@ -30,7 +32,7 @@ from sqlalchemy.pool import StaticPool
 FINANCE = {"user": "finance@example.test", "role": "finance"}
 
 
-def test_possible_duplicate_escalation_does_not_cancel_or_claim_validation():
+def test_escalated_decision_is_no_longer_supported():
     async def scenario():
         engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool)
         try:
@@ -65,54 +67,30 @@ def test_possible_duplicate_escalation_does_not_cancel_or_claim_validation():
                 db.add_all([case, recommendation])
                 await db.commit()
 
-                decision = await create_decision(
-                    HumanDecisionCreate(
-                        case_id=case.id,
-                        recommendation_id=recommendation.id,
-                        decision_type="Finance",
-                        decision="Escalated",
-                        rationale="Merchant confirmation is needed before selecting a remedy.",
-                    ),
-                    db,
-                    FINANCE,
-                )
+                with pytest.raises(HTTPException) as rejected:
+                    await create_decision(
+                        HumanDecisionCreate(
+                            case_id=case.id,
+                            recommendation_id=recommendation.id,
+                            decision_type="Finance",
+                            decision="Escalated",
+                            rationale="Merchant confirmation is needed before selecting a remedy.",
+                        ),
+                        db,
+                        FINANCE,
+                    )
+                assert rejected.value.status_code == 422
 
                 await db.refresh(case)
                 await db.refresh(recommendation)
-                assert decision.decision == "Escalated"
-                assert recommendation.status == "Escalated"
-                assert case.status == "Escalated"
+                assert recommendation.status == "Proposed"
+                assert case.status != "Escalated"
                 assert (
                     await db.execute(select(Workflow).where(Workflow.case_id == case.id))
                 ).scalars().all() == []
                 assert (
-                    await db.execute(
-                        select(ValidationObligation).where(ValidationObligation.case_id == case.id)
-                    )
+                    await db.execute(select(HumanDecision).where(HumanDecision.case_id == case.id))
                 ).scalars().all() == []
-                saved_decisions = (
-                    (
-                        await db.execute(
-                            select(HumanDecision).where(HumanDecision.case_id == case.id)
-                        )
-                    )
-                    .scalars()
-                    .all()
-                )
-                assert len(saved_decisions) == 1
-                audit = (
-                    (
-                        await db.execute(
-                            select(AuditEvent).where(
-                                AuditEvent.case_id == case.id,
-                                AuditEvent.event_type == "HUMAN_DECISION",
-                            )
-                        )
-                    )
-                    .scalars()
-                    .all()
-                )
-                assert len(audit) == 1
         finally:
             await engine.dispose()
 

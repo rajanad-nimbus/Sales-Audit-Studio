@@ -353,7 +353,6 @@ class BulkRequest(BaseModel):
         "unsnooze",
         "investigate",
         "approve",
-        "escalate",
         "advance",
     ]
     ids: list[Annotated[str, Field(min_length=1, max_length=36)]] | None = Field(
@@ -471,7 +470,7 @@ async def bulk(
                     )
             req.params["assignee"] = assignee
     actor = me_name(user)
-    heavy = req.action in {"investigate", "approve", "escalate", "advance"}
+    heavy = req.action in {"investigate", "approve", "advance"}
     batch_limit = HEAVY_LIMIT if heavy else BULK_LIMIT
     if req.ids:
         stmt = select(Case).where(Case.id.in_(req.ids[:BULK_LIMIT]))

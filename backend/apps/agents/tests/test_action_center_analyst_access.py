@@ -101,7 +101,7 @@ def test_sales_auditor_case_workspace_is_store_scoped_and_rejects_unverified_ass
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("action", ["approve", "escalate", "advance", "priority"])
+@pytest.mark.parametrize("action", ["approve", "advance", "priority"])
 def test_analyst_cannot_submit_finance_or_case_administration_actions(action):
     async def run():
         engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool)

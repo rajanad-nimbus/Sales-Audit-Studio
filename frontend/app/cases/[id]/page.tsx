@@ -1122,7 +1122,6 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
   const canUseSharedCaseOperations = ['admin', 'finance', 'it', 'analyst'].includes(me?.role ?? '');
   const canRunValidation = canUseSharedCaseOperations;
   const canRunInvestigation = canUseSharedCaseOperations;
-  const canRecordDecision = canUseSharedCaseOperations;
   const canResolveEvidenceConflict = ['admin', 'analyst'].includes(me?.role ?? '');
   const canWaiveValidation = me?.role === 'finance';
   const canApproveDecision = me?.role === 'finance' || me?.role === 'admin';
@@ -1655,7 +1654,7 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
     }
   };
 
-  const decide = async (recId: string, decision: 'Approved' | 'Escalated') => {
+  const decide = async (recId: string, decision: 'Approved') => {
     if (!rationale.trim()) {
       setRationaleError(true);
       document.getElementById('decision-rationale')?.focus();
@@ -1670,7 +1669,7 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
           decision,
           rationale,
         }),
-      decision === 'Approved' ? 'Recommendation approved.' : 'Escalated for review.'
+      'Recommendation approved.'
     );
     if (ok) setRationale('');
   };
@@ -2153,7 +2152,7 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
               }
             >
               Specialists disagree on {specialistConflicts.map((item) => item.cause).join(', ')}.
-              Resolve the evidence conflict before approval; escalation remains available.
+              Resolve the evidence conflict before approval.
             </Alert>
           )}
           {specialistInconclusive.length > 0 && specialistConflicts.length === 0 && (
@@ -2422,24 +2421,6 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
                         </small>
                       )}
                     </div>
-                    <div className="case-recommendation-action">
-                      <Button
-                        disabled={busy || !canRecordDecision}
-                        title={
-                          !canRecordDecision
-                            ? 'A Sales Audit, Finance, or IT role must record decisions.'
-                            : undefined
-                        }
-                        onClick={() => decide(r.id, 'Escalated')}
-                      >
-                        Escalate
-                      </Button>
-                      {!canRecordDecision && (
-                        <small className="case-recommendation-action-reason">
-                          Sales Audit, Finance, or IT can record decisions.
-                        </small>
-                      )}
-                    </div>
                   </div>
                 </div>
               </div>
@@ -2462,7 +2443,7 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
           </label>
           {rationaleError && (
             <p className="next-err" role="alert">
-              Add a rationale before approving or escalating.
+              Add a rationale before approving.
             </p>
           )}
         </>

@@ -425,7 +425,7 @@ def answer_selected_case(message: str, case: dict) -> dict | None:
                 (
                     "Keep the case open until matching source data is synchronized. Automatic audit re-evaluates it when enabled; otherwise rerun the investigation. I can't decide for you."
                     if evidence_recheck
-                    else "Review the available evidence, then use Approve or Escalate on the case. If source data is missing, wait for corrected or synchronized data before rerunning the investigation. I can't decide for you."
+                    else "Review the available evidence, then use the Approve control on the case. If source data is missing, wait for corrected or synchronized data before rerunning the investigation. I can't decide for you."
                 ),
                 sources,
                 CASE_FOLLOWUPS,

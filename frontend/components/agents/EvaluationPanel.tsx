@@ -95,8 +95,8 @@ export function EvaluationPanel({ mode }: { mode: AgentMode }) {
       <div className="ag-toolbar">
         <Segmented options={RANGES} value={days} onChange={setDays} />
         <span className="hint">
-          Accepted means a person approved the recommendation. Rejected and escalated decisions
-          count separately. Samples under five are marked small.
+          Accepted means a person approved the recommendation. Rejected decisions count
+          separately. Samples under five are marked small.
         </span>
       </div>
       {(mode.state === 'no_key' || mode.state === 'off') && (

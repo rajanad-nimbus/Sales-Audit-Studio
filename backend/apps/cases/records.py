@@ -319,7 +319,7 @@ async def create_decision(
     if rec.status != "Proposed":
         raise HTTPException(status_code=409, detail=f"Recommendation already {rec.status}")
 
-    if decision.decision not in ("Approved", "Rejected", "Escalated"):
+    if decision.decision not in ("Approved", "Rejected"):
         raise HTTPException(status_code=422, detail="Unsupported decision")
     rationale = (decision.rationale or "").strip()
     if not rationale:
@@ -360,7 +360,7 @@ async def create_decision(
                 status_code=409,
                 detail=(
                     "Current specialist reviews disagree on: "
-                    f"{causes}. Escalate or rerun the investigation before approval."
+                    f"{causes}. Rerun the investigation before approval."
                 ),
             )
 
@@ -392,9 +392,6 @@ async def create_decision(
         db_decision.authority_check = evaluation.outcome
         rec.status = "Approved"
         nimbus.start_workflow(db, case, rec)
-    elif decision.decision == "Escalated":
-        rec.status = "Escalated"
-        case.status = "Escalated"
     else:
         rec.status = "Rejected"
         case.status = "Open"

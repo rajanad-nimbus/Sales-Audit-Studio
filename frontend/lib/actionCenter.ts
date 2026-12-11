@@ -2,7 +2,6 @@ export const ACTION_CENTER_ACTION_IDS = [
   'assign',
   'investigate',
   'approve',
-  'escalate',
   'advance',
   'snooze',
   'unsnooze',

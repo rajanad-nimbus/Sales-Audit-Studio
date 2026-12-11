@@ -2087,13 +2087,7 @@ describe('Case evidence permissions', () => {
     expect(
       screen.queryByRole('button', { name: 'Request missing evidence' })
     ).not.toBeInTheDocument();
-    const escalate = screen.getByRole('button', { name: 'Escalate' });
-    expect(escalate).toBeDisabled();
-    expect(escalate).toHaveAttribute(
-      'title',
-      'A Sales Audit, Finance, or IT role must record decisions.'
-    );
-    expect(screen.getByText('Sales Audit, Finance, or IT can record decisions.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Escalate' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /Records & evidence/ }));
     const row = (await screen.findByText('Transaction detail')).closest('tr') as HTMLElement;
     expect(within(row).queryByRole('button', { name: 'Provide evidence' })).not.toBeInTheDocument();
@@ -2225,7 +2219,7 @@ describe('Case evidence permissions', () => {
       within(workflow).getByText('Rerun the audit and confirm that the case is resolved.')
     ).toBeVisible();
     await userEvent.click(approve);
-    expect(screen.getByText('Add a rationale before approving or escalating.')).toBeInTheDocument();
+    expect(screen.getByText('Add a rationale before approving.')).toBeInTheDocument();
     const rationaleField = screen.getByRole('textbox', { name: /Decision rationale/ });
     await userEvent.type(rationaleField, rationale);
     await userEvent.click(screen.getByRole('button', { name: 'Approve manual review' }));
@@ -2909,7 +2903,7 @@ describe('Case detail: specialist conflict decision gate', () => {
     const nextStep = screen.getByRole('region', { name: 'Next step' });
     expect(within(nextStep).getAllByText('Manual review', { exact: true })).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Approve manual review' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Escalate' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Escalate' })).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: /Records & evidence/ }));
     expect(
@@ -2939,7 +2933,7 @@ describe('Case detail: specialist conflict decision gate', () => {
       'title',
       'Finance or an administrator must approve recommendations.'
     );
-    expect(screen.getByRole('button', { name: 'Escalate' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Escalate' })).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: /Activity & notes/ }));
     expect(
@@ -3361,7 +3355,7 @@ describe('Case detail: scenario review guidance', () => {
       )
     ).toBeNull();
     expect(screen.getByRole('button', { name: 'Approve manual review' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Escalate' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Escalate' })).not.toBeInTheDocument();
     expect(
       screen.getByRole('heading', { name: 'Confirm the orders are distinct' })
     ).toBeInTheDocument();
@@ -3401,20 +3395,8 @@ describe('Case detail: scenario review guidance', () => {
       screen.queryByRole('button', { name: /exclude|merge|refund|cancel/i })
     ).not.toBeInTheDocument();
 
-    await userEvent.type(
-      screen.getByLabelText(/Decision rationale/),
-      'Merchant must confirm whether both Shopify order IDs represent purchases.'
-    );
-    await userEvent.click(screen.getByRole('button', { name: 'Escalate' }));
-
-    await waitFor(() => expect(calls('post', '/api/decisions')).toHaveLength(1));
-    expect(calls('post', '/api/decisions')[0][1]).toEqual({
-      case_id: caseId,
-      recommendation_id: 'recommendation-shopify-manual',
-      decision_type: 'Finance',
-      decision: 'Escalated',
-      rationale: 'Merchant must confirm whether both Shopify order IDs represent purchases.',
-    });
+    expect(screen.queryByRole('button', { name: 'Escalate' })).not.toBeInTheDocument();
+    expect(calls('post', '/api/decisions')).toHaveLength(0);
   }, 10_000);
 });
 
@@ -3949,12 +3931,7 @@ describe('Case detail: POS-supplied unknown item evidence', () => {
     expect(
       screen.queryByRole('button', { name: /^(Re-run|Run) investigation$/ })
     ).not.toBeInTheDocument();
-    const escalation = screen.getByRole('button', { name: 'Escalate' });
-    expect(escalation).toBeDisabled();
-    expect(escalation).toHaveAttribute(
-      'title',
-      'A Sales Audit, Finance, or IT role must record decisions.'
-    );
+    expect(screen.queryByRole('button', { name: 'Escalate' })).not.toBeInTheDocument();
   });
 
   it('does not show override controls after a Product finding is resolved by recheck', async () => {
@@ -6953,7 +6930,7 @@ describe('Case detail: incomplete evidence decision gate', () => {
       '33'
     );
     expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Escalate' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Escalate' })).not.toBeInTheDocument();
     expect(calls('post', '/api/decisions')).toHaveLength(0);
     expect(
       screen.getByText(/Specialist evidence is inconclusive for POS retransmission\./i)

@@ -1177,7 +1177,7 @@ describe('Agents screen', () => {
     await userEvent.click(await screen.findByRole('tab', { name: 'Evaluation' }));
     expect(
       screen.getByText(
-        'Accepted means a person approved the recommendation. Rejected and escalated decisions count separately. Samples under five are marked small.'
+        'Accepted means a person approved the recommendation. Rejected decisions count separately. Samples under five are marked small.'
       )
     ).toBeInTheDocument();
     expect(await screen.findByText(/People accepted only 40%/)).toBeInTheDocument();
