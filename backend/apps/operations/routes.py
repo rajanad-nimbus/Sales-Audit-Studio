@@ -18,6 +18,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.csv_export import csv_row
 from apps.database_errors import violates_unique_constraint
 from apps.operations.models import RetentionPolicy, RetentionRun
+from apps.operations.month_retention import DATASET as MONTH_DATASET
+from apps.operations.month_retention import dangling_references
 from apps.operations.retention import (
     DATASETS,
     archive_retention_candidates,
@@ -72,7 +74,7 @@ async def set_retention(
     db: AsyncSession = Depends(get_db),
     user: dict = Depends(require_role("it")),
 ) -> dict:
-    if dataset not in DATASETS or body.retain_days < 30:
+    if (dataset not in DATASETS and dataset != MONTH_DATASET) or body.retain_days < 30:
         raise HTTPException(
             status_code=422,
             detail="Use a supported dataset and retain at least 30 days",
@@ -134,12 +136,26 @@ async def set_retention(
     return view(row)
 
 
+@router.get("/retention-dangling-references")
+async def retention_dangling_references(
+    db: AsyncSession = Depends(get_db),
+    _: dict = Depends(require_role("it")),
+) -> dict:
+    """References (exception links, adjustments, return links) whose transaction month was dropped."""
+    return await dangling_references(db)
+
+
 @router.get("/retention/{dataset}/preview")
 async def preview_retention(
     dataset: str,
     db: AsyncSession = Depends(get_db),
     _: dict = Depends(require_role("it")),
 ) -> dict:
+    if dataset == MONTH_DATASET:
+        raise HTTPException(
+            status_code=409,
+            detail="Transaction months are dropped whole by the daily retention job; there is no preview.",
+        )
     if dataset not in DATASETS:
         raise HTTPException(status_code=404, detail="Unknown retention dataset")
     policy = (
@@ -297,6 +313,11 @@ async def execute_retention(
     user: dict = Depends(require_role("it")),
 ) -> dict:
     """Archive eligible records, then purge only when explicitly confirmed."""
+    if dataset == MONTH_DATASET:
+        raise HTTPException(
+            status_code=409,
+            detail="Transaction months are dropped whole by the daily retention job; there is no manual run.",
+        )
     if dataset not in DATASETS:
         raise HTTPException(status_code=404, detail="Unknown retention dataset")
     if dataset == "audit_events":

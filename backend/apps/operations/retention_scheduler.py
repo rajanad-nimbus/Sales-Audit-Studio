@@ -128,7 +128,12 @@ async def sweep_once(now: datetime | None = None, session_factory=None) -> dict:
                     await db.execute(
                         select(RetentionPolicy.dataset).where(
                             RetentionPolicy.dataset.in_(
-                                ["canonical_transactions", "source_payloads", "batch_runs"]
+                                [
+                                    "canonical_transactions",
+                                    "source_payloads",
+                                    "batch_runs",
+                                    "transaction_months",
+                                ]
                             )
                         )
                     )
@@ -146,6 +151,21 @@ async def sweep_once(now: datetime | None = None, session_factory=None) -> dict:
                     continue
 
             dataset_result = {"status": "succeeded", "batches": 0, "purged_records": 0}
+            if dataset == "transaction_months":
+                from apps.operations.month_retention import run_month_retention
+
+                try:
+                    async with session_factory() as db:
+                        months = await run_month_retention(db, today=now.date(), actor=actor)
+                    dataset_result.update(
+                        months_dropped=months["dropped"], months_held=months["held"]
+                    )
+                except Exception:
+                    dataset_result["status"] = "failed"
+                    dataset_result["error"] = "Month retention failed; see service logs."
+                    log.exception("Scheduled month retention failed")
+                results[dataset] = dataset_result
+                continue
             try:
                 for _ in range(MAX_BATCHES_PER_DATASET):
                     async with session_factory() as db:
