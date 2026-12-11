@@ -36,6 +36,10 @@ const REASON: Record<string, string> = {
   audit_queue_stalled: 'The queue is not being worked: the oldest job has waited over 30 minutes.',
   audit_workers_silent: 'Jobs are running but no worker has renewed its lease in 5 minutes.',
   audit_jobs_failed: 'At least one audit job has failed and needs a retry.',
+  partition_default_rows:
+    'Rows landed in a default partition: their month has no partition yet. Create it before more data arrives.',
+  partitions_missing:
+    'Upcoming monthly partitions are missing. The worker timer creates them; check the workers.',
 };
 
 /** The audit job pipeline on System Health: the queue, its workers, failures, and how fast audits follow the close. */

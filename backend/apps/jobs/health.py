@@ -61,7 +61,10 @@ async def pipeline_figures(db: AsyncSession, now: datetime | None = None) -> dic
         .select_from(AuditJob)
         .where(AuditJob.trigger == SWEEP, AuditJob.enqueued_at >= now - SWEEP_WINDOW)
     )
+    from apps.jobs.partitions import partition_figures
+
     return {
+        **await partition_figures(db, now.date()),
         "queue_by_kind": queue,
         "oldest_pending_seconds": int((now - _aware(oldest)).total_seconds()) if oldest else None,
         "running": len(leases),
@@ -135,6 +138,10 @@ def degraded_reasons(figures: dict) -> list[str]:
         reasons.append("audit_workers_silent")
     if figures["failed"]:
         reasons.append("audit_jobs_failed")
+    if figures.get("default_partition_rows"):
+        reasons.append("partition_default_rows")
+    if figures.get("missing_partitions"):
+        reasons.append("partitions_missing")
     return reasons
 
 

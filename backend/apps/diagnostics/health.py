@@ -210,6 +210,20 @@ async def audit_work_checks(db: AsyncSession, now: datetime) -> list[dict]:
     ]
 
 
+def _partition_detail(figures: dict, reasons: list[str]) -> str:
+    parts = []
+    if "partition_default_rows" in reasons:
+        rows = sum(figures["default_partition_rows"].values())
+        parts.append(
+            f"{rows} row(s) sit in a default partition and need a partition for their month"
+        )
+    if "partitions_missing" in reasons:
+        parts.append(
+            f"{len(figures['missing_partitions'])} upcoming monthly partition(s) are missing"
+        )
+    return "; ".join(parts) or "Monthly partitions exist for the next 3 months"
+
+
 async def audit_job_checks(db: AsyncSession, now: datetime) -> list[dict]:
     from apps.jobs import health as jobs
 
@@ -232,6 +246,12 @@ async def audit_job_checks(db: AsyncSession, now: datetime) -> list[dict]:
             if "audit_workers_silent" in reasons
             else f"{figures['workers_alive']} worker(s) active",
             figures["workers_alive"],
+        ),
+        check(
+            "Database partitions",
+            WARNING if {"partition_default_rows", "partitions_missing"} & set(reasons) else OK,
+            _partition_detail(figures, reasons),
+            len(figures["missing_partitions"]) + sum(figures["default_partition_rows"].values()),
         ),
         check(
             "Failed audit jobs",
