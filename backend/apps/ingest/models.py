@@ -3,7 +3,7 @@
 from datetime import datetime
 from decimal import Decimal
 
-from model_base import Base, utcnow
+from model_base import Base, business_date_check, utcnow
 from sqlalchemy import (
     JSON,
     Boolean,
@@ -284,6 +284,8 @@ class RegisterEventAdjustment(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     event_id: Mapped[str] = mapped_column(String(36), ForeignKey("register_events.id"), index=True)
+    business_date: Mapped[str] = mapped_column(String(10))
+    business_date_parent = ("RegisterEvent", "event_id")
     proposed_values: Mapped[dict] = mapped_column(JSON)
     rationale: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(
@@ -294,6 +296,7 @@ class RegisterEventAdjustment(Base):
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     __table_args__ = (
+        business_date_check("register_event_adjustments"),
         CheckConstraint(
             "status IN ('Proposed', 'Approved', 'Rejected')",
             name="ck_register_event_adjustments_status",

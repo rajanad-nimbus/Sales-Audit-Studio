@@ -3,7 +3,7 @@
 from datetime import datetime
 from decimal import Decimal
 
-from model_base import Base, utcnow
+from model_base import Base, business_date_check, utcnow
 from sqlalchemy import (
     JSON,
     Boolean,
@@ -62,8 +62,13 @@ class ExceptionTransaction(Base):
     transaction_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("canonical_transactions.id"), primary_key=True
     )
+    business_date: Mapped[str] = mapped_column(String(10))
+    business_date_parent = ("CanonicalTransaction", "transaction_id")
 
-    __table_args__ = (Index("ix_exception_transactions_transaction", "transaction_id"),)
+    __table_args__ = (
+        Index("ix_exception_transactions_transaction", "transaction_id"),
+        business_date_check("exception_transactions"),
+    )
 
 
 class Case(Base):

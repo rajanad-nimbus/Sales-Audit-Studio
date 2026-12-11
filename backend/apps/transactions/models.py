@@ -3,8 +3,18 @@
 from datetime import datetime
 from decimal import Decimal
 
-from model_base import Base, utcnow
-from sqlalchemy import JSON, DateTime, ForeignKey, Index, Integer, Numeric, String, text
+from model_base import Base, business_date_check, utcnow
+from sqlalchemy import (
+    JSON,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from apps.ingest.pos_formats.standard import client_tender_code
@@ -54,6 +64,8 @@ class CanonicalTransaction(Base):
     original_transaction_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("canonical_transactions.id")
     )
+    # The reversed sale's business date, set whenever original_transaction_id is.
+    original_business_date: Mapped[str | None] = mapped_column(String(10))
     return_reason: Mapped[str | None] = mapped_column(String(255))
     # The register's own transaction number, used to find numbers missing from its sequence.
     transaction_number: Mapped[str | None] = mapped_column(String(30))
@@ -68,6 +80,12 @@ class CanonicalTransaction(Base):
     )
 
     __table_args__ = (
+        business_date_check("canonical_transactions"),
+        business_date_check("canonical_transactions", "original_business_date", nullable=True),
+        CheckConstraint(
+            "original_transaction_id IS NULL OR original_business_date IS NOT NULL",
+            name="ck_ct_original_business_date",
+        ),
         Index("ix_ct_store_business_date_type", "store_id", "business_date", "transaction_type"),
         Index("ix_ct_store_type_event_id", "store_id", "transaction_type", "event_timestamp", "id"),
         Index(
@@ -100,6 +118,10 @@ class TransactionLine(Base):
     transaction_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("canonical_transactions.id"), index=True
     )
+    # A copy of the transaction's business date, filled when the row is inserted and never changed.
+    business_date: Mapped[str] = mapped_column(String(10))
+    business_date_parent = ("CanonicalTransaction", "transaction_id")
+    __table_args__ = (business_date_check("transaction_lines"),)
     line_no: Mapped[int] = mapped_column(Integer)
     item_code: Mapped[str] = mapped_column(String(100), index=True)
     description: Mapped[str | None] = mapped_column(String(255))
@@ -143,6 +165,10 @@ class TransactionTax(Base):
     transaction_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("canonical_transactions.id"), index=True
     )
+    # A copy of the transaction's business date, filled when the row is inserted and never changed.
+    business_date: Mapped[str] = mapped_column(String(10))
+    business_date_parent = ("CanonicalTransaction", "transaction_id")
+    __table_args__ = (business_date_check("transaction_taxes"),)
     tax_code: Mapped[str] = mapped_column(String(30))
     tax_name: Mapped[str] = mapped_column(String(100))
     rate: Mapped[Decimal] = mapped_column(Numeric(7, 4), default=0, server_default="0")
@@ -158,6 +184,10 @@ class TransactionDiscount(Base):
     transaction_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("canonical_transactions.id"), index=True
     )
+    # A copy of the transaction's business date, filled when the row is inserted and never changed.
+    business_date: Mapped[str] = mapped_column(String(10))
+    business_date_parent = ("CanonicalTransaction", "transaction_id")
+    __table_args__ = (business_date_check("transaction_discounts"),)
     line_no: Mapped[int | None] = mapped_column(Integer)
     kind: Mapped[str] = mapped_column(String(20), index=True)
     code: Mapped[str | None] = mapped_column(String(100), index=True)
@@ -173,6 +203,10 @@ class TransactionTender(Base):
     transaction_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("canonical_transactions.id"), index=True
     )
+    # A copy of the transaction's business date, filled when the row is inserted and never changed.
+    business_date: Mapped[str] = mapped_column(String(10))
+    business_date_parent = ("CanonicalTransaction", "transaction_id")
+    __table_args__ = (business_date_check("transaction_tenders"),)
     tender_type: Mapped[str] = mapped_column(String(30), index=True)
     # The client's own tender code (VISA, AMEX, MCRISSUE...) that the per-tender totals separate.
     client_tender_code: Mapped[str | None] = mapped_column(String(20))
@@ -191,3 +225,8 @@ class TransactionTender(Base):
         if isinstance(group, str) and type_id is not None:
             return client_tender_code(group, str(type_id), self.amount)
         return None
+
+
+from apps.transactions import (
+    business_date as _business_date,  # noqa: E402,F401  (registers the hooks)
+)
