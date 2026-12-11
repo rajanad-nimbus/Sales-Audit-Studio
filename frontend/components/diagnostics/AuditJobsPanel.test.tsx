@@ -90,4 +90,16 @@ describe('AuditJobsPanel', () => {
     render(<AuditJobsPanel />);
     expect(await screen.findByText('boom')).toBeInTheDocument();
   });
+
+  it('warns about default-partition rows and missing partitions in plain words', async () => {
+    mockApi({
+      'GET /api/diagnostics/audit-jobs': {
+        ...PANEL,
+        degraded_reasons: ['partition_default_rows', 'partitions_missing'],
+      },
+    });
+    render(<AuditJobsPanel />);
+    expect(await screen.findByText(/Rows landed in a default partition/)).toBeInTheDocument();
+    expect(screen.getByText(/Upcoming monthly partitions are missing/)).toBeInTheDocument();
+  });
 });

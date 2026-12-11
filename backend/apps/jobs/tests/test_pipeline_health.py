@@ -221,6 +221,7 @@ def test_the_system_health_checks_flip_with_the_pipeline_and_clear_with_it():
     assert bad == {
         "Audit job queue": "warning",
         "Audit workers": "warning",
+        "Database partitions": "ok",
         "Failed audit jobs": "critical",
     }
     assert set(good.values()) == {"ok"}
