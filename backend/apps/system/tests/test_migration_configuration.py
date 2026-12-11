@@ -133,9 +133,7 @@ def _parse_alter_table_constraints(sql, foreign_keys, unique_constraints, unique
         name = match.group(2) or match.group(3)
         if match.group(2):
             opening = sql.find("(", match.start())
-            expression = _normalize_check(
-                sql[opening + 1 : _matching_parenthesis(sql, opening)]
-            )
+            expression = _normalize_check(sql[opening + 1 : _matching_parenthesis(sql, opening)])
             check_events.append((match.start(), "add", table, name, expression))
         else:
             check_events.append((match.start(), "drop", table, name, None))
@@ -216,6 +214,8 @@ def _assert_migration_indexes(sql: str) -> None:
             re.I,
         )
     }
+    dropped = set(re.findall(r"DROP INDEX (?:IF EXISTS )?(\w+)", sql, re.I))
+    migration_indexes = {index for index in migration_indexes if index[1] not in dropped}
     model_indexes = {
         (
             table.name,
