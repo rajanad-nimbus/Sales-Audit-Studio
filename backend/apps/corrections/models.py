@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from model_base import Base, utcnow
+from model_base import Base, business_date_check, utcnow
 from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, Index, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -15,6 +15,9 @@ class TransactionAdjustment(Base):
     transaction_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("canonical_transactions.id"), index=True
     )
+    # Null while the adjustment names no transaction.
+    business_date: Mapped[str | None] = mapped_column(String(10))
+    business_date_parent = ("CanonicalTransaction", "transaction_id")
     source_record_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("source_records.id"), index=True
     )
@@ -28,6 +31,7 @@ class TransactionAdjustment(Base):
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     __table_args__ = (
+        business_date_check("transaction_adjustments", nullable=True),
         CheckConstraint(
             "status IN ('Proposed', 'Approved', 'Rejected')",
             name="ck_transaction_adjustments_status",

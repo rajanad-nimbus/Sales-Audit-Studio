@@ -44,6 +44,7 @@ def test_late_product_requires_validity_dates_and_fresh_store_day_totals():
                         TransactionLine(
                             id="line",
                             transaction_id="tx",
+                            business_date="2026-10-01",
                             line_no=1,
                             item_code="SKU-LATE",
                             quantity=1,

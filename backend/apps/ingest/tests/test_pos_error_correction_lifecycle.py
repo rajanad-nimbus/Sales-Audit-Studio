@@ -81,6 +81,31 @@ async def retotal_store_day(db):
     await db.flush()
 
 
+async def add_transactions(db, *ids: str) -> None:
+    """Stored transactions for findings that name transactions by id (rows carry their date)."""
+    now = datetime(2026, 10, 1, tzinfo=UTC)
+    db.add_all(
+        CanonicalTransaction(
+            id=row_id,
+            business_date=DAY,
+            transaction_date=now,
+            event_timestamp=now,
+            processing_timestamp=now,
+            settlement_date=DAY,
+            transaction_type="Sale",
+            source_lineage="pos-map-v1",
+            currency="USD",
+            signed_amount=Decimal("10"),
+            store_id="S1",
+            channel_id="store",
+            reconciliation_status="Open",
+            disposition="Open",
+        )
+        for row_id in ids
+    )
+    await db.flush()
+
+
 def test_incremental_findings_preserve_previous_case_amounts():
     async def run():
         engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool)
@@ -88,6 +113,7 @@ def test_incremental_findings_preserve_previous_case_amounts():
             async with engine.begin() as connection:
                 await connection.run_sync(Base.metadata.create_all)
             async with async_sessionmaker(engine, expire_on_commit=False)() as db:
+                await add_transactions(db, "first", "second")
                 await create_incremental_detail_cases(
                     db, [("TRAN_OUT_BAL", "S1", DAY, Decimal("10"), ["first"], "USD")]
                 )
@@ -454,6 +480,7 @@ def test_override_does_not_cover_transactions_added_after_approval():
                 sale["lines"][0]["item_code"] = "MISSING"
                 await service.ingest(db, "POS", "pos", [sale])
                 transaction = (await db.execute(select(CanonicalTransaction))).scalar_one()
+                await add_transactions(db, "earlier")
                 await create_incremental_detail_cases(
                     db, [("SKU_NOT_FOUND", "S1", DAY, Decimal("10"), ["earlier"], "USD")]
                 )
