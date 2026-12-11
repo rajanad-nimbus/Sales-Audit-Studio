@@ -83,8 +83,9 @@ def ensure_archive_directory(directory: Path) -> None:
 class RetentionArchiveWriter:
     """Write a JSONL archive incrementally and publish it only after it is complete."""
 
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, *, unlimited: bool = False):
         self.path = path
+        self.unlimited = unlimited
         self.temporary_path: Path | None = None
         self.archive = None
         self.digest = hashlib.sha256()
@@ -96,7 +97,7 @@ class RetentionArchiveWriter:
 
     def write(self, row: dict) -> bool:
         contents = (json.dumps(row, sort_keys=True) + "\n").encode()
-        if self.bytes_written + len(contents) > MAX_RETENTION_ARCHIVE_BYTES:
+        if not self.unlimited and self.bytes_written + len(contents) > MAX_RETENTION_ARCHIVE_BYTES:
             if self.record_count == 0:
                 raise HTTPException(
                     status_code=413,

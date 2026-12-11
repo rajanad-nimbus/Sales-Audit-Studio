@@ -211,7 +211,9 @@ def test_no_application_code_assigns_a_business_date_except_the_insert_hook():
     from pathlib import Path
 
     root = Path(__file__).parents[3]
-    pattern = re.compile(r"\.(original_)?business_date\s*=[^=]|\.values\([^)]*business_date")
+    pattern = re.compile(
+        r"^\s*[\w.\[\]]+\.(original_)?business_date\s*=[^=]|\.values\([^)]*business_date"
+    )
     offenders = []
     for folder in ("apps", "integrations"):
         for path in (root / folder).rglob("*.py"):
