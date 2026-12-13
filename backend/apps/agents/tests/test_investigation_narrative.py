@@ -1037,6 +1037,7 @@ def test_specialist_reports_are_routed_audited_and_synthesized(monkeypatch):
             True,
             {"source": "test", "ontology": "v1"},
             {"label": "Duplicate", "known_causes": [], "evidence": []},
+            agent_run_id="audit-run-100",
         )
 
     assert asyncio.run(run()) == "Lead synthesis\n\nSpecialist report with cited ids"
@@ -1062,6 +1063,10 @@ def test_specialist_reports_are_routed_audited_and_synthesized(monkeypatch):
             "exception_types": ["SHOPIFY_POSSIBLE_DUPLICATE_ORDER"],
         }
     ]
+    assert all(
+        event_kwargs["after"]["agent_run_id"] == "audit-run-100"
+        for _, event_kwargs in audits
+    )
 
 
 def test_grounded_specialist_result_survives_lead_agent_failure(monkeypatch):
@@ -1963,6 +1968,157 @@ def test_missing_tender_source_fallback_keeps_both_causes_inconclusive():
     )
 
 
+def test_partial_capture_fallback_requires_linked_amounts_and_explicit_status():
+    import hashlib
+
+    steps = [
+        {
+            "tool": "list_transactions",
+            "status": "completed",
+            "observation": {
+                "transactions": [
+                    {
+                        "source_record_id": "pos-source",
+                        "source_system": "POS",
+                        "currency": "USD",
+                        "payment_reference_fingerprint": hashlib.sha256(
+                            b"PAY-1"
+                        ).hexdigest(),
+                    },
+                    {
+                        "source_record_id": "processor-source",
+                        "source_system": "Processor",
+                        "currency": "USD",
+                        "payment_reference_fingerprint": hashlib.sha256(
+                            b"PAY-1"
+                        ).hexdigest(),
+                    },
+                ]
+            },
+        },
+        {
+            "tool": "get_source_record",
+            "status": "completed",
+            "observation": {
+                "source_record_id": "pos-source",
+                "source_system": "POS",
+                "source_context": {"amount": "84.50", "currency": "USD"},
+            },
+        },
+        {
+            "tool": "get_source_record",
+            "status": "completed",
+            "observation": {
+                "source_record_id": "processor-source",
+                "source_system": "Processor",
+                "source_context": {
+                    "capture_status": "PARTIAL",
+                    "expected_amount": "84.50",
+                    "captured_amount": "80.00",
+                    "currency": "USD",
+                },
+            },
+        },
+    ]
+    findings = investigation_service._partial_capture_fallback_findings(
+        steps, {"AMOUNT_MISMATCH"}
+    )
+    assert [finding["verdict"] for finding in findings] == [
+        "supported", "inconclusive", "inconclusive"
+    ]
+    assert findings[0]["cited_ids"] == ["pos-source", "processor-source"]
+    assert "does not establish that the POS sale is wrong" in findings[0]["reasoning"]
+    assert investigation_service._partial_capture_fallback_findings(
+        [steps[0], {**steps[1], "observation": {**steps[1]["observation"], "truncated": True}}],
+        {"AMOUNT_MISMATCH"},
+    ) == []
+    wrong_amount = [steps[0], {**steps[1], "observation": {
+        **steps[1]["observation"],
+        "source_context": {**steps[1]["observation"]["source_context"], "expected_amount": "85.00"},
+    }}]
+    assert investigation_service._partial_capture_fallback_findings(
+        wrong_amount, {"AMOUNT_MISMATCH"}
+    ) == []
+    missing_reference = [steps[0], *steps[1:]]
+    missing_reference[0] = {
+        **missing_reference[0],
+        "observation": {
+            "transactions": [
+                {key: value for key, value in row.items() if key != "payment_reference_fingerprint"}
+                for row in missing_reference[0]["observation"]["transactions"]
+            ]
+        },
+    }
+    assert investigation_service._partial_capture_fallback_findings(
+        missing_reference, {"AMOUNT_MISMATCH"}
+    ) == []
+    wrong_currency = [
+        {
+            **steps[0],
+            "observation": {
+                "transactions": [
+                    steps[0]["observation"]["transactions"][0],
+                    {
+                        **steps[0]["observation"]["transactions"][1],
+                        "currency": "CAD",
+                    },
+                ]
+            },
+        },
+        *steps[1:],
+    ]
+    assert investigation_service._partial_capture_fallback_findings(
+        wrong_currency, {"AMOUNT_MISMATCH"}
+    ) == []
+
+
+def test_source_fallback_keeps_capture_facts_needed_for_payment_validation():
+    import hashlib
+
+    transaction_observation = investigation_service._safe_fallback_observation(
+        "list_transactions",
+        {
+            "transactions": [
+                {
+                    "transaction_id": "tx-1",
+                    "source_record_id": "processor-source",
+                    "source_system": "Processor",
+                    "amount": "80.00",
+                    "currency": "USD",
+                    "payment_reference": "PAY-PARTIAL-1",
+                }
+            ]
+        },
+    )
+    assert transaction_observation["transactions"] == [
+        {
+            "transaction_id": "tx-1",
+            "source_record_id": "processor-source",
+            "source_system": "Processor",
+            "amount": "80.00",
+            "currency": "USD",
+            "payment_reference_fingerprint": hashlib.sha256(
+                b"PAY-PARTIAL-1"
+            ).hexdigest(),
+        }
+    ]
+
+    observation = investigation_service._safe_fallback_observation(
+        "get_source_record",
+        {
+            "source_record_id": "processor-source",
+            "source_system": "Processor",
+            "payload": '{"capture_status":"PARTIAL","expected_amount":"84.50","captured_amount":"80.00","currency":"USD"}',
+        },
+    )
+    assert observation["source_context"] == {
+        "capture_status": "PARTIAL",
+        "expected_amount": "84.50",
+        "captured_amount": "80.00",
+        "currency": "USD",
+    }
+
+
 def test_missing_tender_fallback_retrieves_only_the_linked_pos_source(monkeypatch):
     from apps.agents.agent_tools import EvidenceTools
 
@@ -2421,3 +2577,110 @@ def test_missing_product_catalog_finding_is_recorded_with_snapshot_citation(monk
     assert fallback["result"]["hypotheses"] == run_context["evidence_findings"]
     assert "updated after the case was detected" in fallback["summary"]
     assert "confirm the approved start date" in fallback["summary"]
+
+
+def test_provider_rate_limit_skips_lead_model_and_keeps_deterministic_review(monkeypatch):
+    from apps.agents import specialists
+
+    audits = []
+    calls = []
+    run_context = {}
+
+    async def load_settings(_db):
+        return {"investigator_enabled": True, "model": "test-model", "tools": ["list_transactions"]}
+
+    async def plan(*_args, **_kwargs):
+        return {
+            "reports": [
+                {
+                    "specialist": "source_completeness",
+                    "label": "Source completeness",
+                    "exception_types": ["UNMATCHED_SALE"],
+                    "status": "Agent returned no grounded result",
+                    "result": None,
+                    "trace": {"failure_code": "provider_rate_limit", "tool_calls": []},
+                }
+            ],
+            "deferred_exception_types": [],
+            "deferred_specialist_reviews": [],
+            "provider_pause_reason": "provider_rate_limit",
+            "provider_deferred_exception_types": [],
+            "budgeted_cost_usd": 0.1,
+        }
+
+    async def should_not_call_lead(*_args, **_kwargs):
+        calls.append("lead")
+        raise AssertionError("lead model must be skipped after a provider rate limit")
+
+    async def evidence_fallback(*_args, **_kwargs):
+        calls.append("deterministic evidence review")
+        return []
+
+    monkeypatch.setattr(investigation_service.agent_settings, "load", load_settings)
+    monkeypatch.setattr(specialists, "investigate_for_case", plan)
+    monkeypatch.setattr(specialists, "render_reports", specialists.render_reports)
+    monkeypatch.setattr(investigation_service.investigator, "run", should_not_call_lead)
+    monkeypatch.setattr(investigation_service, "run_evidence_fallback", evidence_fallback)
+    monkeypatch.setattr(
+        investigation_service.nimbus,
+        "audit",
+        lambda *args, **kwargs: audits.append((args, kwargs)),
+    )
+
+    async def run():
+        return await investigation_service._investigation_narrative(
+            None,
+            SimpleNamespace(id="case-rate-limit", total_exception_amount=12),
+            [SimpleNamespace(exception_type="UNMATCHED_SALE")],
+            True,
+            {"source": "test", "ontology": "v1"},
+            {
+                "label": "Unmatched Sale",
+                "known_causes": ["missing tender"],
+                "evidence": ["POS journal"],
+            },
+            agent_run_id="rate-limit-run",
+            agent_run_recorded=run_context,
+        )
+
+    narrative = asyncio.run(run())
+    assert "AI reviews stopped after a provider rate limit" in narrative
+    assert calls == ["deterministic evidence review"]
+    assert run_context["recorded"] is True
+    assert run_context["evidence_findings"] == []
+    events = [(args[1], kwargs.get("after", {})) for args, kwargs in audits]
+    assert "AGENT_RUN" not in [event for event, _ in events]
+    routing = next(data for event, data in events if event == "SPECIALIST_ROUTING_PLAN")
+    assert routing["provider_pause_reason"] == "provider_rate_limit"
+    fallback = next(data for event, data in events if event == "AGENT_EVIDENCE_FALLBACK")
+    assert fallback["status"] == "No configured evidence tools available"
+
+
+def test_automatic_batch_provider_pause_skips_optional_model_narration(monkeypatch):
+    async def load_settings(_db):
+        return {"investigator_enabled": True, "model": "test-model", "tools": []}
+
+    async def unexpected_provider_call(*_args, **_kwargs):
+        raise AssertionError("a provider pause must skip optional model narration")
+
+    monkeypatch.setattr(investigation_service.agent_settings, "load", load_settings)
+    monkeypatch.setattr(investigation_service.llm, "narrate", unexpected_provider_call)
+
+    async def run():
+        return await investigation_service._investigation_narrative(
+            None,
+            SimpleNamespace(id="case-after-rate-limit", total_exception_amount=5),
+            [SimpleNamespace(exception_type="UNMATCHED_SALE")],
+            False,
+            {"source": "test", "ontology": "v1"},
+            {
+                "label": "Unmatched Sale",
+                "known_causes": ["missing tender"],
+                "evidence": ["POS journal"],
+            },
+            run_source="automatic_batch",
+            agent_run_recorded={},
+            provider_pause_reason="provider_rate_limit",
+        )
+
+    assert asyncio.run(run()) is None

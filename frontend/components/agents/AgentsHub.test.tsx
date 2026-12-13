@@ -118,6 +118,41 @@ const summary = {
 };
 
 describe('Agents screen', () => {
+  it('opens run history directly when linked from System Health', async () => {
+    window.history.replaceState({}, '', '/agents#observability');
+    const bucket = {
+      runs: 0,
+      failed: 0,
+      input_tokens: 0,
+      output_tokens: 0,
+      cost_usd: 0,
+      tool_calls: 0,
+    };
+    await renderAs(<AgentsHub />, ME('finance'), {
+      'GET /api/agent/config': config,
+      'GET /api/agent/observability': {
+        days: 14,
+        totals: { ...bucket, success_rate: null },
+        by_day: [],
+        by_agent: [],
+        by_model: [],
+        tools: [],
+        failure_reasons: [],
+        recent: [],
+        recent_offset: 0,
+        recent_limit: 30,
+        recent_has_more: false,
+      },
+    });
+
+    expect(screen.getByRole('tab', { name: 'Observability' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(await screen.findAllByText('No runs yet')).toHaveLength(2);
+    window.history.replaceState({}, '', '/');
+  });
+
   it('rejects incomplete agent configuration and retries to a usable agent list', async () => {
     let attempts = 0;
     await renderAs(<AgentsHub />, ME('finance'), {
@@ -154,7 +189,7 @@ describe('Agents screen', () => {
     };
     await renderAs(<AgentsHub />, ME('finance'), { 'GET /api/agent/config': verboseConfig });
 
-    const card = await screen.findByRole('article', {
+    const card = await screen.findByRole('row', {
       name: 'Reconciliation Engine agent profile',
     });
     expect(
@@ -173,13 +208,12 @@ describe('Agents screen', () => {
   it('shows each agent on the first tab', async () => {
     await renderAs(<AgentsHub />, ME('finance'), { 'GET /api/agent/config': config });
     expect(await screen.findByText('Investigation Agent')).toBeInTheDocument();
-    const investigatorCard = screen.getByRole('article', {
+    const investigatorCard = screen.getByRole('row', {
       name: 'Investigation Agent agent profile',
     });
-    const rulesCard = screen.getByRole('article', { name: 'Reconciliation Engine agent profile' });
-    const assistantCard = screen.getByRole('article', { name: 'Nimbus Assistant agent profile' });
-    expect(investigatorCard.querySelector('.ag-agent-body')).not.toHaveAttribute('hidden');
-    expect(rulesCard.querySelector('.ag-agent-body')).not.toHaveAttribute('hidden');
+    const rulesCard = screen.getByRole('row', { name: 'Reconciliation Engine agent profile' });
+    const assistantCard = screen.getByRole('row', { name: 'Nimbus Assistant agent profile' });
+    expect(screen.getByRole('table', { name: 'Agent roles and boundaries' })).toBeVisible();
     for (const heading of ['Responsibilities', 'Guardrails', 'Execution & limits', 'Tools'])
       expect(within(investigatorCard).getByRole('heading', { name: heading })).toBeVisible();
     expect(within(investigatorCard).getByText('Read transactions')).toBeVisible();
@@ -191,12 +225,16 @@ describe('Agents screen', () => {
       name: 'Investigation Agent execution and limits',
     });
     expect(investigatorExecution).toHaveTextContent(/Max turns\s*8/);
-    expect(investigatorCard).toHaveTextContent('No tools enabled');
+    expect(investigatorCard).toHaveTextContent('None');
     expect(rulesCard).toHaveTextContent(/Automation\s*On/);
-    expect(rulesCard).toHaveTextContent('Deterministic rules');
+    expect(rulesCard).toHaveTextContent('Configured audit checks');
+    expect(
+      within(rulesCard).queryByRole('region', { name: 'Reconciliation Engine tools' })
+    ).not.toBeInTheDocument();
+    expect(rulesCard).not.toHaveTextContent('No additional run limits');
     expect(rulesCard).not.toHaveTextContent('Model: Not active');
     expect(screen.getByText('Automated events (24h)')).toBeInTheDocument();
-    expect(screen.getByText('LLM runs · latest 200')).toBeInTheDocument();
+    expect(screen.getByText('AI-assisted runs · latest 200')).toBeInTheDocument();
     expect(screen.getByText('Failures · latest 200 runs')).toBeInTheDocument();
     expect(screen.getByText('Tokens recorded · latest 200 runs')).toBeInTheDocument();
     for (const name of ['Observability', 'Evaluation', 'Settings', 'Prompts'])
@@ -231,29 +269,131 @@ describe('Agents screen', () => {
       ),
     };
     await renderAs(<AgentsHub />, ME('finance'), { 'GET /api/agent/config': disabledConfig });
-    const rulesCard = screen.getByRole('article', { name: 'Reconciliation Engine agent profile' });
+    const rulesCard = screen.getByRole('row', { name: 'Reconciliation Engine agent profile' });
     expect(rulesCard).toHaveTextContent(/Automation\s*Off/);
-    expect(rulesCard).toHaveTextContent('Deterministic rules');
+    expect(rulesCard).toHaveTextContent('Configured audit checks');
   });
 
-  it('separates LLM-based from rules-based agents', async () => {
+  it('separates AI-assisted agents from rules-only agents', async () => {
     await renderAs(<AgentsHub />, ME('finance'), { 'GET /api/agent/config': config });
     expect(await screen.findByText('Reconciliation Engine')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /LLM-based \(2\)/ }));
+    await userEvent.click(screen.getByRole('button', { name: /AI-assisted \(2\)/ }));
     expect(screen.queryByText('Reconciliation Engine')).not.toBeInTheDocument();
     expect(screen.getByText('Investigation Agent')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /Rules-based \(1\)/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Rules-only \(1\)/ }));
     expect(screen.getByText('Reconciliation Engine')).toBeInTheDocument();
   });
 
   it('links an agent to its filtered audit activity view', async () => {
     await renderAs(<AgentsHub />, ME('finance'), { 'GET /api/agent/config': config });
     const assistant = await screen.findByText('Nimbus Assistant');
-    const assistantCard = assistant.closest('article');
+    const assistantCard = assistant.closest('tr');
     expect(assistantCard).not.toBeNull();
     expect(
       await within(assistantCard!).findByRole('link', { name: 'View activity' })
     ).toHaveAttribute('href', '/audit?tab=agents&agent=assistant');
+  });
+
+  it('opens Observability from the failure metric when recent runs failed', async () => {
+    const bucket = {
+      runs: 2,
+      failed: 1,
+      input_tokens: 8,
+      output_tokens: 4,
+      cost_usd: 0.01,
+      tool_calls: 1,
+      failed_tool_calls: 0,
+    };
+    await renderAs(<AgentsHub />, ME('finance'), {
+      'GET /api/agent/config': {
+        ...config,
+        agent_runs: { recent: 2, failed: 1, input_tokens: 8, output_tokens: 4 },
+      },
+      'GET /api/agent/observability': {
+        days: 14,
+        totals: { ...bucket, success_rate: 0.5 },
+        by_day: [],
+        by_agent: [],
+        by_source: [{ ...bucket, run_source: 'not_recorded' }],
+        by_model: [],
+        tools: [],
+        failure_reasons: [{ reason: 'provider_rate_limit', count: 1 }],
+        recent: [],
+        recent_offset: 0,
+        recent_limit: 30,
+        recent_has_more: false,
+      },
+    });
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: /Failures · latest 200 runs/ })
+    );
+    expect(await screen.findByText('Why runs failed')).toBeVisible();
+    expect(screen.getByText('Provider rate limit')).toBeVisible();
+    expect(screen.getByText(/Recommended next step/).closest('.alert')).toHaveTextContent(
+      'Rate limits affected 1 run of 1 failed run. Have the IT Admin check provider quota, rate limits, and service health; review affected cases and retry after recovery. 2 runs have no recorded trigger; verify source logging for new investigations.'
+    );
+  });
+
+  it('recommends recording run sources even when there are no failed runs', async () => {
+    const bucket = {
+      runs: 2,
+      failed: 0,
+      input_tokens: 8,
+      output_tokens: 4,
+      cost_usd: 0.01,
+      tool_calls: 1,
+    };
+    await renderAs(<AgentsHub />, ME('finance'), {
+      'GET /api/agent/config': config,
+      'GET /api/agent/observability': {
+        days: 14,
+        totals: { ...bucket, success_rate: 1 },
+        by_day: [],
+        by_agent: [],
+        by_source: [{ ...bucket, run_source: 'not_recorded' }],
+        by_model: [],
+        tools: [],
+        failure_reasons: [],
+        recent: [],
+      },
+    });
+
+    await userEvent.click(await screen.findByRole('tab', { name: 'Observability' }));
+    const recommendation = await screen.findByText(/Recommended next step/);
+    expect(recommendation.closest('.alert')).toHaveTextContent(
+      '2 runs have no recorded trigger; verify source logging for new investigations.'
+    );
+  });
+
+  it('recommends trace review before changing agent limits after turn-limit failures', async () => {
+    const bucket = {
+      runs: 1,
+      failed: 1,
+      input_tokens: 8,
+      output_tokens: 4,
+      cost_usd: 0,
+      tool_calls: 1,
+    };
+    await renderAs(<AgentsHub />, ME('finance'), {
+      'GET /api/agent/config': config,
+      'GET /api/agent/observability': {
+        days: 14,
+        totals: { ...bucket, success_rate: 0 },
+        by_day: [],
+        by_agent: [],
+        by_model: [],
+        tools: [],
+        failure_reasons: [{ reason: 'turn_limit', count: 1 }],
+        recent: [],
+      },
+    });
+
+    await userEvent.click(await screen.findByRole('tab', { name: 'Observability' }));
+    const recommendation = await screen.findByText(/Recommended next step/);
+    expect(recommendation.closest('.alert')).toHaveTextContent(
+      'Review the failed run trace and its evidence steps before changing turn limits or retrying.'
+    );
   });
 
   it('uses generic Product wording for the internal item specialist key', async () => {
@@ -311,7 +451,7 @@ describe('Agents screen', () => {
           ...agent,
           kind: 'Rules',
           model: null,
-          mode_note: 'No model provider configured: rule-based answers only',
+          mode_note: 'AI answers are unavailable; responses use configured rules',
         })),
       },
       'PUT /api/agent/settings': { saved: true },
@@ -324,13 +464,23 @@ describe('Agents screen', () => {
       screen.getByText('Saved model choices activate when a provider is configured.')
     ).toBeInTheDocument();
     expect(screen.getByLabelText('Investigation agent model')).toBeEnabled();
-    expect(screen.getByText('LLM-based (0)')).toBeInTheDocument();
+    expect(screen.getByText('AI-assisted (0)')).toBeInTheDocument();
     expect(
-      screen.getAllByText(/No model provider configured: rule-based answers only/)
+      screen.getAllByText(/AI answers are unavailable; responses use configured rules/)
     ).toHaveLength(3);
     expect(screen.getByText('Exact duplicate auto-resolution')).toBeInTheDocument();
     expect(screen.getByText('Off', { selector: 'b' })).toBeInTheDocument();
     expect(screen.getByText('Duplicates stay in the human review queue.')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Settings' }));
+    const investigationToggle = screen.getByRole('checkbox', {
+      name: 'Use AI-assisted investigations',
+    });
+    expect(investigationToggle).toBeDisabled();
+    expect(investigationToggle).toHaveAttribute(
+      'title',
+      'Configure the AI provider in deployment settings before enabling AI-assisted investigations.'
+    );
   });
 
   it('shows the exact duplicate automatic action cap when enabled', async () => {
@@ -365,8 +515,8 @@ describe('Agents screen', () => {
     expect(screen.getByText('Exact copies only; daily cap applies.')).toBeInTheDocument();
   });
 
-  it('lets an admin switch only the model of an LLM-based agent', async () => {
-    await renderAs(<AgentsHub />, ME('admin', 'admin.one'), {
+  it('lets an IT Admin switch only the model of an AI-assisted agent', async () => {
+    await renderAs(<AgentsHub />, ME('it', 'it.one'), {
       'GET /api/agent/config': config,
       'PUT /api/agent/settings': { saved: true },
     });
@@ -386,10 +536,12 @@ describe('Agents screen', () => {
       case_id: 'c1',
       case_number: 'CASE-1',
       agent: 'investigation-agent',
+      run_source: 'bulk_action',
       model: 'claude-sonnet-5-5',
       via: 'claude-agent-sdk',
       ok: true,
       turns: 3,
+      latency_ms: 90500,
       tool_calls: 3,
       failed_tool_calls: 1,
       input_tokens: 100,
@@ -412,8 +564,9 @@ describe('Agents screen', () => {
       'GET /api/agent/observability': {
         days: 14,
         totals: { ...bucket, success_rate: 1 },
-        by_day: [{ date: '2026-12-05', ...bucket }],
+        by_day: [{ date: '2026-12-05', ...bucket, runs: 3, failed: 1 }],
         by_agent: [{ agent: 'investigation-agent', ...bucket }],
+        by_source: [{ run_source: 'bulk_action', ...bucket }],
         by_model: [{ model: 'claude-sonnet-5-5', ...bucket }],
         tools: [
           { tool: 'list_transactions', calls: 1, failed: 0 },
@@ -427,7 +580,7 @@ describe('Agents screen', () => {
         ...run,
         summary: 'Timing difference.',
         error: null,
-        missing_evidence: [],
+        missing_evidence: ['Complete POS receipt payload'],
         hypotheses: [
           { cause: 'Timing', verdict: 'supported', reasoning: 'Matched.', cited_ids: ['t1'] },
         ],
@@ -447,12 +600,26 @@ describe('Agents screen', () => {
     });
     await userEvent.click(await screen.findByRole('tab', { name: 'Observability' }));
     expect(await screen.findByText('CASE-1')).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /Action Center 1 0/ })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Execution status' })).toBeVisible();
     expect(screen.getByText('Run completion')).toBeInTheDocument();
     expect(screen.getByText('Run status; evidence checks tracked separately')).toBeInTheDocument();
+    const agentChecks = screen
+      .getAllByRole('table')
+      .find((table) => within(table).queryByRole('columnheader', { name: 'Agent check' }));
+    expect(agentChecks).toBeDefined();
+    expect(
+      within(agentChecks!).getByRole('row', { name: 'Check Product records 1 0' })
+    ).toBeVisible();
     expect(screen.getByText('1 failed', { selector: '.cc-kpi-detail' })).toBeInTheDocument();
     expect(screen.queryByText('Success rate')).not.toBeInTheDocument();
     expect(screen.getByText('100%')).toBeInTheDocument();
+    expect(screen.queryByText('Recommended next step')).not.toBeInTheDocument();
+    const dailyRuns = screen
+      .getAllByRole('table')
+      .find((table) => within(table).queryByRole('columnheader', { name: 'Business date' }));
+    expect(dailyRuns).toBeDefined();
+    expect(within(dailyRuns!).getByRole('row', { name: '2026-12-05 2 1 3' })).toBeVisible();
     expect(
       screen.getAllByRole('time').some((time) => time.getAttribute('datetime') === run.at)
     ).toBe(true);
@@ -463,9 +630,15 @@ describe('Agents screen', () => {
     ).toBe(true);
     expect(screen.getByText('1 supported')).toBeVisible();
     expect(screen.getByText('1 failed evidence check')).toBeInTheDocument();
-    const runDrawer = screen.getByRole('dialog', { name: 'Run on case CASE-1' });
+    const runDrawer = screen.getByRole('dialog', { name: 'Agent run · CASE-1' });
     expect(runDrawer).toHaveClass('ds-wide');
-    expect(screen.getByText(/investigator_system v2/)).toBeInTheDocument();
+    expect(runDrawer).toHaveTextContent('Started from: Action Center');
+    const promptVersions = within(runDrawer).getByRole('table', {
+      name: 'Prompt versions in force',
+    });
+    expect(
+      within(promptVersions).getByRole('row', { name: 'Investigator system v2' })
+    ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open case evidence' })).toHaveAttribute(
       'href',
       '/cases/c1#records'
@@ -473,16 +646,21 @@ describe('Agents screen', () => {
     expect(screen.getByRole('link', { name: 'Review case' })).toHaveAttribute('href', '/cases/c1');
     expect(screen.getByText('t1', { selector: 'code' })).toBeInTheDocument();
     expect(within(runDrawer).getByRole('heading', { name: 'Agent steps (3)' })).toBeVisible();
+    expect(within(runDrawer).getByRole('heading', { name: 'Source data gaps' })).toBeVisible();
+    expect(within(runDrawer).getByText('Complete POS receipt payload')).toBeVisible();
+    expect(runDrawer).toHaveTextContent('Duration 1m 31s');
     const trace = within(runDrawer).getByRole('table', { name: 'Agent steps' });
     expect(within(trace).queryByRole('columnheader', { name: 'Provider' })).toBeNull();
-    const firstStep = within(trace).getByRole('row', { name: /1 list transactions/ });
-    expect(firstStep).toHaveTextContent('4 records · Partial result');
+    const firstStep = within(trace).getByRole('row', { name: /1 Find transactions/ });
+    expect(within(trace).queryByText('list transactions')).not.toBeInTheDocument();
+    expect(within(firstStep).getByText('Partial result')).toHaveClass('badge-warning');
+    expect(firstStep).toHaveTextContent('4 records returned; result may be incomplete.');
     expect(firstStep).toHaveTextContent('Case store and business date; Source system: POS');
     expect(within(runDrawer).queryByText('private-payment-token')).not.toBeInTheDocument();
-    const secondStep = within(trace).getByRole('row', { name: /2 get source record/ });
+    const secondStep = within(trace).getByRole('row', { name: /2 Read source record/ });
     expect(secondStep).toHaveTextContent('Failed');
     expect(within(trace).getByText('Lookup failed; no evidence was used.')).toBeInTheDocument();
-    const thirdStep = within(trace).getByRole('row', { name: /3 lookup item catalog/ });
+    const thirdStep = within(trace).getByRole('row', { name: /3 Check Product records/ });
     expect(thirdStep).toHaveTextContent('Status unavailable');
     expect(within(thirdStep).getByText('Status unavailable')).toHaveClass('badge-warning');
     expect(thirdStep).toHaveTextContent('Result unavailable');
@@ -558,10 +736,13 @@ describe('Agents screen', () => {
 
     const drawer = screen.getByRole('dialog', { name: /Agent run ·/ });
     expect(within(drawer).getByRole('status')).toHaveTextContent(/not linked to a case/i);
+    expect(drawer).toHaveTextContent('Started from: Trigger not recorded');
     expect(
       within(drawer).getByText('The evidence check completed; it was not tied to a case.')
     ).toBeVisible();
     expect(within(drawer).getByText('Store Day reference')).toBeVisible();
+    expect(within(drawer).getByRole('heading', { name: 'Source data gaps' })).toBeVisible();
+    expect(within(drawer).getByRole('row', { name: /1 Check Store Day details/ })).toBeVisible();
     expect(within(drawer).getByRole('table', { name: 'Agent steps' })).toHaveTextContent(
       'Store day reference not supplied'
     );
@@ -625,7 +806,7 @@ describe('Agents screen', () => {
 
     await userEvent.click(await screen.findByRole('tab', { name: 'Observability' }));
     await userEvent.click(await screen.findByText('CASE-NO-FINDING'));
-    const drawer = screen.getByRole('dialog', { name: 'Run on case CASE-NO-FINDING' });
+    const drawer = screen.getByRole('dialog', { name: 'Agent run · CASE-NO-FINDING' });
     expect(within(drawer).getByText('Completed')).toBeVisible();
     expect(within(drawer).getByText('No grounded finding')).toBeVisible();
     expect(within(drawer).getByText('Original POS receipt')).toBeVisible();
@@ -699,8 +880,11 @@ describe('Agents screen', () => {
 
     await userEvent.click(await screen.findByRole('tab', { name: 'Observability' }));
     await userEvent.click(await screen.findByText('CASE-INCONCLUSIVE'));
-    const drawer = screen.getByRole('dialog', { name: 'Run on case CASE-INCONCLUSIVE' });
+    const drawer = screen.getByRole('dialog', { name: 'Agent run · CASE-INCONCLUSIVE' });
     expect(within(drawer).getByText('1 inconclusive candidate')).toBeVisible();
+    expect(
+      within(drawer).getByText('Unverified possibility: Possible source mapping issue')
+    ).toBeVisible();
     expect(within(drawer).queryByText(/candidate finding returned/)).not.toBeInTheDocument();
     expect(within(drawer).getByText('Source mapping record')).toBeVisible();
   });
@@ -758,131 +942,187 @@ describe('Agents screen', () => {
 
     await userEvent.click(await screen.findByRole('tab', { name: 'Observability' }));
     await userEvent.click(await screen.findByText('CASE-UNCLASSIFIED'));
-    const drawer = screen.getByRole('dialog', { name: 'Run on case CASE-UNCLASSIFIED' });
+    const drawer = screen.getByRole('dialog', { name: 'Agent run · CASE-UNCLASSIFIED' });
     expect(within(drawer).getByText('1 unclassified')).toBeVisible();
     expect(within(drawer).getByText('Source transaction record')).toBeVisible();
   });
 
-  it('shows an SDK turn-limit failure and routes the run back to case recovery', async () => {
-    const failedRun = {
-      id: 'r-turn-limit',
-      at: '2026-12-05T10:00:00Z',
-      case_id: 'c-turn-limit',
-      case_number: 'CASE-TURN-LIMIT',
-      agent: 'investigation-agent',
-      model: 'claude-haiku-4-5-20251001',
-      via: 'claude-agent-sdk',
-      ok: false,
-      turns: null,
-      tool_calls: 19,
-      input_tokens: 0,
-      output_tokens: 0,
-      usage_recorded: false,
-      cost_usd: null,
-      terminal_reason: 'max_turns',
-      prompt_versions: {},
-    };
+  it.each([
+    ['finance', false],
+    ['it', true],
+  ])(
+    'separates automatic run failure from provider attempts for %s',
+    async (role, canSeeTechnicalFailureType) => {
+      const failedRun = {
+        id: 'r-turn-limit',
+        at: '2026-12-05T10:00:00Z',
+        case_id: 'c-turn-limit',
+        case_number: 'CASE-TURN-LIMIT',
+        agent: 'investigation-agent',
+        model: 'claude-haiku-4-5-20251001',
+        via: 'claude-agent-sdk',
+        ok: false,
+        turns: null,
+        tool_calls: 19,
+        input_tokens: 0,
+        output_tokens: 0,
+        usage_recorded: false,
+        cost_usd: null,
+        terminal_reason: null,
+        prompt_versions: {},
+      };
+      const bucket = {
+        runs: 1,
+        failed: 1,
+        input_tokens: 0,
+        output_tokens: 0,
+        cost_usd: 0,
+        tool_calls: 19,
+      };
+      await renderAs(<AgentsHub />, ME(role), {
+        'GET /api/agent/config': config,
+        'GET /api/agent/observability': {
+          days: 14,
+          totals: { ...bucket, success_rate: 0 },
+          by_day: [{ date: '2026-12-05', ...bucket }],
+          by_agent: [{ agent: 'investigation-agent', ...bucket }],
+          by_model: [{ model: failedRun.model, ...bucket }],
+          tools: [{ tool: 'get_source_record', calls: 19 }],
+          failure_reasons: [{ reason: 'investigation_runtime_error', count: 1 }],
+          recent: [failedRun],
+        },
+        'GET /api/agent/runs/r-turn-limit': {
+          ...failedRun,
+          error: 'ResultMessage',
+          failure_code: 'investigation_runtime_error',
+          failure_phase: 'initial_investigation',
+          failure_type: 'IntegrityError',
+          failure_summary:
+            'Automatic investigation stopped before returning findings. The case remains open for review.',
+          summary: null,
+          hypotheses: [],
+          missing_evidence: [],
+          tool_trace: [
+            {
+              provider: 'claude-agent-sdk',
+              tool: 'get_source_record',
+              status: 'completed',
+              records_returned: 1,
+              truncated: false,
+            },
+          ],
+          provider_attempts: [
+            {
+              provider: 'claude-agent-sdk',
+              result_returned: false,
+              tool_calls: 19,
+              failure_summary: 'Agent reached its turn limit before submitting findings.',
+              terminal_reason: 'max_turns',
+            },
+            {
+              provider: 'messages-api',
+              result_returned: false,
+              tool_calls: 0,
+              failure_summary: 'Messages API unavailable.',
+              terminal_reason: 'APIConnectionError',
+            },
+          ],
+          provider_retries: [
+            {
+              turn: 2,
+              retry: 1,
+              reason: 'provider_rate_limit',
+              wait_seconds: 1,
+              provider: 'Claude Agent SDK',
+            },
+            {
+              turn: 3,
+              retry: 1,
+              reason: 'provider_unavailable',
+              wait_seconds: 2,
+              provider: 'Messages API',
+            },
+          ],
+        },
+      });
+
+      await userEvent.click(await screen.findByRole('tab', { name: 'Observability' }));
+      expect(await screen.findByText('Investigation runtime error')).toBeInTheDocument();
+      const failedRunRow = screen.getByRole('row', { name: /CASE-TURN-LIMIT/ });
+      expect(failedRunRow).toHaveTextContent('Not recorded');
+      expect(failedRunRow).not.toHaveTextContent('Stopped: Max turns');
+      await userEvent.click(screen.getByText('CASE-TURN-LIMIT'));
+      const runDrawer = screen.getByRole('dialog', { name: 'Agent run · CASE-TURN-LIMIT' });
+      expect(
+        await within(runDrawer).findByText(
+          'Automatic investigation stopped before returning findings. The case remains open for review.'
+        )
+      ).toBeInTheDocument();
+      expect(
+        within(runDrawer).getByText(
+          canSeeTechnicalFailureType
+            ? 'Failure context · Initial investigation · IntegrityError'
+            : 'Failure context · Initial investigation'
+        )
+      ).toBeVisible();
+      if (!canSeeTechnicalFailureType) expect(runDrawer).not.toHaveTextContent('IntegrityError');
+      expect(runDrawer).toHaveTextContent('Token usage not recorded');
+      expect(screen.queryByText('ResultMessage')).not.toBeInTheDocument();
+      const attempts = screen.getByRole('table', { name: 'Provider attempts' });
+      expect(within(attempts).getByRole('row', { name: /Claude Agent SDK/ })).toHaveTextContent(
+        '19'
+      );
+      expect(within(attempts).getByRole('row', { name: /Claude Agent SDK/ })).toHaveTextContent(
+        'Agent reached its turn limit before submitting findings.'
+      );
+      expect(within(attempts).getByRole('row', { name: /Messages API/ })).toHaveTextContent(
+        'Messages API unavailable.'
+      );
+      expect(screen.getByRole('region', { name: 'Provider retries' })).toHaveTextContent(
+        'Claude Agent SDK: Turn 2: retried after 1 second for a rate limit.'
+      );
+      expect(screen.getByRole('region', { name: 'Provider retries' })).toHaveTextContent(
+        'Messages API: Turn 3: retried after 2 seconds for a temporary provider failure.'
+      );
+      const trace = screen.getByRole('table', { name: 'Agent steps' });
+      expect(within(trace).getByRole('row', { name: /1 Read source record/ })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Review case' })).toHaveAttribute(
+        'href',
+        '/cases/c-turn-limit'
+      );
+      expect(screen.queryByRole('link', { name: 'Open case evidence' })).not.toBeInTheDocument();
+    }
+  );
+
+  it('labels aggregate provider failures by the safe cause instead of the SDK API error', async () => {
     const bucket = {
       runs: 1,
       failed: 1,
       input_tokens: 0,
       output_tokens: 0,
       cost_usd: 0,
-      tool_calls: 19,
+      tool_calls: 0,
     };
     await renderAs(<AgentsHub />, ME('finance'), {
       'GET /api/agent/config': config,
       'GET /api/agent/observability': {
         days: 14,
         totals: { ...bucket, success_rate: 0 },
-        by_day: [{ date: '2026-12-05', ...bucket }],
-        by_agent: [{ agent: 'investigation-agent', ...bucket }],
-        by_model: [{ model: failedRun.model, ...bucket }],
-        tools: [{ tool: 'get_source_record', calls: 19 }],
-        failure_reasons: [{ reason: 'max_turns', count: 1 }],
-        recent: [failedRun],
-      },
-      'GET /api/agent/runs/r-turn-limit': {
-        ...failedRun,
-        error: 'ResultMessage',
-        failure_code: 'turn_limit',
-        failure_summary:
-          'Agent stopped at its turn limit before returning findings. Review the completed checks, then continue the case manually or ask an administrator to review the run limit.',
-        summary: null,
-        hypotheses: [],
-        missing_evidence: [],
-        tool_trace: [
-          {
-            provider: 'claude-agent-sdk',
-            tool: 'get_source_record',
-            status: 'completed',
-            records_returned: 1,
-            truncated: false,
-          },
-        ],
-        provider_attempts: [
-          {
-            provider: 'claude-agent-sdk',
-            result_returned: false,
-            tool_calls: 19,
-            failure_summary:
-              'Agent stopped at its turn limit before returning findings. Review the completed checks, then continue the case manually or ask an administrator to review the run limit.',
-            terminal_reason: 'max_turns',
-          },
-          {
-            provider: 'messages-api',
-            result_returned: false,
-            tool_calls: 0,
-            failure_summary: 'Messages API unavailable.',
-            terminal_reason: 'APIConnectionError',
-          },
-        ],
-        provider_retries: [
-          {
-            turn: 2,
-            retry: 1,
-            reason: 'provider_rate_limit',
-            wait_seconds: 1,
-            provider: 'Claude Agent SDK',
-          },
-        ],
+        by_day: [],
+        by_agent: [],
+        by_model: [],
+        tools: [],
+        failure_reasons: [{ reason: 'provider_rate_limit', count: 1 }],
+        recent: [],
       },
     });
 
     await userEvent.click(await screen.findByRole('tab', { name: 'Observability' }));
-    expect(await screen.findByText('Max turns', { exact: true })).toBeInTheDocument();
-    const failedRunRow = screen.getByRole('row', { name: /CASE-TURN-LIMIT/ });
-    expect(failedRunRow).toHaveTextContent('Not recorded');
-    expect(failedRunRow).toHaveTextContent('Stopped: Max turns');
-    expect(screen.getByText('Max turns', { exact: true })).toBeVisible();
-    await userEvent.click(screen.getByText('CASE-TURN-LIMIT'));
-    const runDrawer = screen.getByRole('dialog', { name: 'Run on case CASE-TURN-LIMIT' });
-    expect(await within(runDrawer).findByText('Stopped: Max turns')).toBeInTheDocument();
-    expect(runDrawer).toHaveTextContent('Token usage not recorded');
-    expect(screen.queryByText('ResultMessage')).not.toBeInTheDocument();
-    expect(
-      await screen.findAllByText(
-        'Agent stopped at its turn limit before returning findings. Review the completed checks, then continue the case manually or ask an administrator to review the run limit.'
-      )
-    ).toHaveLength(1);
-    const attempts = screen.getByRole('table', { name: 'Provider attempts' });
-    expect(within(attempts).getByRole('row', { name: /Claude Agent SDK/ })).toHaveTextContent('19');
-    expect(within(attempts).getByRole('row', { name: /Claude Agent SDK/ })).toHaveTextContent(
-      'Max turns'
-    );
-    expect(within(attempts).getByRole('row', { name: /Messages API/ })).toHaveTextContent(
-      'Messages API unavailable.'
-    );
-    expect(screen.getByRole('region', { name: 'Provider retries' })).toHaveTextContent(
-      'Claude Agent SDK: Turn 2: retried once after 1 second.'
-    );
-    const trace = screen.getByRole('table', { name: 'Agent steps' });
-    expect(within(trace).getByRole('row', { name: /1 get source record/ })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Review case' })).toHaveAttribute(
-      'href',
-      '/cases/c-turn-limit'
-    );
-    expect(screen.queryByRole('link', { name: 'Open case evidence' })).not.toBeInTheDocument();
+    const failures = (await screen.findByRole('columnheader', { name: 'Why runs failed' })).closest(
+      'table'
+    )!;
+    expect(within(failures).getByRole('row', { name: 'Provider rate limit 1' })).toBeVisible();
+    expect(within(failures).queryByText('API error')).not.toBeInTheDocument();
   });
 
   it('hides prior-period results after a refresh failure and allows retry', async () => {
@@ -1307,14 +1547,14 @@ describe('Agents screen', () => {
 
     expect(
       await screen.findByText(
-        'These results cover the selected period. No model provider is configured now; earlier model-assisted runs may still appear.'
+        'These results cover the selected period. AI assistance is unavailable now; earlier AI-assisted runs may still appear.'
       )
     ).toBeVisible();
     expect(screen.getByText('3 of 4 answers · small sample')).toBeVisible();
   });
 
-  it('lets an admin change a limit and saves only that change', async () => {
-    await renderAs(<AgentsHub />, ME('admin', 'admin.one'), {
+  it('lets an IT Admin change a limit and saves only that change', async () => {
+    await renderAs(<AgentsHub />, ME('it', 'it.one'), {
       'GET /api/agent/config': config,
       'PUT /api/agent/settings': { saved: true },
     });
@@ -1331,8 +1571,8 @@ describe('Agents screen', () => {
     );
   });
 
-  it('lets an admin disable automatic duplicate resolution and change its daily cap', async () => {
-    await renderAs(<AgentsHub />, ME('admin', 'admin.one'), {
+  it('lets an IT Admin disable automatic duplicate resolution and change its daily cap', async () => {
+    await renderAs(<AgentsHub />, ME('it', 'it.one'), {
       'GET /api/agent/config': config,
       'PUT /api/agent/settings': { saved: true },
     });
@@ -1386,13 +1626,52 @@ describe('Agents screen', () => {
     expect(calls('put', '/api/agent/settings')).toHaveLength(2);
   });
 
-  it('keeps settings read-only for other roles', async () => {
-    await renderAs(<AgentsHub />, ME('finance'), { 'GET /api/agent/config': config });
+  it('keeps agent settings read-only for Finance and Sales Auditor', async () => {
+    const financeView = await renderAs(<AgentsHub />, ME('finance'), {
+      'GET /api/agent/config': config,
+    });
     await userEvent.click(await screen.findByRole('tab', { name: 'Settings' }));
-    expect(
-      await screen.findByText(/Only an administrator can change these settings/)
-    ).toBeVisible();
+    expect(await screen.findByText('Only an IT Admin can change these settings.')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
+
+    // This test only needs to assert the same capability boundary for both read-only roles.
+    financeView.unmount();
+    const analystView = await renderAs(<AgentsHub />, ME('analyst'), {
+      'GET /api/agent/config': config,
+    });
+    await userEvent.click(await screen.findByRole('tab', { name: 'Settings' }));
+    expect(await screen.findByText('Only an IT Admin can change these settings.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
+    analystView.unmount();
+  });
+
+  it('lets IT Admins propose prompt changes', async () => {
+    await renderAs(<AgentsHub />, ME('it', 'it.one'), {
+      'GET /api/agent/config': config,
+      'GET /api/agent/prompts': { prompts: prompts(), pending: [], recent: [] },
+      'POST /api/agent/prompts/investigator_system/proposals': { proposal: { id: 'pending-it' } },
+    });
+    await userEvent.click(await screen.findByRole('tab', { name: 'Prompts' }));
+    const briefing = await screen.findByRole('article', { name: 'Investigation agent briefing' });
+    expect(
+      within(briefing).getByRole('button', {
+        name: 'Propose a change to Investigation agent: standing instructions',
+      })
+    ).toBeVisible();
+  });
+
+  it('keeps prompt guidance read-only for Finance', async () => {
+    await renderAs(<AgentsHub />, ME('finance'), {
+      'GET /api/agent/config': config,
+      'GET /api/agent/prompts': { prompts: prompts(), pending: [], recent: [] },
+    });
+    await userEvent.click(await screen.findByRole('tab', { name: 'Prompts' }));
+    await screen.findByRole('article', { name: 'Investigation agent briefing' });
+    expect(
+      screen.queryByRole('button', {
+        name: 'Propose a change to Investigation agent: standing instructions',
+      })
+    ).not.toBeInTheDocument();
   });
 
   const piece = (
@@ -1510,7 +1789,7 @@ describe('Agents screen', () => {
 
   it('submits a change to one piece for approval with a reason', async () => {
     let pending: unknown[] = [];
-    await renderAs(<AgentsHub />, ME('admin', 'admin.one'), {
+    await renderAs(<AgentsHub />, ME('it', 'admin.one'), {
       'GET /api/agent/config': config,
       'GET /api/agent/prompts': () => ({ prompts: prompts(), pending, recent: [] }),
       'POST /api/agent/prompts/investigator_system/proposals': () => {
@@ -1555,12 +1834,12 @@ describe('Agents screen', () => {
     expect(queue).toHaveTextContent('Reviewers need record ids');
   });
 
-  it('lets a second administrator approve a change from the queue, and requires a reason to reject', async () => {
+  it('lets a second IT Admin approve a change from the queue, and requires a reason to reject', async () => {
     let pending: unknown[] = [
       proposal({ name: 'lead_synthesis', label: 'Lead investigator: synthesis brief' }),
     ];
     let recent: unknown[] = [];
-    await renderAs(<AgentsHub />, ME('admin', 'admin.two'), {
+    await renderAs(<AgentsHub />, ME('it', 'admin.two'), {
       'GET /api/agent/config': config,
       'GET /api/agent/prompts': () => ({ prompts: prompts(), pending, recent }),
       'POST /api/agent/prompts/proposals/proposal-1/approve': () => {
@@ -1600,7 +1879,7 @@ describe('Agents screen', () => {
   });
 
   it('proposes restoring an earlier version from the history panel', async () => {
-    await renderAs(<AgentsHub />, ME('admin', 'admin.one'), {
+    await renderAs(<AgentsHub />, ME('it', 'admin.one'), {
       'GET /api/agent/config': config,
       'GET /api/agent/prompts': { prompts: prompts(), pending: [], recent: [] },
       'GET /api/agent/prompts/investigator_system': {
@@ -1636,19 +1915,19 @@ describe('Agents screen', () => {
     );
   });
 
-  it('explains that prompt edits do not change deterministic case investigations', async () => {
-    await renderAs(<AgentsHub />, ME('admin', 'admin.one'), {
+  it('explains that prompt edits do not change audit rules or source checks', async () => {
+    await renderAs(<AgentsHub />, ME('it', 'admin.one'), {
       'GET /api/agent/config': { ...config, llm_key_configured: false },
       'GET /api/agent/prompts': { prompts: prompts(), pending: [], recent: [] },
     });
     await userEvent.click(await screen.findByRole('tab', { name: 'Prompts' }));
     expect(await screen.findByRole('note')).toHaveTextContent(
-      'Current case investigations use deterministic evidence checks. Prompt versions apply only to model-assisted responses; they do not change audit or reconciliation rules.'
+      'Prompt versions guide AI-generated case explanations. Audit rules and source checks run independently and are not changed by prompts.'
     );
   });
 
   it('blocks a proposal that removes an input required by the agent', async () => {
-    await renderAs(<AgentsHub />, ME('admin', 'admin.one'), {
+    await renderAs(<AgentsHub />, ME('it', 'admin.one'), {
       'GET /api/agent/config': config,
       'GET /api/agent/prompts': { prompts: prompts(), pending: [], recent: [] },
     });
@@ -1674,7 +1953,7 @@ describe('Agents screen', () => {
 
   it('retries when the prompts cannot be loaded', async () => {
     let attempts = 0;
-    await renderAs(<AgentsHub />, ME('admin', 'admin.one'), {
+    await renderAs(<AgentsHub />, ME('it', 'admin.one'), {
       'GET /api/agent/config': config,
       'GET /api/agent/prompts': () =>
         ++attempts === 1

@@ -72,6 +72,19 @@ def test_failure_summary_is_actionable_for_each_safe_failure_code(failure_code, 
     assert "private-provider-token" not in summary
 
 
+@pytest.mark.parametrize(
+    "summary",
+    [
+        "Agent provider connection failed before findings were returned. Retry after checking agent service health.",
+        "Agent provider request timed out (HTTP 408); no findings were returned. Retry later.",
+    ],
+)
+def test_transient_provider_failure_details_remain_actionable_and_sanitized(summary):
+    assert _safe_failure_summary(
+        {"failure_code": "provider_unavailable", "failure_summary": summary}
+    ) == summary
+
+
 def test_max_turn_terminal_reason_selects_a_specific_summary_without_a_failure_code():
     summary = _safe_failure_summary(
         {
@@ -120,6 +133,7 @@ def test_runs_are_summarised_by_agent_model_tool_and_failure_with_a_drill_down()
             {
                 "model": "m1",
                 "via": "claude-agent-sdk",
+                "run_source": "bulk_action",
                 "turns": 3,
                 "input_tokens": 100,
                 "output_tokens": 20,
@@ -157,6 +171,9 @@ def test_runs_are_summarised_by_agent_model_tool_and_failure_with_a_drill_down()
                 "sdk_subtype": "error_max_turns",
                 "failure_code": "turn_limit",
                 "failure_summary": "Provider stopped before returning findings.",
+                "failure_phase": "initial_investigation",
+                "failure_type": "IntegrityError",
+                "latency_ms": 90500,
                 "provider_attempts": [
                     {
                         "provider": "claude-agent-sdk",
@@ -200,10 +217,19 @@ def test_runs_are_summarised_by_agent_model_tool_and_failure_with_a_drill_down()
             "specialist:tax_pricing",
         }
         assert {m["model"] for m in data["by_model"]} == {"m1", "m2"}
-        assert data["failure_reasons"] == [{"reason": "max_turns", "count": 1}]
+        assert {row["run_source"]: row["runs"] for row in data["by_source"]} == {
+            "bulk_action": 1,
+            "not_recorded": 2,
+        }
+        assert data["failure_reasons"] == [{"reason": "turn_limit", "count": 1}]
+        assert next(row for row in data["recent"] if row["id"] == good.id)["run_source"] == (
+            "bulk_action"
+        )
         failed_row = next(row for row in data["recent"] if row["id"] == bad.id)
         assert failed_row["terminal_reason"] == "max_turns"
+        assert failed_row["latency_ms"] == 90500
         detail = (await client.get(f"/api/agent/runs/{good.id}")).json()
+        assert detail["run_source"] == "bulk_action"
         assert detail["summary"] == "ok" and len(detail["tool_trace"]) == 2
         assert detail["failed_tool_calls"] == 1
         assert detail["tool_trace"][0]["records_returned"] == 4
@@ -221,8 +247,11 @@ def test_runs_are_summarised_by_agent_model_tool_and_failure_with_a_drill_down()
         assert "private-provider-detail" not in str(detail)
         failed_detail = (await client.get(f"/api/agent/runs/{bad.id}")).json()
         assert failed_detail["failure_code"] == "turn_limit"
+        assert failed_detail["failure_phase"] == "initial_investigation"
+        assert failed_detail["failure_type"] == "IntegrityError"
         assert failed_detail["terminal_reason"] == "max_turns"
         assert failed_detail["turns"] == 8
+        assert failed_detail["latency_ms"] == 90500
         assert failed_detail["usage_recorded"] is False
         assert "turn limit" in failed_detail["failure_summary"]
         assert "agent service is available" not in failed_detail["failure_summary"]
@@ -230,6 +259,45 @@ def test_runs_are_summarised_by_agent_model_tool_and_failure_with_a_drill_down()
         assert detail["usage_recorded"] is True
         assert detail["prompt_versions"] == {"investigator_system": 2}
         assert (await client.get("/api/agent/runs/nope")).status_code == 404
+
+    with_api(scenario)
+
+
+def test_failure_context_rejects_unapproved_phase_and_untrusted_exception_text():
+    from apps.agents.observability import _safe_failure_phase, _safe_failure_type
+
+    assert _safe_failure_phase({"failure_phase": "evidence_resumption"}) == "evidence_resumption"
+    assert _safe_failure_phase({"failure_phase": "private phase"}) is None
+    assert _safe_failure_type({"failure_type": "IntegrityError"}) == "IntegrityError"
+    assert _safe_failure_type({"failure_type": "IntegrityError: secret"}) is None
+
+
+def test_malformed_tool_status_is_safely_projected_as_unknown():
+    async def scenario(client, sessions):
+        run = event(
+            "AGENT_RUN",
+            {
+                "tool_calls": [
+                    {
+                        "tool": "list_transactions",
+                        "args": {"store_id": "private-store-id"},
+                        "status": ["completed", "failed"],
+                        "records_returned": 0,
+                    }
+                ],
+                "result": {"summary": "No transactions found."},
+            },
+        )
+        async with sessions() as db:
+            db.add(run)
+            await db.commit()
+
+        response = await client.get(f"/api/agent/runs/{run.id}")
+        assert response.status_code == 200
+        detail = response.json()
+        assert detail["tool_trace"][0]["status"] == "unknown"
+        assert detail["tool_trace"][0]["records_returned"] == 0
+        assert "private-store-id" not in str(detail)
 
     with_api(scenario)
 
@@ -273,6 +341,27 @@ def test_unclassified_provider_error_text_is_not_exposed_as_a_failure_reason():
             "Provider stopped before returning findings. Review the case and retry when the agent service is available."
         )
         assert private_error not in str(detail)
+
+    with_api(scenario)
+
+
+def test_failure_summary_groups_provider_api_errors_by_safe_failure_code():
+    async def scenario(client, sessions):
+        limited = event(
+            "AGENT_RUN",
+            {
+                "terminal_reason": "api_error",
+                "failure_code": "provider_rate_limit",
+                "failure_summary": "Agent provider rate limit reached (HTTP 429); no findings were returned. Retry later.",
+                "result": None,
+            },
+        )
+        async with sessions() as db:
+            db.add(limited)
+            await db.commit()
+
+        data = (await client.get("/api/agent/observability")).json()
+        assert data["failure_reasons"] == [{"reason": "provider_rate_limit", "count": 1}]
 
     with_api(scenario)
 
@@ -336,7 +425,28 @@ def test_retried_provider_attempts_keep_original_tool_calls_visible():
                         "wait_seconds": 1.0,
                         "provider": "claude-agent-sdk",
                         "provider_detail": "never return this field",
-                    }
+                    },
+                    {
+                        "turn": 3,
+                        "retry": 1,
+                        "reason": "provider_unavailable",
+                        "wait_seconds": 2.0,
+                        "provider": "messages-api",
+                    },
+                    {
+                        "turn": 4,
+                        "retry": 1,
+                        "reason": "timeout",
+                        "wait_seconds": 1.0,
+                        "provider": "messages-api",
+                    },
+                    {
+                        "turn": 5,
+                        "retry": 1,
+                        "reason": "sensitive provider response",
+                        "wait_seconds": 1.0,
+                        "provider": "messages-api",
+                    },
                 ],
                 "provider_attempts": [
                     {
@@ -404,6 +514,20 @@ def test_retried_provider_attempts_keep_original_tool_calls_visible():
                 "reason": "provider_rate_limit",
                 "wait_seconds": 1.0,
                 "provider": "claude-agent-sdk",
+            },
+            {
+                "turn": 3,
+                "retry": 1,
+                "reason": "provider_unavailable",
+                "wait_seconds": 2.0,
+                "provider": "messages-api",
+            },
+            {
+                "turn": 4,
+                "retry": 1,
+                "reason": "timeout",
+                "wait_seconds": 1.0,
+                "provider": "messages-api",
             }
         ]
         assert "provider_detail" not in str(detail)
@@ -502,6 +626,18 @@ def test_nimbus_assistant_answers_appear_as_runs_and_in_the_evaluation():
             await db.commit()
         data = (await client.get("/api/agent/observability")).json()
         assert [a["agent"] for a in data["by_agent"]] == ["nimbus-assistant"]
+        assert data["by_source"] == [
+            {
+                "run_source": "assistant_chat",
+                "runs": 2,
+                "failed": 1,
+                "input_tokens": 50,
+                "output_tokens": 10,
+                "cost_usd": 0.0,
+                "tool_calls": 0,
+                "failed_tool_calls": 0,
+            }
+        ]
         assert data["totals"]["runs"] == 2 and data["totals"]["failed"] == 1
         assert data["recent"][0]["latency_ms"] in (900, None)
         ev = (await client.get("/api/agent/evaluation")).json()

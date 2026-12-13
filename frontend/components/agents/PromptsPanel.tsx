@@ -66,8 +66,8 @@ function Diff({ before, after, label }: { before: string; after: string; label: 
 }
 
 /** What each agent is told, shown the way the agent receives it. Anyone with agent access can read it.
- * A change is proposed on the piece itself, with a reason, and a different administrator approves it. */
-export function PromptsPanel({ isAdmin, mode }: { isAdmin: boolean; mode: AgentMode }) {
+ * An IT Admin proposes a change with a reason, and a different IT Admin approves it. */
+export function PromptsPanel({ canManage, mode }: { canManage: boolean; mode: AgentMode }) {
   const { me } = useMe();
   const myName = me?.user ?? '';
   const [list, setList] = useState<PromptSummary[] | null>(null);
@@ -200,11 +200,11 @@ export function PromptsPanel({ isAdmin, mode }: { isAdmin: boolean; mode: AgentM
 
   const decide = (p: PromptProposal) => {
     const name = p.name;
-    if (!isAdmin) return <p className="hint">An administrator other than the proposer decides.</p>;
+    if (!canManage) return <p className="hint">A different IT Admin decides.</p>;
     if (p.proposed_by === myName)
       return (
         <div className="pb-actions">
-          <span className="hint">A different administrator must approve your change.</span>
+          <span className="hint">A different IT Admin must approve your change.</span>
           <Button
             size="sm"
             disabled={busy}
@@ -335,7 +335,7 @@ export function PromptsPanel({ isAdmin, mode }: { isAdmin: boolean; mode: AgentM
             >
               History
             </button>
-            {isAdmin && !proposal && !isEditing && (
+            {canManage && !proposal && !isEditing && (
               <button
                 type="button"
                 className="link-button"
@@ -404,7 +404,7 @@ export function PromptsPanel({ isAdmin, mode }: { isAdmin: boolean; mode: AgentM
               <span className="hint">
                 {others.length
                   ? `Reaches ${[briefing.title, ...others].join(', ')} once approved.`
-                  : 'Takes effect once another administrator approves it.'}
+                  : 'Takes effect once another IT Admin approves it.'}
               </span>
               {summary.text !== summary.default && (
                 <Button size="sm" onClick={() => setDraft(summary.default)}>
@@ -511,11 +511,11 @@ export function PromptsPanel({ isAdmin, mode }: { isAdmin: boolean; mode: AgentM
     <div className="pb">
       <p className="hint" role="note">
         {mode.state === 'unknown'
-          ? 'Agent mode is unavailable. Verify whether model-assisted investigations are active before relying on prompt changes.'
+          ? 'Agent mode is unavailable. Verify whether AI-assisted investigations are active before relying on prompt changes.'
           : mode.state === 'llm'
-            ? 'This prompt guides model-assisted investigations. Configured audit and reconciliation rules still run independently.'
-            : 'Current case investigations use deterministic evidence checks. Prompt versions apply only to model-assisted responses; they do not change audit or reconciliation rules.'}{' '}
-        Each change needs a reason and approval from a second administrator.
+            ? 'This prompt guides AI-assisted investigations. Audit and reconciliation rules still run independently.'
+            : 'Prompt versions guide AI-generated case explanations. Audit rules and source checks run independently and are not changed by prompts.'}{' '}
+        Each change needs a reason and approval from a second IT Admin.
       </p>
 
       <div className="pb-agents" role="group" aria-label="Agent">
@@ -634,7 +634,7 @@ export function PromptsPanel({ isAdmin, mode }: { isAdmin: boolean; mode: AgentM
                         >
                           {viewing === h.version ? 'Hide' : 'View'} v{h.version}
                         </button>
-                        {isAdmin && !h.active && !pendingByName.has(history.name) && (
+                        {canManage && !h.active && !pendingByName.has(history.name) && (
                           <button
                             type="button"
                             className="link-button"

@@ -115,6 +115,27 @@ def test_store_reference_evidence_uses_the_scoped_reference_lookup_result():
     ]
 
 
+def test_tender_payment_evidence_requires_a_linked_processor_record():
+    transaction, record = rows()[1]
+    evidence = evidence_for_requirement(
+        "Tender/payment evidence",
+        CaseSourceRows((), settlement_records=((transaction, record),)),
+        exception_type="TENDER_MISSING",
+    )
+
+    assert evidence == [
+        {
+            "source_record_id": record.id,
+            "transaction_id": transaction.id,
+            "source_system": "Processor",
+            "truncated": False,
+        }
+    ]
+    assert evidence_for_requirement(
+        "Tender/payment evidence", rows(), exception_type="TENDER_MISSING"
+    ) == []
+
+
 def test_type_filter_and_any_are_explicit():
     assert [
         e["transaction_id"] for e in evidence_for_requirement("Refund confirmation", rows())

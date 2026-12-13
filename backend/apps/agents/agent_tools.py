@@ -602,6 +602,7 @@ class EvidenceTools:
                     "register_id": t.register_id,
                     "transaction_number": t.transaction_number,
                     "amount": _money(t.signed_amount),
+                    "currency": t.currency,
                     "tender": t.tender_type,
                     "payment_reference": t.payment_reference,
                     "original_reference": t.original_reference,

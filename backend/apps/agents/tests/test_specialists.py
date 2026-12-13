@@ -721,3 +721,33 @@ def test_specialist_calls_use_role_specific_read_only_tools_and_instructions():
         )
 
     asyncio.run(run())
+
+
+def test_provider_rate_limit_stops_remaining_specialist_calls_and_reports_coverage_gap():
+    async def run():
+        calls = []
+
+        async def rate_limited_run(*_args, **_kwargs):
+            calls.append("provider call")
+            return {
+                "result": None,
+                "trace": {"failure_code": "provider_rate_limit", "tool_calls": []},
+            }
+
+        case = NS(case_number="C-RATE", id="case-rate", store_id="S1", business_date="2026-10-01")
+        exceptions = [
+            NS(exception_type="SKU_NOT_FOUND", exception_amount=Decimal("12.00")),
+            NS(exception_type="TAX_MISMATCH", exception_amount=Decimal("2.00")),
+        ]
+        plan = await investigate_for_case(None, case, exceptions, run_fn=rate_limited_run)
+
+        assert calls == ["provider call"]
+        assert plan["provider_pause_reason"] == "provider_rate_limit"
+        assert plan["provider_deferred_exception_types"] == ["TAX_MISMATCH"]
+        assert plan["reports"][1]["status"] == "Deferred after provider rate limit"
+        narrative = render_reports(plan)
+        assert "AI reviews stopped after a provider rate limit" in narrative
+        assert "deterministic checks remain active" in narrative
+        assert "Remaining exception types: TAX_MISMATCH" in narrative
+
+    asyncio.run(run())

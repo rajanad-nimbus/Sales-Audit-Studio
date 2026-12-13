@@ -3,7 +3,7 @@
 The default wording lives in YAML files beside this module, one prompt per file, not in code.
 Nothing a prompt says about the business is written into the prompt text: the organization, the audit domain, the
 audience, every length limit and every case value arrive as placeholders. The defaults below are only the starting
-wording. An administrator can replace any prompt in the agent settings (validated, audited), and the style values are
+wording. An IT Admin can propose prompt changes for second-person approval (validated, audited), and the style values are
 settings of their own. `agent_settings.load` hands the current values to `configure`, so code that renders a prompt
 needs no extra parameters.
 """

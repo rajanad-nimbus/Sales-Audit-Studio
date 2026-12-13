@@ -18,6 +18,7 @@ from apps.audit.models import AuditEvent
 from apps.cases.models import Case
 
 RUN_EVENTS = ("AGENT_RUN", "SPECIALIST_AGENT_RUN", "CHAT_RUN")
+RUN_SOURCES = {"manual", "bulk_action", "automatic_batch", "assistant_chat"}
 MIN_SAMPLE = 5  # decisions needed before a rate is called out as weak
 SAFE_TERMINAL_REASONS = {
     "api_error",
@@ -44,6 +45,11 @@ SAFE_SDK_SUBTYPES = {
     "error_claude_code",
     "error_api",
 }
+SAFE_PROVIDER_RETRY_REASONS = {
+    "provider_rate_limit",
+    "provider_unavailable",
+    "timeout",
+}
 SAFE_ERROR_TYPE = re.compile(r"^[A-Za-z][A-Za-z0-9]{0,78}(?:Error|Exception)$")
 SAFE_ERROR_LABELS = {"ResultMessage"}
 SAFE_FAILURE_SUMMARIES = {
@@ -56,9 +62,11 @@ SAFE_FAILURE_SUMMARIES = {
     "Agent provider ended the run before findings were submitted. Retry or review agent service health.",
     "Messages API unavailable.",
     "SDK timed out before findings.",
+    "Agent provider connection failed before findings were returned. Retry after checking agent service health.",
+    "Agent provider request timed out (HTTP 408); no findings were returned. Retry later.",
     "Automatic investigation stopped before producing findings. The case remains open for review.",
     "Automatic evidence recheck stopped before producing findings. The case remains open for review.",
-    "Agent stopped at its turn limit before returning findings. Review the completed checks, then continue the case manually or ask an administrator to review the run limit.",
+    "Agent stopped at its turn limit before returning findings. Review the completed checks, then continue the case manually or ask the IT Admin to review the run limit.",
 }
 FAILURE_SUMMARY_BY_CODE = {
     "timeout": "Agent run timed out before returning findings. Review completed evidence and service health before retrying.",
@@ -67,7 +75,7 @@ FAILURE_SUMMARY_BY_CODE = {
     "provider_unavailable": "Agent provider is unavailable. Keep the case open and retry after service recovery.",
     "provider_request": "Agent provider rejected the request. Check the model and provider configuration; no findings were returned.",
     "provider_error": "Agent provider stopped before submitting findings. Review the run trace and service health before retrying.",
-    "turn_limit": "Agent stopped at its turn limit before returning findings. Review the completed checks, then continue the case manually or ask an administrator to review the run limit.",
+    "turn_limit": "Agent stopped at its turn limit before returning findings. Review the completed checks, then continue the case manually or ask the IT Admin to review the run limit.",
     "runtime_error": "Agent runtime stopped before returning findings. Review completed evidence and the run trace before retrying.",
     "investigation_runtime_error": "Automatic investigation stopped before returning findings. The case remains open for review.",
 }
@@ -80,6 +88,14 @@ def _agent(event: AuditEvent) -> str:
     if event.event_type == "CHAT_RUN":
         return "nimbus-assistant"
     return event.actor if event.event_type == "SPECIALIST_AGENT_RUN" else "investigation-agent"
+
+
+def _run_source(event: AuditEvent) -> str:
+    if event.event_type == "CHAT_RUN":
+        return "assistant_chat"
+    after = event.after_state if isinstance(event.after_state, dict) else {}
+    source = after.get("run_source")
+    return source if isinstance(source, str) and source in RUN_SOURCES else "not_recorded"
 
 
 def _ok(event: AuditEvent) -> bool:
@@ -125,7 +141,12 @@ def _safe_tool_calls(trace: dict) -> list[dict]:
     safe_calls = []
     for call in _provider_calls(trace):
         tool = call.get("tool") if isinstance(call.get("tool"), str) else None
-        status = call.get("status")
+        raw_status = call.get("status")
+        status = (
+            raw_status
+            if isinstance(raw_status, str) and raw_status in {"completed", "failed"}
+            else "unknown"
+        )
         row = {
             "provider": call.get("provider") if isinstance(call.get("provider"), str) else None,
             "tool": tool,
@@ -134,7 +155,7 @@ def _safe_tool_calls(trace: dict) -> list[dict]:
                 if isinstance(call.get("input_summary"), str)
                 else safe_tool_input_summary(tool or "", call.get("args"))
             ),
-            "status": status if status in {"completed", "failed"} else "unknown",
+            "status": status,
         }
         count = call.get("records_returned")
         if isinstance(count, int) and not isinstance(count, bool) and count >= 0:
@@ -192,6 +213,19 @@ def _safe_failure_summary(trace: dict) -> str | None:
         return FAILURE_SUMMARY_BY_CODE["turn_limit"]
     if summary or trace.get("failure_code") or trace.get("error") or trace.get("error_type"):
         return GENERIC_FAILURE_SUMMARY
+
+
+def _safe_failure_type(trace: dict) -> str | None:
+    """Expose only a plain exception class name, never provider/database error text."""
+    value = trace.get("failure_type")
+    if isinstance(value, str) and SAFE_ERROR_TYPE.fullmatch(value):
+        return value
+    return None
+
+
+def _safe_failure_phase(trace: dict) -> str | None:
+    value = trace.get("failure_phase")
+    return value if value in {"initial_investigation", "evidence_resumption"} else None
     return None
 
 
@@ -236,7 +270,7 @@ def _provider_retries(trace: dict) -> list[dict]:
             or not isinstance(retry, int)
             or isinstance(retry, bool)
             or retry != 1
-            or item.get("reason") != "provider_rate_limit"
+            or item.get("reason") not in SAFE_PROVIDER_RETRY_REASONS
             or not isinstance(wait, (int, float))
             or isinstance(wait, bool)
             or not 0 <= wait <= 30
@@ -246,7 +280,7 @@ def _provider_retries(trace: dict) -> list[dict]:
             {
                 "turn": turn,
                 "retry": retry,
-                "reason": "provider_rate_limit",
+                "reason": item["reason"],
                 "wait_seconds": float(wait),
                 **(
                     {"provider": item["provider"]}
@@ -295,6 +329,7 @@ def _row(event: AuditEvent, numbers: dict[str, str]) -> dict:
         "case_id": event.case_id,
         "case_number": numbers.get(event.case_id),
         "agent": _agent(event),
+        "run_source": _run_source(event),
         "model": t.get("model"),
         "via": t.get("via"),
         "ok": _ok(event),
@@ -378,8 +413,9 @@ async def observability(
     numbers = await _case_numbers(db, {e.case_id for e in shown})
     recent_rows = [_row(e, numbers) for e in shown]
     rows = [_row(e, {}) for e in events]
-    total, by_day, by_agent, by_model = (
+    total, by_day, by_agent, by_model, by_source = (
         _bucket(),
+        defaultdict(_bucket),
         defaultdict(_bucket),
         defaultdict(_bucket),
         defaultdict(_bucket),
@@ -390,13 +426,19 @@ async def observability(
         _add(by_day[r["at"].date().isoformat()], r)
         _add(by_agent[r["agent"]], r)
         _add(by_model[r["model"] or "unknown"], r)
+        _add(by_source[r["run_source"]], r)
         for call in _provider_calls(_trace(e) or {}):
             if isinstance(call, dict):
                 tools[call.get("tool") or call.get("name") or "unknown"] += 1
                 if _tool_call_failed(call):
                     failed_tools[call.get("tool") or call.get("name") or "unknown"] += 1
         if not r["ok"] and r["terminal_reason"]:
-            reasons[str(r["terminal_reason"])] += 1
+            # SDK terminal states such as ``api_error`` hide the actual safe
+            # provider failure code (for example, a rate limit). Prefer the
+            # classified cause when present so the aggregate helps operators
+            # decide what to fix; retain the terminal state for legacy traces.
+            failure_reason = _safe_failure_code(_trace(e) or {}) or r["terminal_reason"]
+            reasons[str(failure_reason)] += 1
         for name, v in r["prompt_versions"].items():
             versions[f"{name}@v{v}"] += 1
     return {
@@ -408,6 +450,9 @@ async def observability(
         "by_day": [{"date": d, **b} for d, b in sorted(by_day.items())],
         "by_agent": [{"agent": a, **b} for a, b in sorted(by_agent.items())],
         "by_model": [{"model": m, **b} for m, b in sorted(by_model.items())],
+        "by_source": [
+            {"run_source": source, **bucket} for source, bucket in sorted(by_source.items())
+        ],
         "tools": [
             {"tool": t, "calls": n, "failed": failed_tools[t]}
             for t, n in tools.most_common(12)
@@ -442,6 +487,8 @@ async def run_detail(db: AsyncSession, run_id: str) -> dict | None:
         "error": _safe_error_label(_trace(e) or {}),
         "failure_code": _safe_failure_code(_trace(e) or {}),
         "failure_summary": _safe_failure_summary(_trace(e) or {}),
+        "failure_type": _safe_failure_type(_trace(e) or {}),
+        "failure_phase": _safe_failure_phase(_trace(e) or {}),
     }
 
 

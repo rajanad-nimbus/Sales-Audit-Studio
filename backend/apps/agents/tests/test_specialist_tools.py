@@ -351,6 +351,7 @@ def test_case_linked_duplicate_candidates_are_returned_before_the_transaction_sa
 
                 assert len(transaction_ids) == 25
                 assert {"transaction-28", "transaction-29"}.issubset(transaction_ids)
+                assert all(row["currency"] == "USD" for row in listed["transactions"])
                 assert listed["truncated"] is True
         finally:
             await engine.dispose()

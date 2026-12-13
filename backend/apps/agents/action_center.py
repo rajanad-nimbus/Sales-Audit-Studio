@@ -487,11 +487,11 @@ async def bulk(
         truncated = False
     else:
         raise HTTPException(status_code=400, detail="Provide ids or select_all")
+    if req.action != "investigate":
+        stmt = stmt.with_for_update()
     cases = list(
         (
-            await db.execute(
-                stmt.order_by(Case.id).with_for_update().execution_options(populate_existing=True)
-            )
+            await db.execute(stmt.order_by(Case.id).execution_options(populate_existing=True))
         )
         .scalars()
         .all()
@@ -502,6 +502,7 @@ async def bulk(
     if len(cases) > batch_limit:
         cases, truncated = cases[:batch_limit], True
 
+    batch_ids = [case.id for case in cases]
     result = await bulk_actions.execute_bulk_action(
         db,
         req.action,
@@ -511,7 +512,7 @@ async def bulk(
         actor,
         truncated,
     )
-    result["batch_ids"] = [case.id for case in cases]
+    result["batch_ids"] = batch_ids
     return result
 
 

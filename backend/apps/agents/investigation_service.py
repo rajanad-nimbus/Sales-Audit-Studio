@@ -1,5 +1,6 @@
 """Shared investigation entry point: scoped evidence retrieval, optional agent, deterministic findings."""
 
+import hashlib
 import logging
 import os
 import re
@@ -781,8 +782,10 @@ async def _investigation_narrative(
     use_agent: bool,
     ontology_context: dict,
     exception_definition: dict | None,
+    run_source: str = "manual",
     agent_run_id: str | None = None,
     agent_run_recorded: dict | None = None,
+    provider_pause_reason: str | None = None,
 ) -> str | None:
     if exception_definition is None:
         return None
@@ -823,6 +826,8 @@ async def _investigation_narrative(
             "Domain specialists selected for this case investigation",
             actor="specialist-orchestrator",
             after={
+                "agent_run_id": agent_run_id,
+                "run_source": run_source,
                 "selected": [
                     {
                         "specialist": report["specialist"],
@@ -834,6 +839,10 @@ async def _investigation_narrative(
                 "deferred_exception_types": specialist_plan["deferred_exception_types"],
                 "deferred_specialist_reviews": specialist_plan.get(
                     "deferred_specialist_reviews", []
+                ),
+                "provider_pause_reason": specialist_plan.get("provider_pause_reason"),
+                "provider_deferred_exception_types": specialist_plan.get(
+                    "provider_deferred_exception_types", []
                 ),
                 "budgeted_cost_usd": specialist_budgeted_cost,
             },
@@ -870,6 +879,8 @@ async def _investigation_narrative(
                 f"{report['label']} review: {report['status']}",
                 actor=f"specialist:{report['specialist']}",
                 after={
+                    "agent_run_id": agent_run_id,
+                    "run_source": run_source,
                     "specialist": report["specialist"],
                     "exception_types": report["exception_types"],
                     "status": report["status"],
@@ -878,24 +889,31 @@ async def _investigation_narrative(
                     "prompt_versions": prompts.active_versions(),
                 },
             )
-        run = await investigator.run(
-            db,
-            case,
-            exceptions,
-            exception_definition["label"],
-            exception_definition["known_causes"],
-            model=config["model"],
-            enabled_tools=config["tools"],
-            ontology_context=ontology_context,
-            max_cost_usd=general_agent_budget,
-            specialist_instructions=(
-                prompts.render("lead_synthesis")
-                + "\n"
-                + specialist_context
-                + (f"\n{deferred_review_context}" if deferred_review_context else "")
-            ),
-            trusted_evidence_ids=trusted_specialist_evidence_ids,
-        )
+        provider_paused = specialist_plan.get("provider_pause_reason") == "provider_rate_limit"
+        if provider_paused and agent_run_recorded is not None:
+            # The specialist reviews are persisted with this ID even though the lead call is skipped.
+            agent_run_recorded["recorded"] = True
+            agent_run_recorded["provider_pause_reason"] = "provider_rate_limit"
+        run = None
+        if not provider_paused:
+            run = await investigator.run(
+                db,
+                case,
+                exceptions,
+                exception_definition["label"],
+                exception_definition["known_causes"],
+                model=config["model"],
+                enabled_tools=config["tools"],
+                ontology_context=ontology_context,
+                max_cost_usd=general_agent_budget,
+                specialist_instructions=(
+                    prompts.render("lead_synthesis")
+                    + "\n"
+                    + specialist_context
+                    + (f"\n{deferred_review_context}" if deferred_review_context else "")
+                ),
+                trusted_evidence_ids=trusted_specialist_evidence_ids,
+            )
         specialist_calls = [
             call
             for report in specialist_plan["reports"]
@@ -903,6 +921,12 @@ async def _investigation_narrative(
             if isinstance(call, dict)
         ]
         general_calls = []
+        if (
+            run
+            and (run.get("trace") or {}).get("failure_code") == "provider_rate_limit"
+            and agent_run_recorded is not None
+        ):
+            agent_run_recorded["provider_pause_reason"] = "provider_rate_limit"
         if run:
             provider_attempts = run["trace"].get("provider_attempts") or []
             if provider_attempts:
@@ -942,6 +966,7 @@ async def _investigation_narrative(
                     **run["trace"],
                     "result": run["result"],
                     "agent_run_id": agent_run_id,
+                    "run_source": run_source,
                     "prompt_versions": prompts.active_versions(),
                     "ontology_context": {
                         key: ontology_context[key] for key in ("source", "ontology")
@@ -1006,6 +1031,12 @@ async def _investigation_narrative(
                 )
             )
             fallback_findings.extend(
+                _partial_capture_fallback_findings(
+                    fallback_trace,
+                    {str(exception.exception_type).upper() for exception in exceptions},
+                )
+            )
+            fallback_findings.extend(
                 _register_cashier_fallback_findings(
                     fallback_trace,
                     {str(exception.exception_type).upper() for exception in exceptions},
@@ -1065,6 +1096,10 @@ async def _investigation_narrative(
                     for finding in fallback_findings
                     if finding.get("cause") == "Selling system omitted tender rows from the sale"
                 ),
+                None,
+            )
+            partial_capture_finding = next(
+                (finding for finding in fallback_findings if finding.get("cause") == "Processor reported a partial capture"),
                 None,
             )
             store_reference_finding = next(
@@ -1142,6 +1177,12 @@ async def _investigation_narrative(
                     "unverified until source payment detail is synchronized. The case remains open "
                     "for review."
                 )
+            elif partial_capture_finding:
+                fallback_conclusion = (
+                    str(partial_capture_finding["reasoning"])
+                    + " Keep the sale unchanged and route the payment discrepancy to the payment settlement owner. "
+                    "Re-audit and re-total only after an approved source correction is synchronized."
+                )
             elif store_reference_finding:
                 fallback_conclusion = (
                     str(store_reference_finding["reasoning"])
@@ -1177,6 +1218,7 @@ async def _investigation_narrative(
                 ),
                 actor="evidence-validation-fallback",
                 after={
+                    "agent_run_id": agent_run_id,
                     "exception_types": sorted(
                         {exception.exception_type for exception in exceptions}
                     ),
@@ -1205,6 +1247,11 @@ async def _investigation_narrative(
         if agent_run_recorded is not None:
             agent_run_recorded["evidence_findings"] = evidence_findings
         return None
+    if provider_pause_reason == "provider_rate_limit":
+        if agent_run_recorded is not None:
+            agent_run_recorded["provider_pause_reason"] = provider_pause_reason
+            agent_run_recorded["evidence_findings"] = evidence_findings
+        return None
     narrative = await llm.narrate(
         exception_definition["label"],
         str(case.total_exception_amount),
@@ -1230,9 +1277,20 @@ def _safe_fallback_observation(tool_name: str, result: dict) -> dict | None:
                         "source_record_id",
                         "source_system",
                         "register_id",
+                        "amount",
+                        "currency",
                     )
-                    if key in row
+                    if key in row and row.get(key) is not None
                 }
+                | (
+                    {
+                        "payment_reference_fingerprint": hashlib.sha256(
+                            str(row["payment_reference"]).encode("utf-8")
+                        ).hexdigest()
+                    }
+                    if row.get("payment_reference")
+                    else {}
+                )
                 for row in result["transactions"][:50]
                 if isinstance(row, dict)
             ],
@@ -1518,6 +1576,11 @@ def _safe_fallback_observation(tool_name: str, result: dict) -> dict | None:
                 "store_code",
                 "mapping_status",
                 "source_mapping",
+                "capture_status",
+                "expected_amount",
+                "captured_amount",
+                "currency",
+                "payment_reference",
             }
             containers = {"item", "items", "line", "lines", "product", "products", "details"}
 
@@ -1702,6 +1765,116 @@ def _missing_tender_source_findings(steps: list[dict], exception_types: set[str]
             ]
         )
     return findings
+
+
+def _partial_capture_fallback_findings(steps: list[dict], exception_types: set[str]) -> list[dict]:
+    """Support partial capture only when case-linked POS and processor payloads agree exactly."""
+    if "AMOUNT_MISMATCH" not in exception_types:
+        return []
+    transaction_metadata = {}
+    for step in steps:
+        if (
+            isinstance(step, dict)
+            and step.get("tool") == "list_transactions"
+            and isinstance(step.get("observation"), dict)
+        ):
+            transaction_metadata = {
+                str(row.get("source_record_id")): row
+                for row in step["observation"].get("transactions", [])
+                if isinstance(row, dict) and row.get("source_record_id")
+            }
+            break
+    observations = [
+        step.get("observation")
+        for step in steps
+        if isinstance(step, dict)
+        and step.get("tool") == "get_source_record"
+        and step.get("status") == "completed"
+        and isinstance(step.get("observation"), dict)
+        and step["observation"].get("truncated") is not True
+    ]
+    pos_records = [
+        record for record in observations
+        if str(record.get("source_system") or "").upper() == "POS"
+        and isinstance(record.get("source_context"), dict)
+    ]
+    processor_records = [
+        record for record in observations
+        if str(record.get("source_system") or "").upper() == "PROCESSOR"
+        and isinstance(record.get("source_context"), dict)
+    ]
+    if len(pos_records) != 1 or len(processor_records) != 1:
+        return []
+    pos_metadata = transaction_metadata.get(str(pos_records[0].get("source_record_id")), {})
+    processor_metadata = transaction_metadata.get(
+        str(processor_records[0].get("source_record_id")), {}
+    )
+    payment_reference = pos_metadata.get("payment_reference_fingerprint")
+    if (
+        not payment_reference
+        or payment_reference != processor_metadata.get("payment_reference_fingerprint")
+        or not pos_metadata.get("currency")
+        or str(pos_metadata.get("currency")).upper()
+        != str(processor_metadata.get("currency") or "").upper()
+    ):
+        return []
+    findings = []
+    for processor in processor_records:
+        processor_context = processor["source_context"]
+        if str(processor_context.get("capture_status") or "").upper() != "PARTIAL":
+            continue
+        expected = _fallback_money(processor_context.get("expected_amount"))
+        captured = _fallback_money(processor_context.get("captured_amount"))
+        if expected is None or captured is None or captured >= expected:
+            continue
+        matching_pos = []
+        for pos in pos_records:
+            context = pos["source_context"]
+            pos_amount = _fallback_money(context.get("amount"))
+            if pos_amount is not None and pos_amount == expected:
+                matching_pos.append(pos)
+        if len(matching_pos) != 1:
+            continue
+        pos = matching_pos[0]
+        cited_ids = [pos.get("source_record_id"), processor.get("source_record_id")]
+        if not all(cited_ids):
+            continue
+        findings.extend([
+            {
+                "cause": "Processor reported a partial capture",
+                "verdict": "supported",
+                "reasoning": (
+                    f"The linked POS sale records {expected:.2f}, and the processor payload explicitly "
+                    f"reports PARTIAL capture of {captured:.2f} against {expected:.2f}. This supports a "
+                    "processor-side partial capture; it does not establish that the POS sale is wrong."
+                ),
+                "cited_ids": cited_ids,
+                "producer": "evidence-validation-fallback",
+            },
+            {
+                "cause": "Tip or surcharge not in POS",
+                "verdict": "inconclusive",
+                "reasoning": "The linked records do not identify a tip or surcharge amount; the partial-capture status alone cannot establish one.",
+                "cited_ids": cited_ids,
+                "producer": "evidence-validation-fallback",
+            },
+            {
+                "cause": "Keying error",
+                "verdict": "inconclusive",
+                "reasoning": "The linked records do not identify who entered an incorrect amount; the partial-capture status alone cannot establish a keying error.",
+                "cited_ids": cited_ids,
+                "producer": "evidence-validation-fallback",
+            },
+        ])
+        break
+    return findings
+
+
+def _fallback_money(value) -> Decimal | None:
+    try:
+        return Decimal(str(value))
+    except Exception:
+        return None
 
 
 def _register_cashier_fallback_findings(steps: list[dict], exception_types: set[str]) -> list[dict]:
@@ -2810,6 +2983,77 @@ async def run_evidence_fallback(
                     "error": type(error).__name__,
                 }
             steps.append(step)
+
+    amount_exception_ids = [
+        getattr(exception, "id", None)
+        for exception in exceptions
+        if str(getattr(exception, "exception_type", "")).upper() == "AMOUNT_MISMATCH"
+        and getattr(exception, "id", None)
+    ]
+    if amount_exception_ids and transaction_rows:
+        linked_result = await db.execute(
+            select(ExceptionTransaction.transaction_id).where(
+                ExceptionTransaction.exception_id.in_(amount_exception_ids)
+            )
+        )
+        linked_transaction_ids = set(linked_result.scalars().all())
+        linked_rows = [
+            row
+            for row in transaction_rows
+            if isinstance(row, dict)
+            and row.get("transaction_id") in linked_transaction_ids
+            and str(row.get("source_system") or "").upper() == "POS"
+            and row.get("source_record_id")
+        ]
+        payment_references = {
+            str(row.get("payment_reference"))
+            for row in linked_rows
+            if row.get("payment_reference")
+        }
+        source_ids = {
+            row.get("source_record_id")
+            for row in transaction_rows
+            if isinstance(row, dict)
+            and row.get("source_record_id")
+            and (
+                row.get("transaction_id") in linked_transaction_ids
+                or (
+                    str(row.get("source_system") or "").upper() == "PROCESSOR"
+                    and row.get("payment_reference")
+                    and str(row.get("payment_reference")) in payment_references
+                )
+            )
+        }
+        for source_record_id in sorted(source_ids)[:MAX_SOURCE_EVIDENCE_ROWS_PER_SCOPE]:
+            if "get_source_record" not in allowed:
+                steps.append({
+                    "tool": "get_source_record",
+                    "input_summary": "Linked POS and processor records for the amount mismatch",
+                    "status": "not_permitted",
+                    "reason": "The configured evidence tools do not allow source-record lookup.",
+                })
+                break
+            try:
+                async with db.begin_nested():
+                    result = await tools.call("get_source_record", {"source_record_id": source_record_id})
+                step = {
+                    "tool": "get_source_record",
+                    "input_summary": "Linked POS and processor records for the amount mismatch",
+                    "status": "failed" if result.get("error") else "completed",
+                }
+                if result.get("error"):
+                    step["error"] = str(result["error"])[:160]
+                else:
+                    step["records_returned"] = 1
+                    step["observation"] = _safe_fallback_observation("get_source_record", result)
+                steps.append(step)
+            except Exception as error:
+                steps.append({
+                    "tool": "get_source_record",
+                    "input_summary": "Linked POS and processor records for the amount mismatch",
+                    "status": "failed",
+                    "error": type(error).__name__,
+                })
     return steps
 
 
@@ -2857,6 +3101,8 @@ async def run_investigation(
     exceptions,
     use_agent: bool = True,
     evidence_cache: InvestigationEvidenceCache | None = None,
+    run_source: str = "manual",
+    agent_batch_state: dict | None = None,
 ) -> object:
     case = (
         await db.execute(
@@ -2870,6 +3116,9 @@ async def run_investigation(
         raise HTTPException(
             status_code=409, detail="Case amounts require finance review before investigation"
         )
+    deferred_reason = (agent_batch_state or {}).get("provider_pause_reason")
+    if deferred_reason == "provider_rate_limit":
+        use_agent = False
     from integrations.ontology.ontology_integration import integration
 
     await integration.refresh()
@@ -2884,9 +3133,30 @@ async def run_investigation(
         use_agent,
         ontology_context,
         exception_definition,
+        run_source,
         agent_run_id=agent_run_id,
         agent_run_recorded=agent_run_recorded,
+        provider_pause_reason=deferred_reason,
     )
+    if agent_batch_state is not None:
+        provider_pause_reason = agent_run_recorded.get("provider_pause_reason")
+        if provider_pause_reason == "provider_rate_limit":
+            agent_batch_state["provider_pause_reason"] = provider_pause_reason
+        if deferred_reason == "provider_rate_limit":
+            nimbus.audit(
+                db,
+                "AI_REVIEW_DEFERRED",
+                case.id,
+                "Case",
+                case.id,
+                "AI review deferred after a provider rate limit",
+                actor="investigation-agent",
+                after={
+                    "reason": deferred_reason,
+                    "run_source": run_source,
+                    "deterministic_checks_active": True,
+                },
+            )
     evidence_cache = evidence_cache or InvestigationEvidenceCache(db)
     required = (
         exception_definition["evidence"] if exception_definition else ontology.DEFAULT_EVIDENCE
@@ -2973,7 +3243,7 @@ AGENT_BATCH_LIMIT = int(os.getenv("NIMBUS_AGENT_BATCH_LIMIT", "25"))
 
 
 async def _record_automatic_investigation_failure(
-    db: AsyncSession, case_id: str, business_date: str, phase: str
+    db: AsyncSession, case_id: str, business_date: str, phase: str, error_type: str | None = None
 ) -> None:
     """Persist a safe case-timeline marker after an automatic investigation rollback."""
     resumption = phase == "evidence_resumption"
@@ -3003,6 +3273,8 @@ async def _record_automatic_investigation_failure(
                 "status": "failed",
                 "failure_code": "investigation_runtime_error",
                 "failure_summary": summary,
+                "failure_phase": phase,
+                "failure_type": error_type,
                 "run_source": "automatic_batch",
                 "phase": phase,
                 "business_date": business_date,
@@ -3059,6 +3331,7 @@ async def auto_investigate(
             )
     done = 0
     failed = 0
+    agent_batch_state: dict[str, str] = {}
     if outcomes is not None:
         outcomes.update({"selected": len(case_ids), "investigated": 0, "failed": 0})
     evidence_cache = InvestigationEvidenceCache(db)
@@ -3070,11 +3343,20 @@ async def auto_investigate(
             excs = exceptions_by_case.get(case_id, [])
             if excs:
                 await run_investigation(
-                    db, case, excs, use_agent=i < AGENT_BATCH_LIMIT, evidence_cache=evidence_cache
+                    db,
+                    case,
+                    excs,
+                    use_agent=(
+                        i < AGENT_BATCH_LIMIT
+                        and agent_batch_state.get("provider_pause_reason") != "provider_rate_limit"
+                    ),
+                    evidence_cache=evidence_cache,
+                    run_source="automatic_batch",
+                    agent_batch_state=agent_batch_state,
                 )
                 await db.commit()
                 done += 1
-        except Exception:
+        except Exception as exc:
             logger.exception("Automatic investigation failed for case %s", case_id)
             await db.rollback()
             evidence_cache.clear()
@@ -3082,7 +3364,7 @@ async def auto_investigate(
             if outcomes is not None:
                 outcomes["failed"] = failed
             await _record_automatic_investigation_failure(
-                db, case_id, business_date, "initial_investigation"
+                db, case_id, business_date, "initial_investigation", type(exc).__name__
             )
         if outcomes is not None:
             outcomes["investigated"] = done
@@ -3181,12 +3463,17 @@ async def resume_waiting_cases(
             if not has_new_source_evidence:
                 continue
             await run_investigation(
-                db, case, exceptions, use_agent=False, evidence_cache=evidence_cache
+                db,
+                case,
+                exceptions,
+                use_agent=False,
+                evidence_cache=evidence_cache,
+                run_source="automatic_batch",
             )
             await db.commit()
             evidence_cache.clear()
             done += 1
-        except Exception:
+        except Exception as exc:
             logger.exception("Waiting evidence resumption failed for case %s", case_id)
             await db.rollback()
             evidence_cache.clear()
@@ -3194,7 +3481,7 @@ async def resume_waiting_cases(
             if outcomes is not None:
                 outcomes["failed"] = failed
             await _record_automatic_investigation_failure(
-                db, case_id, business_date, "evidence_resumption"
+                db, case_id, business_date, "evidence_resumption", type(exc).__name__
             )
         if outcomes is not None:
             outcomes["resumed"] = done

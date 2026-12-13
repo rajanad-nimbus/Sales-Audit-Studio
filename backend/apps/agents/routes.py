@@ -282,6 +282,9 @@ async def eligible_cases(
                         "case_number": case.case_number,
                         "case_type": case.case_type,
                         "amount": str(case.total_exception_amount),
+                        "exposure": (
+                            str(case.total_exposure) if case.total_exposure is not None else None
+                        ),
                         "currency": case.currency,
                         "disposition": recommendation.disposition_type,
                         "confidence": recommendation.confidence,
@@ -376,10 +379,10 @@ def agent_registry(cfg: dict, auto_close: bool = True) -> list[dict]:
             "model": model if llm_on else None,
             "tools": tools if agent_on and llm_on else [],
             "mode_note": (
-                "LLM agent active"
+                "AI-assisted review active"
                 if agent_on and llm_on
-                else "LLM agent off. Evidence completeness is checked by rules"
-                + ("; a short LLM note is added." if llm_on else ".")
+                else "AI review is off. Evidence completeness checks still run"
+                + ("; a short AI-generated note is added." if llm_on else " by rules.")
             ),
             "limits": {
                 "max_turns": cfg.get(
@@ -400,8 +403,8 @@ def agent_registry(cfg: dict, auto_close: bool = True) -> list[dict]:
             "name": "Policy Engine",
             "kind": "Rules",
             "enabled": True,
-            "role": "Decides whether a recommendation needs evidence, a human, or could be permitted.",
-            "can": ["Return RequestEvidence, RequireHuman or Permit"],
+            "role": "Checks source readiness, human approval, and whether policy permits a recommendation.",
+            "can": ["Mark Awaiting Source Data", "Require Human", "Permit by policy"],
             "cannot": ["Act on its own result"],
             "model": None,
             "tools": [],
@@ -457,9 +460,9 @@ def agent_registry(cfg: dict, auto_close: bool = True) -> list[dict]:
             "model": cfg.get("assistant_model", model) if llm_on else None,
             "tools": [],
             "mode_note": (
-                "Answers with the model; the rule-based answer is used if the model is unavailable"
+                "Answers with AI; a rule-based answer is used if AI is unavailable"
                 if llm_on
-                else "No model provider configured: rule-based answers only"
+                else "AI answers are unavailable; responses use configured rules"
             ),
             "limits": {
                 "chat_history_turns": cfg.get(
@@ -644,9 +647,11 @@ async def agent_ontology(
 
 @router.put("/settings")
 async def change_settings(
-    changes: dict, db: AsyncSession = Depends(get_db), user: dict = Depends(require_role("admin"))
+    changes: dict,
+    db: AsyncSession = Depends(get_db),
+    user: dict = Depends(require_role("it", "admin")),
 ):
-    """Admin only. Editable: investigator on/off, auto-investigate, model (allow-list), enabled tools.
+    """IT Admin only. Editable: investigator on/off, auto-investigate, model (allow-list), enabled tools.
     Autonomy limits, policy thresholds and roles are not editable here. Each change is written to the audit trail."""
     if user.get("impersonating"):
         from fastapi import HTTPException

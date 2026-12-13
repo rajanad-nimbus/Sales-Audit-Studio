@@ -95,6 +95,7 @@ export interface RunRow {
   case_id: string | null;
   case_number: string | null;
   agent: string;
+  run_source?: string;
   model: string | null;
   via: string | null;
   ok: boolean;
@@ -139,12 +140,15 @@ export interface RunDetail extends RunRow {
   error: string | null;
   failure_code?: string | null;
   failure_summary?: string | null;
+  failure_type?: string | null;
+  failure_phase?: 'initial_investigation' | 'evidence_resumption' | null;
 }
 export interface Observability {
   days: number;
   totals: Bucket & { success_rate: number | null };
   by_day: (Bucket & { date: string })[];
   by_agent: (Bucket & { agent: string })[];
+  by_source?: (Bucket & { run_source: string })[];
   by_model: (Bucket & { model: string })[];
   tools: { tool: string; calls: number; failed?: number }[];
   failure_reasons: { reason: string; count: number }[];

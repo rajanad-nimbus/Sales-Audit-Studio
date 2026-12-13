@@ -1,5 +1,6 @@
 """Execute bounded, audited Action Center bulk operations."""
 
+import logging
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -23,6 +24,7 @@ from apps.cases.models import (
 from apps.cases.models import (
     Exception as DBException,
 )
+from apps.cases.source_data_wait import is_source_data_wait_recommendation
 
 BULK_LIMIT = 1000
 HEAVY_LIMIT = 200
@@ -180,7 +182,11 @@ async def _investigate_case(db, case, data: ActionData, skipped) -> bool:
         _skip(case, "no exception records to investigate", skipped)
         return False
     await investigation_service.run_investigation(
-        db, case, exceptions, evidence_cache=data.evidence_cache
+        db,
+        case,
+        exceptions,
+        evidence_cache=data.evidence_cache,
+        run_source="bulk_action",
     )
     return True
 
@@ -198,6 +204,13 @@ async def _decide_case(db, case, action, user, actor, data, skipped) -> bool:
         return False
 
     if action == "approve":
+        if is_source_data_wait_recommendation(recommendation):
+            _skip(
+                case,
+                "recommendation awaits source data; synchronize source data and recheck before approval",
+                skipped,
+            )
+            return False
         if (
             recommendation.financial_impact != 0
             and case.currency != nimbus.policy_limits().limit_currency
@@ -217,7 +230,7 @@ async def _decide_case(db, case, action, user, actor, data, skipped) -> bool:
             data.approved_rule_codes = await ontology_integration.refresh()
         if (
             nimbus.evaluate_policy(db, case, recommendation, data.approved_rule_codes).outcome
-            == "RequestEvidence"
+            in {"AwaitingSourceData", "RequestEvidence"}
         ):
             _skip(case, "policy: evidence incomplete", skipped)
             return False
@@ -298,7 +311,11 @@ async def execute_bulk_action(
     actor: str,
     truncated: bool,
 ) -> dict:
-    """Apply one action to a preselected case set, audit it, and commit atomically."""
+    """Apply one action to a preselected case set and audit the outcome.
+
+    Investigations commit per case so slow provider work cannot keep earlier case locks
+    open or roll back completed investigations when a later case fails.
+    """
     requested = len(cases)
     blocked = [case for case in cases if is_finance_posting_reference(case.case_type)]
     cases = [case for case in cases if not is_finance_posting_reference(case.case_type)]
@@ -313,11 +330,51 @@ async def execute_bulk_action(
         for case in blocked
     ]
     succeeded = 0
-    for case in cases:
+    index = 0
+    while index < len(cases):
+        case = cases[index]
+        case_id = case.id
+        case_number = case.case_number
         before = _simple_action_state(case, action)
-        applied = await _apply_case_action(
-            db, case, action, params, user, actor, data, now, skipped
-        )
+        try:
+            applied = await _apply_case_action(
+                db, case, action, params, user, actor, data, now, skipped
+            )
+            if action == "investigate" and applied:
+                await db.commit()
+        except Exception:  # noqa: BLE001 - report this case and continue the bounded batch
+            if action != "investigate":
+                raise
+            remaining_ids = [row.id for row in cases[index + 1 :]]
+            logging.getLogger(__name__).exception(
+                "bulk investigation failed for case %s", case_id
+            )
+            await db.rollback()
+            skipped.append(
+                {
+                    "case_id": case_id,
+                    "case_number": case_number,
+                    "reason": "investigation failed; retry this case individually",
+                }
+            )
+            if remaining_ids:
+                cases = list(
+                    (
+                        await db.execute(
+                            select(Case)
+                            .where(Case.id.in_(remaining_ids))
+                            .order_by(Case.id)
+                            .execution_options(populate_existing=True)
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+                data = await _load_action_data(db, action, cases)
+            else:
+                cases = []
+            index = 0
+            continue
         if applied:
             succeeded += 1
             if before:
@@ -332,6 +389,7 @@ async def execute_bulk_action(
                     before=before,
                     after=_simple_action_state(case, action),
                 )
+        index += 1
 
     nimbus.audit(
         db,

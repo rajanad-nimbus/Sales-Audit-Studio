@@ -45,7 +45,38 @@ def test_agent_overview_is_readable_to_supported_roles_but_not_viewers(monkeypat
                     identity_state["role"] = role
                     response = await client.get("/api/agent/config")
                     assert response.status_code == 200
-                    assert response.json()["settings"]["auto_investigate"] in (True, False)
+                    payload = response.json()
+                    assert payload["settings"]["auto_investigate"] in (True, False)
+                    mode_notes = [
+                        agent["mode_note"] for agent in payload["agents"] if "mode_note" in agent
+                    ]
+                    assert all(mode_notes)
+                    assert all("LLM" not in note for note in mode_notes)
+                    assert any("AI" in note for note in mode_notes)
+                    policy = next(agent for agent in payload["agents"] if agent["actor"] == "policy-engine")
+                    assert "Mark Awaiting Source Data" in policy["can"]
+                    assert not any("evidence request" in action.lower() for action in policy["can"])
+                    assert "source readiness" in policy["role"]
+
+                identity_state["role"] = "it"
+                changed = await client.put(
+                    "/api/agent/settings", json={"investigator_max_turns": 7}
+                )
+                assert changed.status_code == 200
+                assert changed.json()["investigator_max_turns"] == 7
+
+                for role in ("finance", "analyst"):
+                    identity_state["role"] = role
+                    denied_change = await client.put(
+                        "/api/agent/settings", json={"investigator_max_turns": 6}
+                    )
+                    assert denied_change.status_code == 403
+
+                identity_state["role"] = "admin"
+                platform_admin_change = await client.put(
+                    "/api/agent/settings", json={"investigator_max_turns": 6}
+                )
+                assert platform_admin_change.status_code == 200
 
                 identity_state["role"] = "viewer"
                 denied = await client.get("/api/agent/config")

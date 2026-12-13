@@ -103,6 +103,8 @@ def investigate(
 
     complete = 0
     open_conflict_count = 0
+    supported_cause_observed = False
+    inconclusive_cause_observed = False
     product_code_suppressed_by_pos = False
     suppression_source_ids = set()
     for req in required:
@@ -174,6 +176,12 @@ def investigate(
                     else None,
                 }
             )
+        supported_cause_observed = supported_cause_observed or any(
+            finding["verdict"] == "supported" for finding in linked_findings
+        )
+        inconclusive_cause_observed = inconclusive_cause_observed or any(
+            finding["verdict"] == "inconclusive" for finding in linked_findings
+        )
         if req == "Transaction detail":
             suppression_findings = [
                 finding
@@ -345,7 +353,10 @@ def investigate(
         case.investigation_status, case.status = "Ready for Decision", "In Review"
         rationale = narrative or "All required evidence was retrieved from linked source records."
         conclusion = f"{(od['label'] if od else etype)} has {complete} linked evidence items covering {amount}."
-        finding_type, confidence = "Supported Finding", "High"
+        # Evidence completeness is not proof of the suspected cause. The narrative and
+        # cited specialist hypotheses carry the actual assessment; this row only summarizes
+        # coverage and must not imply a supported conclusion or high causal confidence.
+        finding_type, confidence = "Evidence Summary", "Not assessed"
     else:
         case.investigation_status, case.status = "Awaiting Evidence", "Open"
         rationale = (
@@ -383,15 +394,15 @@ def investigate(
         )
     elif etype == "SKU_NOT_FOUND" and product_code_suppressed_by_pos:
         disp, aclass, mode, workflow = (
-            "Request Evidence",
-            "Evidence Retrieval",
+            "Awaiting Source Data",
+            "Source Sync Recheck",
             "zero",
             suppression_workflow,
         )
     elif not complete_investigation:
         disp, aclass, mode, workflow = (
-            "Request Evidence",
-            "Evidence Retrieval",
+            "Awaiting Source Data",
+            "Source Sync Recheck",
             "zero",
             "Re-total the store day and rerun the comparison"
             if stale_requirements
@@ -423,7 +434,12 @@ def investigate(
         action_class=aclass,
         expected_workflow=workflow,
         financial_impact=Decimal("0") if mode == "zero" else amount,
-        confidence="High" if complete_investigation else "Low",
+        confidence=(
+            "High"
+            if complete_investigation
+            and not (inconclusive_cause_observed and not supported_cause_observed)
+            else "Low"
+        ),
     )
     db.add(rec)
     audit(
@@ -445,15 +461,15 @@ def investigate(
 
 
 def evaluate_policy(db, case, rec, approved_rule_codes=frozenset()):
-    """Deterministic gate: permit autonomously, require human, request evidence, or block."""
+    """Gate recommendations on source readiness, human approval, or configured permission."""
     reasons = []
     limits = policy_limits()
     if getattr(case, "amount_needs_review", False):
-        outcome = "RequestEvidence"
+        outcome = "AwaitingSourceData"
         reasons.append("Case amounts require finance review")
     elif case.evidence_completeness < 100:
-        outcome = "RequestEvidence"
-        reasons.append("Required evidence incomplete")
+        outcome = "AwaitingSourceData"
+        reasons.append("Required source data is incomplete")
     elif case.currency != limits.limit_currency:
         outcome = "RequireHuman"
         reasons.append(

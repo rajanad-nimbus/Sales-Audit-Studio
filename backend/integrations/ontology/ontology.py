@@ -145,7 +145,7 @@ EXCEPTION_TYPES = {
             "The Return omitted its original-sale reference",
         ],
         "disposition": [
-            "Evidence Retrieval",
+            "Source Sync Recheck",
             "Manual Review",
             "amount",
             "Confirm the exact original-sale reference and source lineage. Keep the link unverified until corrected or synchronized Sale records arrive, or Finance confirms the cross-Store policy; then re-audit and link only one exact policy-approved Sale",
@@ -260,7 +260,7 @@ EXCEPTION_TYPES = {
         "label": "Missing Tender",
         "family": "Transaction Audit",
         "exposure": "amount",
-        "evidence": ["POS journal", "Transaction detail"],
+        "evidence": ["POS journal", "Transaction detail", "Tender/payment evidence"],
         "known_causes": [
             "Selling system omitted tender rows from the sale",
             "Tender detail was delivered separately from the sale",
@@ -488,10 +488,10 @@ EXCEPTION_TYPES = {
         "evidence": ["POS journal", "Processor capture detail", "Tender breakdown"],
         "known_causes": ["Tip or surcharge not in POS", "Partial capture", "Keying error"],
         "disposition": [
-            "Correction",
-            "Governed Adjustment",
+            "Escalation",
+            "Manual Review",
             "amount",
-            "Compare POS and tender amounts with the applicable processor capture and configured tolerance. Correct only from evidence with approval, refresh audit, and recalculate Store Day totals.",
+            "Compare POS, tender, and processor capture details using a unique payment reference and currency. Route unresolved payment discrepancies to the payment settlement owner. Correct source data only after evidence and approval, then refresh audit and recalculate Store Day totals.",
         ],
     },
     "ORPHAN_PAYMENT": {
@@ -780,6 +780,8 @@ EVIDENCE_SOURCES: dict[str, dict | None] = {
     "Authorization record": {"source": "Processor"},
     "Processor capture detail": {"source": "Processor"},
     "Tender breakdown": {"source": "POS"},
+    # A POS journal with no tender rows cannot satisfy this; require linked processor evidence.
+    "Tender/payment evidence": {"settlement_records": "Processor"},
     "Processor record": {"source": "Processor"},
     "POS journal search": {"source": "POS"},
     "Customer reference": None,

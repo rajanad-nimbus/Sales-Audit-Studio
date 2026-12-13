@@ -1,5 +1,5 @@
 """API for agent prompts. Anyone with agent access may read them. Changing one is a two-person step:
-an administrator proposes new wording or a restore, with a reason; a different administrator approves or rejects it."""
+an IT Admin proposes new wording or a restore, with a reason; a different IT Admin approves or rejects it."""
 
 from database import get_db
 from fastapi import APIRouter, Depends, HTTPException
@@ -67,9 +67,9 @@ async def approve(
     proposal_id: str,
     body: Decision,
     db: AsyncSession = Depends(get_db),
-    user: dict = Depends(require_role("admin")),
+    user: dict = Depends(require_role("it", "admin")),
 ):
-    """A different administrator approves. The change takes effect for the agents now."""
+    """A different IT Admin approves. The change takes effect for the agents now."""
     return await _run(prompt_store.approve(db, proposal_id, _admin(user), body.note))
 
 
@@ -78,7 +78,7 @@ async def reject(
     proposal_id: str,
     body: Decision,
     db: AsyncSession = Depends(get_db),
-    user: dict = Depends(require_role("admin")),
+    user: dict = Depends(require_role("it", "admin")),
 ):
     return await _run(prompt_store.reject(db, proposal_id, _admin(user), body.note))
 
@@ -87,7 +87,7 @@ async def reject(
 async def withdraw(
     proposal_id: str,
     db: AsyncSession = Depends(get_db),
-    user: dict = Depends(require_role("admin")),
+    user: dict = Depends(require_role("it", "admin")),
 ):
     return await _run(prompt_store.withdraw(db, proposal_id, _admin(user)))
 
@@ -105,9 +105,9 @@ async def propose_edit(
     name: str,
     body: EditProposal,
     db: AsyncSession = Depends(get_db),
-    user: dict = Depends(require_role("admin")),
+    user: dict = Depends(require_role("it", "admin")),
 ):
-    """Admin only. Records new wording for approval; the agents keep the active version until then."""
+    """IT Admin only. Records new wording for approval; active wording stays in force until approval."""
     _known(name)
     return await _run(prompt_store.propose(db, name, _admin(user), body.reason, text=body.text))
 
@@ -117,9 +117,9 @@ async def propose_restore(
     name: str,
     body: RestoreProposal,
     db: AsyncSession = Depends(get_db),
-    user: dict = Depends(require_role("admin")),
+    user: dict = Depends(require_role("it", "admin")),
 ):
-    """Admin only. Asks to make an earlier version active again; needs the same approval."""
+    """IT Admin only. Asks to make an earlier version active again; needs the same approval."""
     _known(name)
     return await _run(
         prompt_store.propose(db, name, _admin(user), body.reason, restore_version=body.version)

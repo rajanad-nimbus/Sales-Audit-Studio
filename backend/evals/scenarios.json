@@ -582,7 +582,7 @@
     },
     "expected_not_supported": [],
     "expected_investigation_status": "Awaiting Evidence",
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_missing_evidence": ["Ingested transaction count"]
   },
   {
@@ -625,7 +625,7 @@
     },
     "expected_not_supported": [],
     "expected_investigation_status": "Awaiting Evidence",
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_missing_evidence": ["Delivery manifest"]
   },
   {
@@ -706,7 +706,7 @@
     },
     "expected_not_supported": [],
     "expected_investigation_status": "Awaiting Evidence",
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_missing_evidence": ["POS journal search", "Customer reference"]
   },
   {
@@ -756,7 +756,7 @@
     },
     "expected_not_supported": [],
     "expected_investigation_status": "Awaiting Evidence",
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_missing_evidence": ["Customer reference"]
   },
   {
@@ -1063,7 +1063,7 @@
     "expected_inconclusive_citations": {
       "Product missing from the Product table": ["source-0"]
     },
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_recommendation_workflow": "The linked source confirms that POS status suppressed the Product code; the intended Product remains unverified. Do not infer a Product or claim it is missing without a code. Correct the POS status or source mapping so the synchronized record includes the code, then compare it with receipt and Product data. If the code is valid but absent, the Product steward creates it in ERP and syncs it; if it conflicts with receipt evidence, use an approved line correction. Revalidate linked transactions, re-total the Store Day, and rerun audit before reviewer closure.",
     "expected_not_supported": []
   },
@@ -1464,7 +1464,7 @@
       "Tax amount edited": ["line-0-0", "tax-reference-0"]
     },
     "expected_investigation_status": "Awaiting Evidence",
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_missing_evidence": ["Tax rates"]
   },
   {
@@ -1695,7 +1695,7 @@
     },
     "expected_missing_evidence": ["Tax rates"],
     "expected_investigation_status": "Awaiting Evidence",
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_not_supported": []
   },
   {
@@ -2446,7 +2446,9 @@
     "expected_inconclusive_citations": {
       "Tip or surcharge not in POS": ["source-0", "source-1"],
       "Keying error": ["source-0", "source-1"]
-    }
+    },
+    "expected_recommendation_action": "Manual Review",
+    "expected_recommendation_workflow": "Compare POS, tender, and processor capture details using the exact payment reference and currency. Route unresolved payment discrepancies to the payment settlement owner. Keep the POS sale unchanged; correct source data only after evidence and approval, then refresh the audit and recalculate Store Day totals."
   },
   {
     "id": "amount-mismatch-processor-explicit-tip-outside-pos-tender",
@@ -2527,7 +2529,7 @@
     "expected_supported": [],
     "expected_not_supported": ["Source endpoint timeout", "Credential expiry"],
     "expected_investigation_status": "Awaiting Evidence",
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_missing_evidence": ["Connector log", "Delivery manifest"]
   },
   {
@@ -2566,7 +2568,7 @@
     },
     "expected_not_supported": [],
     "expected_investigation_status": "Awaiting Evidence",
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_missing_evidence": ["Delivery manifest"]
   },
   {
@@ -2596,7 +2598,7 @@
     },
     "expected_not_supported": [],
     "expected_investigation_status": "Awaiting Evidence",
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_missing_evidence": ["Delivery manifest"]
   },
   {
@@ -2848,7 +2850,7 @@
     },
     "expected_not_supported": [],
     "expected_investigation_status": "Awaiting Evidence",
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_missing_evidence": ["Manual reconciliation decision"]
   },
   {
@@ -3491,7 +3493,7 @@
     },
     "expected_not_supported": [],
     "expected_investigation_status": "Awaiting Evidence",
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_missing_evidence": ["Order details"]
   },
   {
@@ -3589,7 +3591,7 @@
     },
     "expected_not_supported": [],
     "expected_investigation_status": "Awaiting Evidence",
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_missing_evidence": ["Delivery manifest"]
   },
   {
@@ -3643,7 +3645,7 @@
     },
     "expected_not_supported": [],
     "expected_investigation_status": "Awaiting Evidence",
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_missing_evidence": ["Delivery manifest"]
   },
   {
@@ -3731,7 +3733,7 @@
     },
     "expected_not_supported": [],
     "expected_investigation_status": "Awaiting Evidence",
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_missing_evidence": ["Fee schedule"]
   },
   {
@@ -3809,7 +3811,7 @@
     },
     "expected_not_supported": [],
     "expected_investigation_status": "Awaiting Evidence",
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_missing_evidence": ["Deposit schedule"]
   },
   {
@@ -3871,7 +3873,7 @@
     "expected_supported": [],
     "expected_partial_evidence": ["Calculated total"],
     "expected_investigation_status": "Awaiting Evidence",
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_workflow": "Re-total the store day and rerun the comparison",
     "expected_not_supported": ["Policy threshold breach", "Source data anomaly", "Configuration change"],
     "expected_rule_breach": true
@@ -3983,7 +3985,7 @@
     "expected_supported": [],
     "expected_missing_evidence": ["Rule definition"],
     "expected_investigation_status": "Awaiting Evidence",
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_not_supported": ["Policy threshold breach", "Source data anomaly", "Configuration change"]
   },
   {
@@ -4950,7 +4952,7 @@
     },
     "expected_not_supported": [],
     "expected_investigation_status": "Awaiting Evidence",
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_missing_evidence": ["Settlement status"]
   },
   {
@@ -5025,7 +5027,7 @@
     },
     "expected_not_supported": [],
     "expected_investigation_status": "Awaiting Evidence",
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_missing_evidence": ["Settlement status"]
   },
   {
@@ -5068,7 +5070,7 @@
       "The source mapping omitted the item lines": ["source-0"]
     },
     "expected_inconclusive": [],
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_recommendation_workflow": "The POS header has no item lines. Keep the cause unverified until complete receipt detail and POS line delivery arrive through source synchronization. Do not invent a Product or line amount. Once source evidence supports the recovered lines, re-audit the transaction, re-total the Store Day, and review any newly exposed Product, tax, or tender findings before closing.",
     "expected_not_supported": []
   },
@@ -5079,7 +5081,7 @@
     "records": [],
     "expected_supported": [],
     "expected_not_supported": ["The selling system sent the transaction without item lines", "The source mapping omitted the item lines"],
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_recommendation_workflow": "The original POS record and receipt are unavailable, so the cause is unknown. Keep the case open until complete transaction detail arrives through source synchronization; do not invent Product lines. Re-audit and re-total after supported detail arrives."
   },
   {
@@ -5136,7 +5138,7 @@
       "The POS register mapping is incorrect": ["source-0"]
     },
     "expected_not_supported": [],
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_recommendation_workflow": "Confirm the POS register ID and active Register references. If the source mapping is wrong, correct it through the approved source process; if the reference is missing, ask its authorized owner to maintain it with the correct effective dates. Then re-audit the transaction and recalculate the Store Day. Keep the case open until the reference is valid on the business date and the transaction passes."
   },
   {
@@ -5201,7 +5203,7 @@
       "The POS cashier mapping is incorrect": ["source-0"]
     },
     "expected_not_supported": [],
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_recommendation_workflow": "Confirm the POS cashier ID and active Cashier references. If the source mapping is wrong, correct it through the approved source process; if the reference is missing, ask its authorized owner to maintain it with the correct effective dates. Then re-audit the transaction and recalculate the Store Day. Keep the case open until the reference is valid on the business date and the transaction passes."
   },
   {
@@ -5269,7 +5271,7 @@
       "The source store mapping is incorrect": ["source-0"]
     },
     "expected_not_supported": ["The Store reference is inactive or not effective on the business date"],
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_recommendation_workflow": "Compare the exact POS store code with maintained Store references. The active catalog does not contain this code. Ask the authorized setup owner to sync or correct Store data; do not infer another store. Confirm approved dates cover the sale date, then rerun audit and re-total the Store Day before Finance rechecks closure."
   },
   {
@@ -5333,7 +5335,7 @@
       "The source store mapping is incorrect": ["source-0"]
     },
     "expected_not_supported": ["The POS store code is not present in the maintained Store references"],
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_recommendation_workflow": "The Store code exists but its reference is inactive for this sale. Ask the authorized setup owner to confirm the correct source and approved effective dates. Do not remap the transaction from nearby records. After setup is corrected, rerun audit and re-total the Store Day; Finance closes only when the reference is valid on the business date and the transaction passes."
   },
   {
@@ -5343,7 +5345,7 @@
     "records": [],
     "expected_supported": [],
     "expected_not_supported": ["The POS store code is not present in the maintained Store references", "The Store reference is inactive or not effective on the business date", "The source store mapping is incorrect"],
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_recommendation_workflow": "Retrieve the original POS transaction and the Store reference state for its business date. Do not recommend a replacement Store code without source evidence."
   },
   {
@@ -5398,7 +5400,7 @@
     "records": [],
     "expected_supported": [],
     "expected_not_supported": ["Discount allocation exceeds the recorded gross value of the item line", "Discount or item detail was mapped to the wrong line"],
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_recommendation_workflow": "Retrieve the item line and line-allocated discount detail. Do not conclude that a discount exceeded the price or guess the promotion mapping without those records."
   },
   {
@@ -5477,7 +5479,7 @@
       "The POS source mapping omitted the reference": ["source-0"]
     },
     "expected_not_supported": [],
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_recommendation_workflow": "The Return lacks an original-sale reference. Keep it unlinked until the exact reference arrives in corrected receipt or POS source data. Do not infer or attach a candidate Sale. Validate the corrected Return, re-audit, and keep the case open until the exact reference is present."
   },
   {
@@ -5510,7 +5512,7 @@
       "Cross-Store matching is not approved or the exact reference has multiple candidates": ["source-0"]
     },
     "expected_not_supported": ["The Return omitted its original-sale reference"],
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_recommendation_workflow": "Compare the exact supplied reference and source system with available Sale records. Keep the link unverified until matching Sale records are synchronized or Finance confirms the cross-Store policy. Do not infer a link; rerun the audit only after fresh evidence establishes one exact approved Sale."
   },
   {
@@ -5520,7 +5522,7 @@
     "records": [],
     "expected_supported": [],
     "expected_not_supported": ["The Return has a supplied original-sale reference but no linked Sale is established", "The referenced sale is not present in current Sales Audit data", "The original-sale reference may be incorrect or from another source", "Cross-Store matching is not approved or the exact reference has multiple candidates", "The Return omitted its original-sale reference"],
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_recommendation_workflow": "Retrieve the exact Return source record and original-sale reference before making a cause claim. Do not guess or attach a nearby Sale."
   },
   {
@@ -5530,7 +5532,7 @@
     "records": [],
     "expected_supported": [],
     "expected_not_supported": ["The return source did not include the original-sale reference", "The POS source mapping omitted the reference"],
-    "expected_recommendation_action": "Evidence Retrieval",
+    "expected_recommendation_action": "Source Sync Recheck",
     "expected_recommendation_workflow": "Retrieve the original return source record before concluding why the original-sale reference is missing. Do not guess or link a sale from nearby transactions."
   },
   {

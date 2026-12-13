@@ -150,7 +150,7 @@ def test_pos_suppressed_product_code_scenario_requires_source_status_review():
     assert scenario["expected_contradicted"] == ["Item keyed with no SKU"]
     assert scenario["expected_contradicted_citations"] == {"Item keyed with no SKU": ["source-0"]}
     assert scenario["expected_inconclusive"] == ["Product missing from the Product table"]
-    assert scenario["expected_recommendation_action"] == "Evidence Retrieval"
+    assert scenario["expected_recommendation_action"] == "Source Sync Recheck"
     assert all(
         citations == ["source-0"]
         for citations in scenario["expected_inconclusive_citations"].values()
@@ -1356,7 +1356,7 @@ def test_evaluation_scenario_evidence_is_scoped_and_citable(scenario):
                     )
                 )
                 assert recommendation.action_class == (
-                    "Evidence Retrieval"
+                    "Source Sync Recheck"
                     if not complete_investigation
                     else "Manual Review"
                     if nimbus.agent_level(scenario["exception_type"]) == "collect"
@@ -1466,7 +1466,7 @@ def test_evaluation_scenario_evidence_is_scoped_and_citable(scenario):
                         assert item_catalog_evidence[0]["truncated"] is True
                         assert case.evidence_completeness < 100
                         assert case.investigation_status == "Awaiting Evidence"
-                        assert recommendation.action_class == "Evidence Retrieval"
+                        assert recommendation.action_class == "Source Sync Recheck"
 
                 for record, transaction_id, source_id in expected_rows:
                     row = next(row for row in rows if row["transaction_id"] == transaction_id)

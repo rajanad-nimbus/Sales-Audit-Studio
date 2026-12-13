@@ -29,18 +29,21 @@ describe('agent mode status', () => {
     render(<AgentModeNotice mode={{ state: 'no_key' }} />);
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      'No model provider configured. Case investigations use deterministic evidence checks; configured audit, validation and reconciliation controls remain active.'
+      'AI-assisted investigations are unavailable: IT Admin must configure the provider in deployment settings. Rule-based evidence checks remain active.'
     );
     expect(screen.queryByText(/Claude|ANTHROPIC|OAUTH_TOKEN/i)).toBeNull();
   });
 
-  it('shows the active rules-based workflows in compact status', () => {
+  it('shows rules-only review in compact status', () => {
     render(<AgentModeNotice mode={{ state: 'no_key' }} compact />);
 
-    expect(screen.getByText('No LLM · rules active')).toBeInTheDocument();
+    expect(screen.getByText('Rules-only review')).toHaveAttribute(
+      'title',
+      'AI-assisted investigations are unavailable: IT Admin must configure the provider in deployment settings. Rule-based evidence checks remain active.'
+    );
   });
 
-  it('reports the missing provider even when LLM investigations are switched off', async () => {
+  it('reports the missing provider even when AI investigations are switched off', async () => {
     await renderAs(<AgentModeStatus />, ME('analyst'), {
       'GET /api/agent/config': {
         settings: { investigator_enabled: false, model: 'test-model' },
@@ -50,7 +53,7 @@ describe('agent mode status', () => {
 
     expect(
       await screen.findByText(
-        'No model provider configured. Case investigations use deterministic evidence checks; configured audit, validation and reconciliation controls remain active.'
+        'AI-assisted investigations are unavailable: IT Admin must configure the provider in deployment settings. Rule-based evidence checks remain active.'
       )
     ).toBeVisible();
   });
@@ -65,7 +68,7 @@ describe('agent mode status', () => {
         'Agent mode could not be verified. Confirm its status before relying on an automated investigation.'
       )
     ).toBeVisible();
-    expect(screen.queryByText(/No model provider configured/)).toBeNull();
+    expect(screen.queryByText(/IT Admin must configure the provider/i)).toBeNull();
   });
 
   it('shows the configured automatic run schedule without exposing the model name', async () => {
@@ -80,10 +83,10 @@ describe('agent mode status', () => {
       },
     });
 
-    const status = await screen.findByText('LLM · automatic');
+    const status = await screen.findByText('AI review · automatic');
     expect(status).toHaveAttribute(
       'title',
-      'LLM-assisted investigations are configured to automatic after batch. Deterministic audit rules remain active; human approvals are still required.'
+      'AI-assisted investigations are configured to automatic after batch. Audit rules remain active; human approvals are still required.'
     );
     expect(screen.queryByText('private-model-name')).toBeNull();
   });
@@ -100,6 +103,6 @@ describe('agent mode status', () => {
       },
     });
 
-    expect(await screen.findByText('LLM · on request')).toBeVisible();
+    expect(await screen.findByText('AI review · on request')).toBeVisible();
   });
 });

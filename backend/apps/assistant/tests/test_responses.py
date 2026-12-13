@@ -13,9 +13,9 @@ def _case():
         "findings": [{"conclusion": "Tender detail is missing", "confidence": "Low"}],
         "recommendations": [
             {
-                "disposition": "Request Evidence",
-                "action_class": "Evidence Retrieval",
-                "workflow": "Request the receipt and rerun the investigation",
+                "disposition": "Awaiting Source Data",
+                "action_class": "Source Sync Recheck",
+                "workflow": "Await corrected or synchronized source data, then re-evaluate the finding",
                 "financial_impact": "10.00",
                 "status": "Proposed",
             }

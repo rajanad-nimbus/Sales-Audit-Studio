@@ -366,7 +366,9 @@ def answer_selected_case(message: str, case: dict) -> dict | None:
     if re.search(r"policy|authority|allowed|permit|rule", message):
         evaluation = case["policy"][0] if case["policy"] else None
         outcome = evaluation["outcome"] if evaluation else None
-        outcome_label = "Awaiting source data" if outcome == "RequestEvidence" else outcome
+        outcome_label = (
+            "Awaiting source data" if outcome in {"AwaitingSourceData", "RequestEvidence"} else outcome
+        )
         headline = (
             f"Policy {evaluation['version']} decided: {outcome_label}"
             if evaluation
@@ -400,8 +402,10 @@ def answer_selected_case(message: str, case: dict) -> dict | None:
     if re.search(r"next|status|stage|what now|should|recommend|approve|do", message):
         if recommendation:
             evidence_recheck = (
-                recommendation["disposition"].casefold() == "request evidence"
-                or recommendation["action_class"].casefold() == "evidence retrieval"
+                recommendation["disposition"].casefold()
+                in {"request evidence", "awaiting source data"}
+                or recommendation["action_class"].casefold()
+                in {"evidence retrieval", "source sync recheck"}
             )
             proposed_action = (
                 "Awaiting source data"

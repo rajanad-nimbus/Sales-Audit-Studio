@@ -53,8 +53,9 @@ def test_duplicate_sales_guidance_preserves_sales_until_authorized_confirmation(
 def test_amount_mismatch_guidance_stops_at_audited_store_day_totals():
     workflow = ontology.get("AMOUNT_MISMATCH")["disposition"][3]
 
-    assert "configured tolerance" in workflow
-    assert "Correct only from evidence with approval" in workflow
+    assert "unique payment reference and currency" in workflow
+    assert "payment settlement owner" in workflow
+    assert "Correct source data only after evidence and approval" in workflow
     assert "refresh audit" in workflow
     assert "recalculate Store Day totals" in workflow
     assert "ledger" not in workflow.lower()
@@ -71,6 +72,14 @@ def test_no_sale_candidates_do_not_accuse_or_attribute_motive():
     assert all(term not in " ".join(causes).lower() for term in ("theft", "fraud", "training"))
 
 
+def test_missing_tender_requires_payment_detail_before_case_evidence_is_complete():
+    assert ontology.get("TENDER_MISSING")["evidence"] == [
+        "POS journal",
+        "Transaction detail",
+        "Tender/payment evidence",
+    ]
+
+
 def test_scenario_1_timing_difference_above_the_limit_goes_to_a_person(monkeypatch):
     _, rec, policy = work("TIMING_DIFFERENCE", "550", complete=True, monkeypatch=monkeypatch)
     assert rec.disposition_type == "Timing"
@@ -85,7 +94,7 @@ def test_scenario_1_timing_difference_within_the_limit_is_permitted(monkeypatch)
 
 def test_missing_refund_confirmation_keeps_policy_from_approving(monkeypatch):
     _, _, policy = work("MISSING_REFUND", "94.22", complete=False, monkeypatch=monkeypatch)
-    assert policy.outcome == "RequestEvidence"
+    assert policy.outcome == "AwaitingSourceData"
 
 
 @pytest.mark.parametrize(
@@ -158,7 +167,7 @@ def test_truncated_source_evidence_remains_partial_and_waits_for_source_data(mon
     assert case.investigation_status == "Awaiting Evidence"
     assert case.status == "Open"
     assert case.evidence_completeness < 100
-    assert recommendation.disposition_type == "Request Evidence"
+    assert recommendation.disposition_type == "Awaiting Source Data"
     partial = next(row for row in db.added if getattr(row, "evidence_status", None) == "Partial")
     assert partial.evidence_data["source_records_truncated"] is True
 
@@ -208,7 +217,7 @@ def test_missing_product_pos_suppression_recommends_revalidation_without_closing
     assert case.investigation_status == "Awaiting Evidence"
     assert case.status == "Open"
     assert case.evidence_completeness < 100
-    assert recommendation.disposition_type == "Request Evidence"
+    assert recommendation.disposition_type == "Awaiting Source Data"
     workflow = recommendation.expected_workflow.lower()
     assert "correct the pos status or source mapping" in workflow
     assert "synchronized source record includes the product code" in workflow
@@ -281,7 +290,7 @@ def test_pos_suppression_stays_incomplete_even_when_all_base_evidence_was_retrie
     assert case.investigation_status == "Awaiting Evidence"
     assert case.status == "Open"
     assert case.evidence_completeness < 100
-    assert recommendation.disposition_type == "Request Evidence"
+    assert recommendation.disposition_type == "Awaiting Source Data"
     assert recommendation.confidence == "Low"
     assert "do not set up or replace a product until the code is recovered" in (
         recommendation.expected_workflow.lower()
@@ -293,6 +302,63 @@ def test_pos_suppression_stays_incomplete_even_when_all_base_evidence_was_retrie
     )
     assert missing.evidence_status == "Partial"
     assert missing.evidence_data["source_record_ids"] == ["pos-source-1"]
+
+
+def test_complete_product_evidence_with_inconclusive_cause_is_only_an_evidence_summary(monkeypatch):
+    monkeypatch.setattr(nimbus, "audit", lambda *args, **kwargs: None)
+    required = ontology.get("SKU_NOT_FOUND")["evidence"]
+    evidence = {
+        requirement: [
+            {
+                "source_system": "POS" if requirement == "Transaction detail" else "ERP",
+                "source_record_id": f"source-{index}",
+                "transaction_id": "transaction-1",
+            }
+        ]
+        for index, requirement in enumerate(required)
+    }
+    case = NS(
+        id="product-inconclusive-case",
+        evidence_completeness=0,
+        investigation_status="",
+        status="",
+        total_exception_amount=Decimal("50"),
+        currency="USD",
+    )
+    exception = NS(
+        id="product-inconclusive-exception",
+        exception_type="SKU_NOT_FOUND",
+        exception_amount=Decimal("50"),
+    )
+    db = FakeDb()
+
+    recommendation = nimbus.investigate(
+        db,
+        case,
+        [exception],
+        evidence,
+        narrative=(
+            "Product absence remains inconclusive because the source Product code and "
+            "sale-date status have not been verified."
+        ),
+        evidence_findings=[
+            {
+                "cause": "Product missing from the Product table",
+                "verdict": "inconclusive",
+                "reasoning": "The ERP snapshot does not establish Product status on the sale date.",
+                "cited_ids": ["source-1"],
+                "producer": "specialist:item_master",
+            }
+        ],
+    )
+
+    finding = next(row for row in db.added if isinstance(row, nimbus.Finding))
+    assert case.investigation_status == "Ready for Decision"
+    assert finding.finding_type == "Evidence Summary"
+    assert finding.confidence == "Not assessed"
+    assert "2 linked evidence items covering 50" in finding.conclusion
+    assert "inconclusive" in finding.supporting_rationale
+    assert recommendation.confidence == "Low"
 
 
 def test_completed_investigation_audit_links_exact_agent_run_and_recommendation(monkeypatch):

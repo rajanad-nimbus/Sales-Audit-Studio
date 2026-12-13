@@ -103,8 +103,8 @@ export function EvaluationPanel({ mode }: { mode: AgentMode }) {
         <Alert tone="info">
           These results cover the selected period.{' '}
           {mode.state === 'no_key'
-            ? 'No model provider is configured now; earlier model-assisted runs may still appear.'
-            : 'LLM investigations are off now; earlier model-assisted runs may still appear.'}
+            ? 'AI assistance is unavailable now; earlier AI-assisted runs may still appear.'
+            : 'AI investigations are off now; earlier AI-assisted runs may still appear.'}
         </Alert>
       )}
       <div className="ag-evaluation-metrics">

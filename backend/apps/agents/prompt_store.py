@@ -1,6 +1,6 @@
 """Versioned storage for agent prompts. The YAML files are the built-in defaults that seed version 1;
-after that the database is the source. A change never takes effect directly: an administrator proposes it
-with a reason, and a different administrator approves it. Approval creates a new version or restores one."""
+after that the database is the source. A change never takes effect directly: an IT Admin proposes it
+with a reason, and a different IT Admin approves it. Approval creates a new version or restores one."""
 
 import uuid
 from datetime import UTC, datetime
@@ -272,10 +272,10 @@ async def _get(db: AsyncSession, proposal_id: str) -> PromptProposal:
 
 
 async def approve(db: AsyncSession, proposal_id: str, user: str, note: str = "") -> dict:
-    """A different administrator approves: the change takes effect for the agents now."""
+    """A different IT Admin approves: the change takes effect for the agents now."""
     proposal = await _get(db, proposal_id)
     if proposal.proposed_by == user:
-        raise NotAllowed("A different administrator must approve a change you proposed")
+        raise NotAllowed("A different IT Admin must approve a change you proposed")
     name = proposal.name
     current = await _active(db, name)
     if (current.version if current else None) != proposal.base_version:
@@ -341,7 +341,7 @@ async def approve(db: AsyncSession, proposal_id: str, user: str, note: str = "")
 
 
 async def reject(db: AsyncSession, proposal_id: str, user: str, note: str) -> dict:
-    """Another administrator declines the change, with a reason the proposer can act on."""
+    """Another IT Admin declines the change, with a reason the proposer can act on."""
     note = note.strip()
     if len(note) < 10:
         raise ValueError("Give a reason of at least 10 characters")

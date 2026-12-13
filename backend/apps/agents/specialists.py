@@ -356,7 +356,25 @@ async def investigate_for_case(
     configured = set(enabled_tools) if enabled_tools is not None else None
     reports = []
     budgeted_cost_usd = 0.0
+    provider_pause_reason = None
+    provider_deferred_exception_types = []
     for specialist, relevant_types in selected:
+        if provider_pause_reason:
+            provider_deferred_exception_types.extend(relevant_types)
+            reports.append(
+                {
+                    "specialist": specialist.key,
+                    "label": specialist.label,
+                    "exception_types": list(relevant_types),
+                    "status": "Deferred after provider rate limit",
+                    "result": None,
+                    "trace": {
+                        "tool_calls": [],
+                        "deferred_reason": provider_pause_reason,
+                    },
+                }
+            )
+            continue
         allowed = set(specialist.tools)
         if configured is not None:
             allowed &= configured
@@ -413,6 +431,9 @@ async def investigate_for_case(
             )
             continue
         result = outcome.get("result")
+        trace = outcome.get("trace") or {}
+        if trace.get("failure_code") == "provider_rate_limit":
+            provider_pause_reason = "provider_rate_limit"
         reports.append(
             {
                 "specialist": specialist.key,
@@ -420,13 +441,15 @@ async def investigate_for_case(
                 "exception_types": list(relevant_types),
                 "status": "Completed" if result else "Agent returned no grounded result",
                 "result": result,
-                "trace": outcome.get("trace") or {},
+                "trace": trace,
             }
         )
     return {
         "reports": reports,
         "deferred_exception_types": list(deferred),
         "deferred_specialist_reviews": list(deferred_specialist_reviews),
+        "provider_pause_reason": provider_pause_reason,
+        "provider_deferred_exception_types": list(dict.fromkeys(provider_deferred_exception_types)),
         "budgeted_cost_usd": round(budgeted_cost_usd, 6),
     }
 
@@ -449,6 +472,16 @@ def render_reports(plan: dict) -> str:
                 f"{SPECIALIST_BY_KEY[item['specialist']].label} ({', '.join(item['exception_types'])})"
                 for item in plan["deferred_specialist_reviews"]
             )
+        )
+    if plan.get("provider_pause_reason") == "provider_rate_limit":
+        deferred_types = plan.get("provider_deferred_exception_types") or []
+        scope = (
+            f" Remaining exception types: {', '.join(deferred_types)}." if deferred_types else ""
+        )
+        lines.append(
+            "AI reviews stopped after a provider rate limit; deterministic checks remain active, "
+            "but no model conclusion is available for the deferred review."
+            + scope
         )
     return "\n".join(lines)
 

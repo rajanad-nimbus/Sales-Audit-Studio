@@ -213,7 +213,7 @@ def test_invalid_unchanged_and_unknown_requests_are_rejected():
     with_api(scenario)
 
 
-def test_only_an_administrator_may_propose_or_decide_but_others_may_read():
+def test_sales_auditor_may_read_prompts_but_cannot_propose_or_decide():
     async def scenario(client, who, sessions):
         pid = (await propose(client)).json()["id"]
         who["role"] = "analyst"
@@ -223,5 +223,31 @@ def test_only_an_administrator_may_propose_or_decide_but_others_may_read():
         assert (
             await client.post(f"/api/agent/prompts/proposals/{pid}/approve", json={})
         ).status_code == 403
+
+    with_api(scenario)
+
+
+
+
+def test_two_it_admins_can_change_prompts_but_finance_cannot():
+    async def scenario(client, who, sessions):
+        who["role"] = "it"
+        proposed = await propose(client)
+        assert proposed.status_code == 200
+        proposal_id = proposed.json()["id"]
+
+        who["role"] = "finance"
+        denied = await client.post(
+            f"/api/agent/prompts/proposals/{proposal_id}/approve", json={}
+        )
+        assert denied.status_code == 403
+
+        who.update(role="it", name="second-it-admin")
+        approved = await client.post(
+            f"/api/agent/prompts/proposals/{proposal_id}/approve", json={}
+        )
+        assert approved.status_code == 200
+        assert approved.json()["active_version"] == 2
+        assert approved.json()["proposals"][0]["decided_by"] == "second-it-admin@example.test"
 
     with_api(scenario)

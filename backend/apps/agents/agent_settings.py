@@ -1,4 +1,4 @@
-"""Agent settings an admin may change at runtime. Environment variables are the defaults; stored values override.
+"""Agent settings IT Admin may change at runtime. Environment variables are the defaults; stored values override.
 
 Deliberately NOT settable here: autonomy limits, policy thresholds, roles. Those remain code/config changes.
 """

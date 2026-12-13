@@ -448,7 +448,7 @@ async def flag_if_losing(db, rule: JudgmentRule, settings: dict) -> bool:
 
 HANDOFF = ("Escalation", "Manual Review", "Route to specialist team")
 # A recommendation in one of these states is the agent saying it is not ready; a rule never talks it out of that.
-NOT_READY = ("Request Evidence", "Escalation")
+NOT_READY = ("Awaiting Source Data", "Request Evidence", "Escalation")
 
 
 async def apply_to_recommendation(

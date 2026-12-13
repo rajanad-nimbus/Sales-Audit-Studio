@@ -8,6 +8,7 @@ The agent never sets confidence, disposition or authority; those stay determinis
 import asyncio
 import json
 import os
+import time
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 
@@ -15,7 +16,7 @@ from apps.agents import agent_settings, prompts
 from apps.agents.agent_tools import TOOL_SPECS, EvidenceTools, dumps
 
 DEFAULT_MODEL = "claude-sonnet-5-5"
-MAX_RATE_LIMIT_RETRIES_PER_REQUEST = 1
+MAX_TRANSIENT_RETRIES_PER_REQUEST = 1
 MAX_RETRY_AFTER_SECONDS = 30
 
 
@@ -49,6 +50,46 @@ def _rate_limit_retry_delay(error: Exception) -> float | None:
     return delay
 
 
+def _provider_retry_reason(error: Exception) -> str | None:
+    """Retry only provider failures that are likely to clear without changing the request."""
+    status = _provider_status(error)
+    if status == 429:
+        return "provider_rate_limit"
+    if status == 408 or (status is not None and 500 <= status <= 599):
+        return "provider_unavailable"
+
+    class_names = {base.__name__ for base in type(error).__mro__}
+    if isinstance(error, (TimeoutError, asyncio.TimeoutError)) or class_names.intersection(
+        {"APITimeoutError", "TimeoutException", "ConnectTimeout", "ReadTimeout", "WriteTimeout"}
+    ):
+        return "timeout"
+    if isinstance(error, ConnectionError) or class_names.intersection(
+        {
+            "APIConnectionError",
+            "ConnectError",
+            "NetworkError",
+            "ReadError",
+            "RemoteProtocolError",
+            "WriteError",
+        }
+    ):
+        return "provider_unavailable"
+    return None
+
+
+def _provider_retry_delay(error: Exception) -> float | None:
+    """Honor a bounded Retry-After value, otherwise use one short retry for transient errors."""
+    delay = _rate_limit_retry_delay(error)
+    if delay is not None:
+        return delay
+    response = getattr(error, "response", None)
+    headers = getattr(response, "headers", None)
+    retry_after = getattr(error, "retry_after", None)
+    if retry_after is None and headers is not None:
+        retry_after = headers.get("retry-after")
+    return None if retry_after is not None else 1.0
+
+
 def safe_failure_diagnostics(error: Exception) -> dict:
     """Return actionable provider failure metadata without storing raw exception text."""
     error_type = type(error).__name__
@@ -56,7 +97,9 @@ def safe_failure_diagnostics(error: Exception) -> dict:
     subtype = getattr(error, "subtype", None)
     terminal_reason = getattr(error, "terminal_reason", None)
 
-    if isinstance(error, (TimeoutError, asyncio.TimeoutError)):
+    if isinstance(error, (TimeoutError, asyncio.TimeoutError)) or _provider_retry_reason(
+        error
+    ) == "timeout":
         code = "timeout"
         summary = "Investigation timed out before findings were returned. Retry after checking agent service health."
     elif status in (401, 403):
@@ -67,6 +110,9 @@ def safe_failure_diagnostics(error: Exception) -> dict:
         summary = (
             "Agent provider rate limit reached (HTTP 429); no findings were returned. Retry later."
         )
+    elif status == 408:
+        code = "provider_unavailable"
+        summary = "Agent provider request timed out (HTTP 408); no findings were returned. Retry later."
     elif status is not None and status >= 500:
         code = "provider_unavailable"
         summary = f"Agent provider returned a service error (HTTP {status}); no findings were returned. Retry after service recovers."
@@ -79,6 +125,9 @@ def safe_failure_diagnostics(error: Exception) -> dict:
     elif error_type == "ResultError" or terminal_reason == "api_error":
         code = "provider_error"
         summary = "Agent provider ended the run before findings were submitted. Retry or review agent service health."
+    elif _provider_retry_reason(error) == "provider_unavailable":
+        code = "provider_unavailable"
+        summary = "Agent provider connection failed before findings were returned. Retry after checking agent service health."
     else:
         code = "runtime_error"
         summary = "Agent runtime stopped before findings were returned. Retry or review agent service health."
@@ -162,7 +211,7 @@ def _product_source_code_mismatches(
         while pending:
             current = pending.pop()
             if isinstance(current, list):
-                pending.extend(current[:20])
+                pending.extend(current)
             elif isinstance(current, dict):
                 for key, nested in current.items():
                     normalized_key = str(key).lower()
@@ -177,6 +226,20 @@ def _product_source_code_mismatches(
                         "items",
                         "line",
                         "lines",
+                        "line_item",
+                        "line_items",
+                        "sale_line",
+                        "sale_lines",
+                        "sales_lines",
+                        "transaction_line",
+                        "transaction_lines",
+                        "transaction",
+                        "transaction_detail",
+                        "transaction_details",
+                        "receipt",
+                        "order",
+                        "receipt_line",
+                        "receipt_lines",
                         "product",
                         "products",
                         "details",
@@ -241,6 +304,8 @@ def _product_source_code_mismatches(
                         "normalized_code": normalized_code,
                         "source_record_id": source_id,
                         "transaction_line_ids": line_ids,
+                        "source_code_present": normalized_code.casefold()
+                        in {code.casefold() for code in source_codes},
                     }
                 )
                 continue
@@ -288,7 +353,17 @@ def validate(
             h["verdict"] = "inconclusive"
             h["reasoning"] = f"[ungrounded: no valid citations] {h.get('reasoning', '')}"
 
-    catalog = item_catalog_lookup or {}
+    has_product_hypothesis = any(
+        any(
+            term in str(hypothesis.get("cause", "")).casefold()
+            for term in ("product", "item", "sku", "catalog")
+        )
+        for hypothesis in result.get("hypotheses", [])
+    )
+    # Product catalog checks can be present as supporting context for many case types. They
+    # must not replace a Register, Tender, or other case summary unless the agent actually
+    # submitted a Product/Item hypothesis for this investigation.
+    catalog = (item_catalog_lookup or {}) if has_product_hypothesis else {}
     late_active_items = [
         item
         for item in catalog.get("items", [])
@@ -566,6 +641,9 @@ def validate(
             for check in source_code_unverified
             for identifier in [check["source_record_id"], *check["transaction_line_ids"]]
         }
+        source_code_present_but_unlinked = any(
+            check.get("source_code_present") is True for check in source_code_unverified
+        )
         for hypothesis in result["hypotheses"]:
             cause = str(hypothesis.get("cause", "")).casefold()
             broad_product_absence = (
@@ -575,23 +653,38 @@ def validate(
             )
             if broad_product_absence and hypothesis.get("verdict") == "supported":
                 hypothesis["verdict"] = "inconclusive"
-                hypothesis["reasoning"] = (
-                    "The Product lookup covers the normalized transaction code, but the linked source "
-                    "Product code was not verified from a complete payload. Product setup or line "
-                    "correction remains unverified until complete source detail and the approved mapping "
-                    "are available."
-                )
+                if source_code_present_but_unlinked:
+                    hypothesis["reasoning"] = (
+                        "The linked POS payload contains the normalized Product code, but it contains "
+                        "multiple Product codes and the source line cannot be tied to the affected "
+                        "transaction line. Product setup or line correction remains unverified until "
+                        "line-level source mapping is confirmed."
+                    )
+                else:
+                    hypothesis["reasoning"] = (
+                        "The Product lookup covers the normalized transaction code, but the linked source "
+                        "Product code was not verified from a complete payload. Product setup or line "
+                        "correction remains unverified until complete source detail and the approved mapping "
+                        "are available."
+                    )
                 hypothesis["cited_ids"] = [
                     cited_id
                     for cited_id in hypothesis.get("cited_ids", [])
                     if cited_id in relevant_ids
                 ]
         if not (validity_separated or incomplete_catalog_absence or downgraded):
-            result["summary"] = (
-                "Product absence remains inconclusive because the linked source code was not verified "
-                "against normalized transaction detail. Keep setup or correction unverified until a "
-                "complete source payload is available and the approved mapping is confirmed."
-            )
+            if source_code_present_but_unlinked:
+                result["summary"] = (
+                    "The linked POS payload contains the normalized Product code, but the source line "
+                    "cannot be tied to the affected transaction line. Keep setup or correction unverified "
+                    "until line-level source mapping is confirmed."
+                )
+            else:
+                result["summary"] = (
+                    "Product absence remains inconclusive because the linked source code was not verified "
+                    "against normalized transaction detail. Keep setup or correction unverified until a "
+                    "complete source payload is available and the approved mapping is confirmed."
+                )
     result["rejected_citations"] = bad
     return result
 
@@ -1063,14 +1156,21 @@ async def run_via_sdk(
                 ):
                     trace.update(safe_failure_diagnostics(m))
         if (
-            trace.get("api_error_status") == 429
+            trace.get("failure_code")
+            in {"timeout", "provider_rate_limit", "provider_unavailable"}
             and not trace["tool_calls"]
         ):
-            # The SDK can report an API failure as a terminal ResultMessage instead
-            # of raising. Convert only a pre-evidence 429 into the same bounded
-            # retry path used for raised provider errors.
-            error = RuntimeError("Provider rate limit")
-            error.api_error_status = 429
+            # The SDK can report transient API failures as terminal ResultMessages
+            # instead of raising. Convert only pre-evidence failures into the same
+            # bounded retry path used for raised provider errors.
+            status = trace.get("api_error_status")
+            if isinstance(status, int) and status >= 100:
+                error = RuntimeError("Transient provider service failure")
+                error.status_code = status
+            elif trace.get("failure_code") == "timeout":
+                error = TimeoutError("Transient provider timeout")
+            else:
+                error = ConnectionError("Transient provider connection failure")
             raise error
         return captured.get("result")
 
@@ -1088,10 +1188,11 @@ async def run_via_sdk(
                 result = await asyncio.wait_for(loop(), remaining)
                 break
             except Exception as exc:
+                retry_reason = _provider_retry_reason(exc)
                 delay = (
-                    _rate_limit_retry_delay(exc)
-                    if _provider_status(exc) == 429
-                    and retry_count < MAX_RATE_LIMIT_RETRIES_PER_REQUEST
+                    _provider_retry_delay(exc)
+                    if retry_reason
+                    and retry_count < MAX_TRANSIENT_RETRIES_PER_REQUEST
                     and not trace["tool_calls"]
                     else None
                 )
@@ -1102,7 +1203,7 @@ async def run_via_sdk(
                     {
                         "turn": 1,
                         "retry": retry_count + 1,
-                        "reason": "provider_rate_limit",
+                        "reason": retry_reason,
                         "wait_seconds": delay,
                     }
                 )
@@ -1131,7 +1232,7 @@ async def _messages_api_loop(
         "investigator_max_output_tokens"
     )
     for turn in range(1, max_turns + 1):
-        for retry in range(MAX_RATE_LIMIT_RETRIES_PER_REQUEST + 1):
+        for retry in range(MAX_TRANSIENT_RETRIES_PER_REQUEST + 1):
             try:
                 msg = await client.messages.create(
                     model=model,
@@ -1142,10 +1243,10 @@ async def _messages_api_loop(
                 )
                 break
             except Exception as exc:
+                retry_reason = _provider_retry_reason(exc)
                 delay = (
-                    _rate_limit_retry_delay(exc)
-                    if _provider_status(exc) == 429
-                    and retry < MAX_RATE_LIMIT_RETRIES_PER_REQUEST
+                    _provider_retry_delay(exc)
+                    if retry_reason and retry < MAX_TRANSIENT_RETRIES_PER_REQUEST
                     else None
                 )
                 if delay is None:
@@ -1154,7 +1255,7 @@ async def _messages_api_loop(
                     {
                         "turn": turn,
                         "retry": retry + 1,
-                        "reason": "provider_rate_limit",
+                        "reason": retry_reason,
                         "wait_seconds": delay,
                     }
                 )
@@ -1311,11 +1412,13 @@ async def run(
 
     Prefers the Claude Agent SDK (Claude Code OAuth token); falls back to the Messages API with an API key.
     """
+    started_at = time.monotonic()
     key = os.getenv("ANTHROPIC_API_KEY")
     owns_client = False
     sdk_outcome = None
     if client is None:
         if os.getenv("CLAUDE_CODE_OAUTH_TOKEN"):
+            sdk_started_at = time.monotonic()
             sdk_outcome = await run_via_sdk(
                 db,
                 case,
@@ -1330,11 +1433,16 @@ async def run(
                 max_cost_usd=max_cost_usd,
                 max_turns=max_turns,
             )
+            if sdk_outcome and isinstance(sdk_outcome.get("trace"), dict):
+                sdk_outcome["trace"]["latency_ms"] = round(
+                    (time.monotonic() - sdk_started_at) * 1000
+                )
             if sdk_outcome and (sdk_outcome["result"] or not key):
                 sdk_outcome["trace"].setdefault(
                     "provider_attempts",
                     [_provider_attempt("claude-agent-sdk", sdk_outcome)],
                 )
+                sdk_outcome["trace"]["latency_ms"] = round((time.monotonic() - started_at) * 1000)
                 return sdk_outcome
             # The SDK had no findings; use the Messages API when an API key is available.
         if not key:
@@ -1344,6 +1452,7 @@ async def run(
         client = anthropic.AsyncAnthropic(api_key=key)
         owns_client = True
 
+    api_started_at = time.monotonic()
     outcome = await _run_with_messages_api(
         db,
         case,
@@ -1360,6 +1469,8 @@ async def run(
         max_output_tokens,
         max_turns,
     )
+    if outcome and isinstance(outcome.get("trace"), dict):
+        outcome["trace"]["latency_ms"] = round((time.monotonic() - api_started_at) * 1000)
     if outcome and sdk_outcome:
         sdk_trace = sdk_outcome.get("trace") or {}
         api_trace = outcome.get("trace") or {}
@@ -1381,6 +1492,8 @@ async def run(
                     _provider_attempt("messages-api", outcome),
                 ],
             }
+    if outcome and isinstance(outcome.get("trace"), dict):
+        outcome["trace"]["latency_ms"] = round((time.monotonic() - started_at) * 1000)
     return outcome
 
 

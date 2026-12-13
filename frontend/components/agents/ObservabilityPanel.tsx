@@ -5,6 +5,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { actorLabel, ago } from '@/lib/activityUtil';
 import { formatDateTime, formatNumber } from '@/lib/preferences';
+import { hypothesisStatusLabel } from '@/lib/agentHypotheses';
+import { genericAuditTerms, humanizeKey } from '@/lib/humanize';
+import { useMe } from '@/components/MeProvider';
 import {
   Alert,
   Badge,
@@ -28,9 +31,42 @@ const RANGES = [
 ];
 const agentLabel = actorLabel;
 const usd = (v: number) => `$${v.toFixed(2)}`;
+const durationLabel = (ms: number) => {
+  if (ms < 1000) return `${Math.round(ms)} ms`;
+  const seconds = Math.round(ms / 1000);
+  return seconds >= 60
+    ? `${Math.floor(seconds / 60)}m ${seconds % 60}s`
+    : `${(ms / 1000).toFixed(1)}s`;
+};
 const tokens = (b: Bucket) => formatNumber(b.input_tokens + b.output_tokens);
 const recordCount = (count?: number) =>
   count == null ? 'Count unavailable' : `${formatNumber(count)} record${count === 1 ? '' : 's'}`;
+const AGENT_CHECK_LABELS: Record<string, string> = {
+  list_related_cases: 'Check related cases',
+  list_transactions: 'Find transactions',
+  get_source_record: 'Read source record',
+  list_transaction_details: 'Check transaction details',
+  lookup_item_catalog: 'Check Product records',
+  lookup_tax_code_references: 'Check Tax references',
+  lookup_tender_references: 'Check Tender references',
+  lookup_register_cashier_references: 'Check Register and Cashier references',
+  lookup_store_references: 'Check Store references',
+  list_control_manifests: 'Check POS control totals',
+  list_shopify_day_totals: 'Check online order totals',
+  list_shopify_order_revisions: 'Review online order revisions',
+  list_related_shopify_decisions: 'Check prior Finance decisions',
+  list_connector_logs: 'Review source sync activity',
+  list_bank_settlement_records: 'Compare settlement and deposit records',
+  list_configured_rule_definitions: 'Check applied total rules',
+  list_configured_transaction_rule_context: 'Check transaction rule context',
+  list_register_events: 'Review register events',
+  get_store_day_totals: 'Review Store Day totals',
+  list_audited_totals_exports: 'Check audited-total exports',
+  get_store_day: 'Check Store Day details',
+  lookup_ontology: 'Look up approved business guidance',
+};
+const agentCheckLabel = (tool: string) =>
+  AGENT_CHECK_LABELS[tool] ?? genericAuditTerms(humanizeKey(tool));
 const runOutcome = (run: RunDetail) => {
   if (run.agent === 'nimbus-assistant')
     return run.summary ? 'Answer returned' : 'No answer returned';
@@ -59,14 +95,86 @@ const runOutcome = (run: RunDetail) => {
   }
   return run.ok ? 'No grounded finding' : 'No finding returned';
 };
+const FAILURE_LABELS: Record<string, string> = {
+  max_turns: 'Max turns',
+  timeout: 'Timed out',
+  provider_auth: 'Provider authorization',
+  provider_rate_limit: 'Provider rate limit',
+  provider_unavailable: 'Provider unavailable',
+  provider_request: 'Provider request rejected',
+  provider_error: 'Provider error',
+  turn_limit: 'Turn limit',
+  runtime_error: 'Runtime error',
+  investigation_runtime_error: 'Investigation runtime error',
+};
+const RUN_SOURCE_LABELS: Record<string, string> = {
+  manual: 'Case detail',
+  bulk_action: 'Action Center',
+  automatic_batch: 'Automatic batch',
+  assistant_chat: 'Assistant chat',
+  not_recorded: 'Not recorded',
+};
+const runSourceLabel = (source?: string) => (source && RUN_SOURCE_LABELS[source]) || 'Not recorded';
+const PROVIDER_RETRY_LABELS: Record<string, string> = {
+  provider_rate_limit: 'rate limit',
+  provider_unavailable: 'temporary provider failure',
+  timeout: 'timeout',
+};
 const terminalReasonLabel = (reason: string) =>
+  FAILURE_LABELS[reason] ??
   reason
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .replace(/_/g, ' ')
     .replace(/^\w/, (letter) => letter.toUpperCase());
 
+function recommendationFor(data: Observability | null) {
+  if (!data) return null;
+  const unrecordedRuns =
+    data.by_source?.find((source) => source.run_source === 'not_recorded')?.runs ?? 0;
+  const provenanceGuidance = unrecordedRuns
+    ? `${formatNumber(unrecordedRuns)} run${unrecordedRuns === 1 ? '' : 's'} have no recorded trigger; verify source logging for new investigations.`
+    : '';
+  if (data.totals.failed < 1 || data.failure_reasons.length === 0) {
+    return provenanceGuidance ? { title: 'Recommended next step', text: provenanceGuidance } : null;
+  }
+  const counts = new Map(data.failure_reasons.map(({ reason, count }) => [reason, count]));
+  const providerFailures = [
+    'provider_rate_limit',
+    'provider_unavailable',
+    'provider_error',
+    'provider_auth',
+    'provider_request',
+    'timeout',
+  ].reduce((sum, reason) => sum + (counts.get(reason) ?? 0), 0);
+  if (providerFailures > 0) {
+    const rateLimited = counts.get('provider_rate_limit') ?? 0;
+    const failedRuns = `${formatNumber(data.totals.failed)} failed run${data.totals.failed === 1 ? '' : 's'}`;
+    const rateLimitedRuns = `${formatNumber(rateLimited)} run${rateLimited === 1 ? '' : 's'}`;
+    const providerFailedRuns = `${formatNumber(providerFailures)} run${providerFailures === 1 ? '' : 's'}`;
+    const cause = rateLimited
+      ? `Rate limits affected ${rateLimitedRuns} of ${failedRuns}. `
+      : `Provider failures affected ${providerFailedRuns}. `;
+    return {
+      title: 'Recommended next step',
+      text: `${cause}Have the IT Admin check provider quota, rate limits, and service health; review affected cases and retry after recovery.${provenanceGuidance ? ` ${provenanceGuidance}` : ''}`,
+    };
+  }
+  if ((counts.get('turn_limit') ?? 0) + (counts.get('max_turns') ?? 0) > 0) {
+    return {
+      title: 'Recommended next step',
+      text: `Review the failed run trace and its evidence steps before changing turn limits or retrying.${provenanceGuidance ? ` ${provenanceGuidance}` : ''}`,
+    };
+  }
+  return {
+    title: 'Recommended next step',
+    text: `Review failed run traces before retrying. A failed run is not a validated case conclusion.${provenanceGuidance ? ` ${provenanceGuidance}` : ''}`,
+  };
+}
+
 /** What the agents did: runs, execution status, cost, tools used, why runs failed, and every recent run with its trace. */
 export function ObservabilityPanel() {
+  const { me } = useMe();
+  const canSeeFailureType = me?.role === 'it' || me?.role === 'admin';
   const [days, setDays] = useState('14');
   const [data, setData] = useState<Observability | null>(null);
   const [loading, setLoading] = useState(false);
@@ -240,6 +348,7 @@ export function ObservabilityPanel() {
       </p>
     );
   const t = data?.totals;
+  const recommendation = recommendationFor(data);
   return (
     <div className="ag-stack">
       <div className="ag-toolbar">
@@ -256,6 +365,11 @@ export function ObservabilityPanel() {
           }
         >
           {error}
+        </Alert>
+      )}
+      {recommendation && (
+        <Alert tone="warning">
+          <strong>{recommendation.title}:</strong> {recommendation.text}
         </Alert>
       )}
       <MetricGrid>
@@ -282,6 +396,33 @@ export function ObservabilityPanel() {
             failed: d.failed,
           }))}
         />
+        <DataTable
+          className="ag-daily-runs"
+          columns={[
+            { key: 'date', header: 'Business date', primary: true, render: (r) => r.date },
+            {
+              key: 'completed',
+              header: 'Completed',
+              numeric: true,
+              render: (r) => formatNumber(r.runs - r.failed),
+            },
+            {
+              key: 'failed',
+              header: 'Failed',
+              numeric: true,
+              render: (r) => formatNumber(r.failed),
+            },
+            {
+              key: 'runs',
+              header: 'Total runs',
+              numeric: true,
+              render: (r) => formatNumber(r.runs),
+            },
+          ]}
+          rows={data?.by_day ?? null}
+          rowKey={(r) => r.date}
+          emptyTitle="No runs in this period"
+        />
       </Card>
       <div className="ag-grid">
         <DataTable
@@ -290,6 +431,16 @@ export function ObservabilityPanel() {
           rowKey={(r) => r.agent}
           emptyTitle="No runs yet"
         />
+        {!!data?.by_source?.length && (
+          <DataTable
+            columns={bucketCols<Bucket & { run_source: string }>('Run trigger', (r) =>
+              runSourceLabel(r.run_source)
+            )}
+            rows={data.by_source}
+            rowKey={(r) => r.run_source}
+            emptyTitle="No runs yet"
+          />
+        )}
         <DataTable
           columns={bucketCols<Bucket & { model: string }>('Model', (r) => r.model)}
           rows={data?.by_model ?? null}
@@ -300,9 +451,9 @@ export function ObservabilityPanel() {
           columns={[
             {
               key: 'tool',
-              header: 'Evidence tool',
+              header: 'Agent check',
               primary: true,
-              render: (r) => r.tool.replace(/_/g, ' '),
+              render: (r) => agentCheckLabel(r.tool),
             },
             { key: 'calls', header: 'Calls', numeric: true, render: (r) => r.calls },
             { key: 'failed', header: 'Failed', numeric: true, render: (r) => r.failed ?? 0 },
@@ -362,7 +513,7 @@ export function ObservabilityPanel() {
         <Drawer
           title={
             selectedRun.case_number
-              ? `Run on case ${selectedRun.case_number}`
+              ? `Agent run · ${selectedRun.case_number}`
               : `Agent run · ${formatDateTime(selectedRun.at)}`
           }
           onClose={closeRun}
@@ -390,9 +541,11 @@ export function ObservabilityPanel() {
                 <Badge variant={run.hypotheses.length > 0 ? 'info' : 'secondary'}>
                   {runOutcome(run)}
                 </Badge>{' '}
-                {agentLabel(run.agent)} · {run.model ?? 'unknown model'} ·{' '}
+                {agentLabel(run.agent)} · {run.model ?? 'unknown model'} · Started from:{' '}
+                {run.run_source ? runSourceLabel(run.run_source) : 'Trigger not recorded'} ·{' '}
                 <time dateTime={run.at}>{formatDateTime(run.at)}</time> ·{' '}
                 {run.turns == null ? 'Turns not recorded' : `${run.turns} turns`} ·{' '}
+                {run.latency_ms != null ? `Duration ${durationLabel(run.latency_ms)} · ` : ''}
                 {run.usage_recorded === false
                   ? 'Token usage not recorded'
                   : `${formatNumber(run.input_tokens + run.output_tokens)} tokens`}
@@ -417,6 +570,15 @@ export function ObservabilityPanel() {
               )}
               {run.error && !run.failure_summary && <Alert tone="error">{run.error}</Alert>}
               {run.failure_summary && <Alert tone="warning">{run.failure_summary}</Alert>}
+              {(run.failure_phase || (canSeeFailureType && run.failure_type)) && (
+                <p>
+                  Failure context
+                  {run.failure_phase
+                    ? ` · ${run.failure_phase === 'initial_investigation' ? 'Initial investigation' : 'Evidence recheck'}`
+                    : ''}
+                  {canSeeFailureType && run.failure_type ? ` · ${run.failure_type}` : ''}
+                </p>
+              )}
               {run.terminal_reason && !run.ok && (
                 <p>Stopped: {terminalReasonLabel(run.terminal_reason)}</p>
               )}
@@ -450,7 +612,7 @@ export function ObservabilityPanel() {
                                 ? 'Findings returned'
                                 : attempt.failure_summary
                                   ? 'Failed before findings'
-                                  : 'No structured finding'}
+                                  : 'No conclusion'}
                             </td>
                             <td className="num">{attempt.tool_calls}</td>
                             <td>
@@ -470,13 +632,13 @@ export function ObservabilityPanel() {
               ) : null}
               {run.provider_retries?.length ? (
                 <section aria-label="Provider retries">
-                  <h3>Rate limit retries</h3>
+                  <h3>Provider retries</h3>
                   <ul>
                     {run.provider_retries.map((retry, index) => (
                       <li key={`${retry.turn}-${retry.retry}-${index}`}>
-                        {retry.provider ? `${retry.provider}: ` : ''}Turn {retry.turn}: retried once
-                        after {retry.wait_seconds} second
-                        {retry.wait_seconds === 1 ? '' : 's'}.
+                        {retry.provider ? `${retry.provider}: ` : ''}Turn {retry.turn}: retried
+                        after {retry.wait_seconds} second{retry.wait_seconds === 1 ? '' : 's'} for a{' '}
+                        {PROVIDER_RETRY_LABELS[retry.reason] ?? 'transient provider failure'}.
                       </li>
                     ))}
                   </ul>
@@ -494,7 +656,7 @@ export function ObservabilityPanel() {
                   <ul>
                     {run.hypotheses.map((h, i) => (
                       <li key={i}>
-                        <b>{h.cause}</b> — {h.verdict}. {h.reasoning}
+                        <b>{hypothesisStatusLabel(h.verdict, h.cause)}</b>. {h.reasoning}
                         {h.cited_ids?.length ? (
                           <p>
                             Evidence:{' '}
@@ -515,7 +677,7 @@ export function ObservabilityPanel() {
               )}
               {run.missing_evidence.length > 0 && (
                 <>
-                  <h3>Evidence it could not find</h3>
+                  <h3>Source data gaps</h3>
                   <ul>
                     {run.missing_evidence.map((m) => (
                       <li key={m}>{m}</li>
@@ -530,7 +692,7 @@ export function ObservabilityPanel() {
                     <thead>
                       <tr>
                         <th scope="col">Step</th>
-                        <th scope="col">Evidence check</th>
+                        <th scope="col">Agent check</th>
                         <th scope="col">Lookup scope</th>
                         <th scope="col">Outcome</th>
                       </tr>
@@ -539,20 +701,26 @@ export function ObservabilityPanel() {
                       {run.tool_trace.map((c, i) => (
                         <tr key={`${c.tool ?? 'tool'}-${i}`}>
                           <td className="ag-run-step-number">{i + 1}</td>
-                          <th scope="row">{(c.tool ?? 'tool').replace(/_/g, ' ')}</th>
+                          <th scope="row">
+                            {c.tool ? agentCheckLabel(c.tool) : 'Agent check unavailable'}
+                          </th>
                           <td>{c.input_summary ?? 'Lookup inputs not recorded'}</td>
                           <td>
                             <Badge
                               variant={
                                 c.status === 'completed'
-                                  ? 'success'
+                                  ? c.truncated
+                                    ? 'warning'
+                                    : 'success'
                                   : c.status === 'failed'
                                     ? 'error'
                                     : 'warning'
                               }
                             >
                               {c.status === 'completed'
-                                ? 'Completed'
+                                ? c.truncated
+                                  ? 'Partial result'
+                                  : 'Completed'
                                 : c.status === 'failed'
                                   ? 'Failed'
                                   : 'Status unavailable'}
@@ -561,7 +729,9 @@ export function ObservabilityPanel() {
                               {c.status === 'failed'
                                 ? 'Lookup failed; no evidence was used.'
                                 : c.status === 'completed'
-                                  ? `${recordCount(c.records_returned)} · ${c.truncated ? 'Partial result' : 'Complete response'}`
+                                  ? c.truncated
+                                    ? `${recordCount(c.records_returned)} returned; result may be incomplete.`
+                                    : `${recordCount(c.records_returned)} · Complete response`
                                   : 'Result unavailable'}
                             </div>
                           </td>
@@ -576,11 +746,26 @@ export function ObservabilityPanel() {
               {Object.keys(run.prompt_versions).length > 0 && (
                 <>
                   <h3>Prompt versions in force</h3>
-                  <p className="hint">
-                    {Object.entries(run.prompt_versions)
-                      .map(([n, v]) => `${n} v${v}`)
-                      .join(' · ')}
-                  </p>
+                  <div className="table-scroll">
+                    <table className="data-table" aria-label="Prompt versions in force">
+                      <thead>
+                        <tr>
+                          <th scope="col">Prompt</th>
+                          <th scope="col">Version</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {Object.entries(run.prompt_versions)
+                          .sort(([left], [right]) => left.localeCompare(right))
+                          .map(([name, version]) => (
+                            <tr key={name}>
+                              <th scope="row">{genericAuditTerms(humanizeKey(name))}</th>
+                              <td>v{version}</td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </>
               )}
             </>

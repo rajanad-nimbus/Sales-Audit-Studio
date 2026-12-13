@@ -18,10 +18,10 @@ import {
 import type { AgentCfg, AgentConfig } from './types';
 
 type Kind = 'all' | 'llm' | 'rules';
-/** An agent is either LLM-based (it runs on a model) or rules-based (deterministic code, no model). */
+/** AI-assisted agents use a configured model; rules-based agents use configured checks. */
 const isLlm = (a: AgentCfg) => a.kind.startsWith('LLM');
 
-/** The agents are fixed. What an administrator can switch is the model each language-model agent runs on. */
+/** The agents are fixed. IT Admins can switch the model each language-model agent runs on. */
 const MODEL_AGENTS: [string, string, string][] = [
   ['model', 'Investigation agent', 'Tests candidate causes against case evidence.'],
   ['specialist_model', 'Domain specialists', 'Read-only reviewers for one area of the audit.'],
@@ -42,12 +42,14 @@ function guardrailLabel(item: string) {
 
 export function AgentOverview({
   cfg,
-  isAdmin,
+  canManage,
   onChanged,
+  onShowObservability,
 }: {
   cfg: AgentConfig;
-  isAdmin: boolean;
+  canManage: boolean;
   onChanged: () => void;
+  onShowObservability: () => void;
 }) {
   const toast = useToast();
   const [kind, setKind] = useState<Kind>('all');
@@ -77,10 +79,11 @@ export function AgentOverview({
           label="Automated events (24h)"
           value={cfg.agents.reduce((n, a) => n + a.events_24h, 0)}
         />
-        <MetricTile label="LLM runs · latest 200" value={cfg.agent_runs.recent} />
+        <MetricTile label="AI-assisted runs · latest 200" value={cfg.agent_runs.recent} />
         <MetricTile
           label="Failures · latest 200 runs"
           value={cfg.agent_runs.failed}
+          onClick={cfg.agent_runs.failed > 0 ? onShowObservability : undefined}
           detail={
             cfg.agent_runs.recent
               ? `${Math.round((cfg.agent_runs.failed / cfg.agent_runs.recent) * 100)}% of recent runs`
@@ -107,133 +110,132 @@ export function AgentOverview({
           onChange={setKind}
           options={[
             { value: 'all', label: `All agents (${cfg.agents.length})` },
-            { value: 'llm', label: `LLM-based (${llmCount})` },
-            { value: 'rules', label: `Rules-based (${cfg.agents.length - llmCount})` },
+            { value: 'llm', label: `AI-assisted (${llmCount})` },
+            { value: 'rules', label: `Rules-only (${cfg.agents.length - llmCount})` },
           ]}
         />
       </div>
       {rows.length ? (
-        <div className="ag-agent-list" aria-label="Agent roles and boundaries">
-          {rows.map((agent) => {
-            const limits = Object.entries(agent.limits);
-            return (
-              <article
-                className="ag-agent-card"
-                key={agent.actor}
-                aria-label={`${agent.name} agent profile`}
-              >
-                <header className="ag-agent-card-head">
-                  <div className="ag-agent-identity">
-                    <div className="ag-agent-name-row">
-                      <h2>{agent.name}</h2>
-                      <Badge variant={isLlm(agent) ? 'info' : 'secondary'}>
-                        {isLlm(agent)
-                          ? 'LLM-based'
-                          : agent.kind === 'Rules + optional narrative'
-                            ? 'Rules-based · optional narrative'
-                            : 'Rules-based'}
-                      </Badge>
-                    </div>
-                    <p>{roleSummary(agent.role)}</p>
-                  </div>
-                  <div className="ag-agent-status">
-                    <span>
-                      <small>{isLlm(agent) ? 'Model' : 'Automation'}</small>
-                      <b>
-                        {isLlm(agent)
-                          ? (agent.model ?? 'Not active')
-                          : agent.enabled
-                            ? 'On'
-                            : 'Off'}
-                      </b>
-                    </span>
-                    <span>
-                      <small>Events · 24h</small>
-                      <b>{formatNumber(agent.events_24h)}</b>
-                    </span>
-                    <span>
-                      <small>Last active</small>
-                      <b>{agent.last_active ? ago(agent.last_active) : 'No recorded activity'}</b>
-                    </span>
-                    <Link
-                      className="ac-link"
-                      href={`/audit?tab=agents&agent=${groupOf(agent.actor)}`}
-                    >
-                      View activity
-                    </Link>
-                  </div>
-                </header>
-
-                <div className="ag-agent-body">
-                  <div className="ag-agent-capabilities">
-                    <section aria-label={`${agent.name} responsibilities`}>
-                      <h3>Responsibilities</h3>
-                      <ul>
-                        {agent.can.length ? (
-                          agent.can.map((item) => <li key={item}>{item}</li>)
-                        ) : (
-                          <li>No listed actions</li>
-                        )}
-                      </ul>
-                    </section>
-                    <section aria-label={`${agent.name} guardrails`}>
-                      <h3>Guardrails</h3>
-                      <ul>
-                        {agent.cannot.length ? (
-                          agent.cannot.map((item) => <li key={item}>{guardrailLabel(item)}</li>)
-                        ) : (
-                          <li>No additional restrictions listed</li>
-                        )}
-                      </ul>
-                    </section>
-                  </div>
-
-                  <div className="ag-agent-runtime">
-                    <section aria-label={`${agent.name} execution and limits`}>
-                      <h3>Execution &amp; limits</h3>
-                      <p>
-                        {isLlm(agent) ? 'LLM agent' : 'Deterministic rules'}
-                        {agent.mode_note ? ` · ${agent.mode_note}` : ''}
-                      </p>
-                      {limits.length ? (
-                        <ul className="ag-limit-list">
-                          {limits.map(([key, value]) => (
-                            <li
-                              key={key}
-                              className={
-                                summarizeValue(value).length > 60 ? 'ag-limit-long' : undefined
-                              }
-                            >
-                              <span>{humanizeKey(key)}</span>
-                              <b>{summarizeValue(value)}</b>
-                            </li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <p>No additional run limits.</p>
-                      )}
-                    </section>
-                    <section aria-label={`${agent.name} tools`}>
-                      <h3>Tools</h3>
-                      {agent.tools.length ? (
-                        <ul className="ag-tool-list">
-                          {agent.tools.map((tool) => (
-                            <li key={tool}>{humanizeKey(tool)}</li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <p>
+        <div className="ag-agent-table-wrap">
+          <table className="ag-agent-table" aria-label="Agent roles and boundaries">
+            <thead>
+              <tr>
+                <th scope="col">Agent</th>
+                <th scope="col">Activity</th>
+                <th scope="col">Responsibilities &amp; guardrails</th>
+                <th scope="col">Execution, limits &amp; tools</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((agent) => {
+                const limits = Object.entries(agent.limits);
+                return (
+                  <tr key={agent.actor} aria-label={`${agent.name} agent profile`}>
+                    <th scope="row" className="ag-agent-identity">
+                      <div className="ag-agent-name-row">
+                        <strong>{agent.name}</strong>
+                        <Badge variant={isLlm(agent) ? 'info' : 'secondary'}>
                           {isLlm(agent)
-                            ? 'No tools enabled.'
-                            : 'No model tools; rules run directly.'}
+                            ? 'AI-assisted'
+                            : agent.kind === 'Rules + optional narrative'
+                              ? 'Rule checks · optional AI note'
+                              : 'Rule-based'}
+                        </Badge>
+                      </div>
+                      <p>{roleSummary(agent.role)}</p>
+                    </th>
+                    <td>
+                      <dl className="ag-agent-activity">
+                        <div>
+                          <dt>{isLlm(agent) ? 'Model' : 'Automation'}</dt>
+                          <dd>
+                            {isLlm(agent)
+                              ? (agent.model ?? 'Not active')
+                              : agent.enabled
+                                ? 'On'
+                                : 'Off'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Events · 24h</dt>
+                          <dd>{formatNumber(agent.events_24h)}</dd>
+                        </div>
+                        <div>
+                          <dt>Last active</dt>
+                          <dd>
+                            {agent.last_active ? ago(agent.last_active) : 'No recorded activity'}
+                          </dd>
+                        </div>
+                      </dl>
+                      <Link
+                        className="ac-link"
+                        href={`/audit?tab=agents&agent=${groupOf(agent.actor)}`}
+                      >
+                        View activity
+                      </Link>
+                    </td>
+                    <td>
+                      <div className="ag-agent-detail-columns">
+                        <section aria-label={`${agent.name} responsibilities`}>
+                          <h3>Responsibilities</h3>
+                          <ul>
+                            {agent.can.length ? (
+                              agent.can.map((item) => <li key={item}>{item}</li>)
+                            ) : (
+                              <li>No listed actions</li>
+                            )}
+                          </ul>
+                        </section>
+                        <section aria-label={`${agent.name} guardrails`}>
+                          <h3>Guardrails</h3>
+                          <ul>
+                            {agent.cannot.length ? (
+                              agent.cannot.map((item) => <li key={item}>{guardrailLabel(item)}</li>)
+                            ) : (
+                              <li>No additional restrictions listed</li>
+                            )}
+                          </ul>
+                        </section>
+                      </div>
+                    </td>
+                    <td>
+                      <section aria-label={`${agent.name} execution and limits`}>
+                        <h3>Execution &amp; limits</h3>
+                        <p>
+                          {isLlm(agent) ? 'AI-assisted review' : 'Configured audit checks'}
+                          {agent.mode_note ? ` · ${agent.mode_note}` : ''}
                         </p>
+                        {limits.length ? (
+                          <ul className="ag-limit-list">
+                            {limits.map(([key, value]) => (
+                              <li key={key}>
+                                <span>{humanizeKey(key)}</span>
+                                <b>{summarizeValue(value)}</b>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
+                      </section>
+                      {(agent.tools.length > 0 || isLlm(agent)) && (
+                        <section className="ag-agent-tools" aria-label={`${agent.name} tools`}>
+                          <h3>Tools</h3>
+                          {agent.tools.length ? (
+                            <ul className="ag-tool-list">
+                              {agent.tools.map((tool) => (
+                                <li key={tool}>{humanizeKey(tool)}</li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <p>None</p>
+                          )}
+                        </section>
                       )}
-                    </section>
-                  </div>
-                </div>
-              </article>
-            );
-          })}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       ) : (
         <Card title="No agents in this view">Choose another agent type to view its roles.</Card>
@@ -243,7 +245,7 @@ export function AgentOverview({
           {cfg.llm_key_configured
             ? 'Choose the model used by each model-backed role.'
             : 'Saved model choices activate when a provider is configured.'}
-          {!isAdmin && ' Only an administrator can switch models.'}
+          {!canManage && ' Only an IT Admin can change model assignments.'}
         </p>
         {MODEL_AGENTS.map(([key, label, about]) => (
           <div key={key} className="ag-model-row">
@@ -253,7 +255,7 @@ export function AgentOverview({
             </div>
             <select
               aria-label={`${label} model`}
-              disabled={!isAdmin}
+              disabled={!canManage}
               value={cfg.settings[key]}
               onChange={(e) => switchModel(key, label, e.target.value)}
             >

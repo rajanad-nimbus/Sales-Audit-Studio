@@ -24,7 +24,7 @@ const TABS = [
 /** Where agents are managed end to end: what they are, how they are configured, and what they are told. */
 export function AgentsHub() {
   const { me } = useMe();
-  const isAdmin = me?.role === 'admin' && !me?.impersonating;
+  const canManage = (me?.role === 'it' || me?.role === 'admin') && !me?.impersonating;
   const [tab, setTab] = useState('agents');
   const [cfg, setCfg] = useState<AgentConfig | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -53,17 +53,17 @@ export function AgentsHub() {
   useEffect(() => {
     load();
   }, [load]);
+  useEffect(() => {
+    if (window.location.hash === '#observability') setTab('observability');
+  }, []);
 
   return (
     <>
-      <PageHeader
-        title="Agents"
-        subtitle="Agent roles, recent activity, model assignments, and action boundaries."
-      />
+      <PageHeader title="Agents" />
       <AgentModeNotice mode={mode} />
       <Tabs items={TABS} value={tab} onChange={setTab} />
       {tab === 'prompts' ? (
-        <PromptsPanel isAdmin={isAdmin} mode={mode} />
+        <PromptsPanel canManage={canManage} mode={mode} />
       ) : tab === 'observability' ? (
         <ObservabilityPanel />
       ) : tab === 'evaluation' ? (
@@ -82,9 +82,14 @@ export function AgentsHub() {
       ) : !cfg ? (
         <SkeletonRows rows={6} label="Loading agent configuration" />
       ) : tab === 'settings' ? (
-        <AgentSettingsPanel cfg={cfg} isAdmin={isAdmin} onSaved={load} />
+        <AgentSettingsPanel cfg={cfg} canManage={canManage} onSaved={load} />
       ) : (
-        <AgentOverview cfg={cfg} isAdmin={isAdmin} onChanged={load} />
+        <AgentOverview
+          cfg={cfg}
+          canManage={canManage}
+          onChanged={load}
+          onShowObservability={() => setTab('observability')}
+        />
       )}
     </>
   );

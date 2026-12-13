@@ -381,7 +381,13 @@ def test_grounded_citation_kept_and_fabricated_rejected():
     run(go())
 
 
-def test_messages_api_retries_one_rate_limited_request_without_replaying_evidence(monkeypatch):
+@pytest.mark.parametrize(
+    ("status", "retry_reason"),
+    [(429, "provider_rate_limit"), (503, "provider_unavailable"), (None, "timeout")],
+)
+def test_messages_api_retries_one_transient_request_without_replaying_evidence(
+    monkeypatch, status, retry_reason
+):
     async def no_wait(_seconds):
         return None
 
@@ -389,8 +395,11 @@ def test_messages_api_retries_one_rate_limited_request_without_replaying_evidenc
 
     async def go():
         Session, case, exc, ids = await seed()
-        limited = RuntimeError("provider response detail stays private")
-        limited.status_code = 429
+        limited = TimeoutError("provider response detail stays private") if status is None else RuntimeError(
+            "provider response detail stays private"
+        )
+        if status is not None:
+            limited.status_code = status
         client = FakeClient(
             [
                 limited,
@@ -421,7 +430,7 @@ def test_messages_api_retries_one_rate_limited_request_without_replaying_evidenc
         assert out["result"]["hypotheses"][0]["cited_ids"] == [ids["in"][0]]
         assert [call["tool"] for call in out["trace"]["tool_calls"]] == ["list_transactions"]
         assert out["trace"]["provider_retries"] == [
-            {"turn": 1, "retry": 1, "reason": "provider_rate_limit", "wait_seconds": 1.0}
+            {"turn": 1, "retry": 1, "reason": retry_reason, "wait_seconds": 1.0}
         ]
         assert len(client.scripted) == 0
 
@@ -448,6 +457,32 @@ def test_messages_api_stops_after_a_single_rate_limit_retry(monkeypatch):
         assert out["trace"]["failure_code"] == "provider_rate_limit"
         assert len(out["trace"]["provider_retries"]) == 1
         assert len(client.scripted) == 0
+
+    run(go())
+
+
+@pytest.mark.parametrize(("status", "failure_code"), [(400, "provider_request"), (401, "provider_auth")])
+def test_messages_api_does_not_retry_terminal_provider_rejections(monkeypatch, status, failure_code):
+    async def no_wait(_seconds):
+        raise AssertionError("terminal provider errors must not be retried")
+
+    monkeypatch.setattr(investigator.asyncio, "sleep", no_wait)
+
+    async def go():
+        Session, case, exc, _ = await seed()
+        error = RuntimeError("private provider response")
+        error.status_code = status
+        client = FakeClient(
+            [error, [block("tool_use", id="1", name="list_transactions", input={})]]
+        )
+        async with Session() as db:
+            out = await investigator.run(db, case, [exc], "Unmatched Sale", ["a"], client=client)
+
+        assert out["result"] is None
+        assert out["trace"]["failure_code"] == failure_code
+        assert out["trace"].get("provider_retries", []) == []
+        assert len(client.scripted) == 1
+        assert "private provider response" not in str(out["trace"])
 
     run(go())
 
@@ -487,6 +522,50 @@ def test_late_active_product_update_does_not_prove_historical_item_availability(
     assert hypothesis["cited_ids"] == ["transaction", "line", "product", "catalog-snapshot"]
     assert "SKU-LATE as active" in result["summary"]
     assert "establishes whether" in result["summary"]
+
+
+def test_product_lookup_gap_does_not_replace_non_product_case_summary():
+    result = investigator.validate(
+        {
+            "summary": "Register 001 is absent from the current Register references.",
+            "hypotheses": [
+                {
+                    "cause": "The POS register ID is missing from active references",
+                    "verdict": "supported",
+                    "cited_ids": ["source-1", "line-1", "register-reference-1"],
+                    "reasoning": "POS records contain Register 001, which the reference lookup did not find.",
+                }
+            ],
+        },
+        {"source-1", "line-1", "register-reference-1", "product-snapshot-1"},
+        item_catalog_lookup={
+            "catalog_status": "applied_snapshot",
+            "truncated": False,
+            "items": [
+                {
+                    "item_code": "QA-TEE",
+                    "status": "active",
+                    "catalog_snapshot_id": "product-snapshot-1",
+                    "source_record_ids": ["source-1"],
+                    "transaction_line_ids": ["line-1"],
+                }
+            ],
+        },
+        source_records={
+            "source-1": {
+                "source_record_id": "source-1",
+                "source_system": "POS",
+                "payload": '{"register_id":"001","item_code":null}',
+                "truncated": False,
+            }
+        },
+    )
+
+    assert result["summary"] == "Register 001 is absent from the current Register references."
+    assert [item["cause"] for item in result["hypotheses"]] == [
+        "The POS register ID is missing from active references"
+    ]
+    assert "Product" not in result["summary"]
 
 
 def test_pos_code_mapping_conflict_keeps_product_absence_inconclusive():
@@ -674,6 +753,95 @@ def test_supported_product_absence_requires_linked_source_code_check():
     assert hypothesis["verdict"] == "inconclusive"
     assert "source product code was not verified" in hypothesis["reasoning"].lower()
     assert "source code was not verified" in result["summary"].lower()
+
+
+def test_nested_pos_line_items_verify_the_source_product_code():
+    result = investigator.validate(
+        {
+            "summary": "The Product is missing.",
+            "hypotheses": [
+                {
+                    "cause": "Product missing from the Product table",
+                    "verdict": "supported",
+                    "cited_ids": ["source-1", "line-1", "snapshot-1"],
+                    "reasoning": "The Product code was not found in the current applied snapshot.",
+                }
+            ],
+        },
+        {"source-1", "line-1", "snapshot-1"},
+        item_catalog_lookup={
+            "catalog_status": "applied_snapshot",
+            "truncated": False,
+            "items": [
+                {
+                    "item_code": "SKU-NEW",
+                    "status": "not_found_in_applied_snapshot",
+                    "catalog_snapshot_id": "snapshot-1",
+                    "source_record_ids": ["source-1"],
+                    "transaction_line_ids": ["line-1"],
+                }
+            ],
+        },
+        source_records={
+            "source-1": {
+                "source_record_id": "source-1",
+                "source_system": "POS",
+                "truncated": False,
+                "payload": json.dumps(
+                    {"transaction": {"line_items": [{"item_code": "SKU-NEW"}]}}
+                ),
+            }
+        },
+    )
+
+    hypothesis = result["hypotheses"][0]
+    assert hypothesis["verdict"] == "supported"
+    assert "source code was not verified" not in hypothesis["reasoning"].lower()
+    assert "source code was not verified" not in result["summary"].lower()
+
+
+def test_multi_item_pos_payload_keeps_unlinked_line_mapping_inconclusive():
+    line_items = [{"item_code": f"OTHER-{index}"} for index in range(20)]
+    line_items.append({"item_code": "SKU-NEW"})
+    result = investigator.validate(
+        {
+            "summary": "The Product is missing.",
+            "hypotheses": [
+                {
+                    "cause": "Product missing from the Product table",
+                    "verdict": "supported",
+                    "cited_ids": ["source-1", "line-1", "snapshot-1"],
+                    "reasoning": "The Product code was not found in the current applied snapshot.",
+                }
+            ],
+        },
+        {"source-1", "line-1", "snapshot-1"},
+        item_catalog_lookup={
+            "catalog_status": "applied_snapshot",
+            "truncated": False,
+            "items": [
+                {
+                    "item_code": "SKU-NEW",
+                    "status": "not_found_in_applied_snapshot",
+                    "catalog_snapshot_id": "snapshot-1",
+                    "source_record_ids": ["source-1"],
+                    "transaction_line_ids": ["line-1"],
+                }
+            ],
+        },
+        source_records={
+            "source-1": {
+                "source_record_id": "source-1",
+                "source_system": "POS",
+                "truncated": False,
+                "payload": json.dumps({"transaction": {"line_items": line_items}}),
+            }
+        },
+    )
+
+    assert result["hypotheses"][0]["verdict"] == "inconclusive"
+    assert "contains the normalized product code" in result["summary"].lower()
+    assert "cannot be tied to the affected transaction line" in result["summary"].lower()
 
 
 def test_evidence_tools_retain_linked_source_record_for_conclusion_validation(monkeypatch):
@@ -1116,7 +1284,13 @@ def test_findings_are_deferred_when_evidence_is_requested_in_same_response():
     run(go())
 
 
-def test_agent_run_and_recommendation_are_persisted_with_an_exact_audit_link(monkeypatch):
+@pytest.mark.parametrize(
+    ("run_source", "pass_run_source"),
+    [("manual", False), ("bulk_action", True), ("automatic_batch", True)],
+)
+def test_agent_run_and_recommendation_are_persisted_with_an_exact_audit_link(
+    monkeypatch, run_source, pass_run_source
+):
     from apps.agents import agent_settings, investigation_service, llm
     from apps.agents import specialists as specialist_module
     from integrations.ontology.ontology_integration import integration
@@ -1160,8 +1334,9 @@ def test_agent_run_and_recommendation_are_persisted_with_an_exact_audit_link(mon
     async def scenario():
         Session, case, exception, _ = await seed()
         async with Session() as db:
+            source_kwargs = {"run_source": run_source} if pass_run_source else {}
             recommendation = await investigation_service.run_investigation(
-                db, case, [exception], use_agent=True
+                db, case, [exception], use_agent=True, **source_kwargs
             )
             events = (
                 (
@@ -1179,6 +1354,7 @@ def test_agent_run_and_recommendation_are_persisted_with_an_exact_audit_link(mon
                 event for event in events if event.event_type == "INVESTIGATION_COMPLETED"
             )
             assert agent_event.id == agent_event.after_state["agent_run_id"]
+            assert agent_event.after_state["run_source"] == run_source
             assert completed.after_state["agent_run_id"] == agent_event.id
             assert completed.after_state["investigation_id"] == recommendation.investigation_id
             assert completed.after_state["recommendation_id"] == recommendation.id
@@ -1403,7 +1579,16 @@ def test_auto_investigate_continues_after_case_rollback(monkeypatch):
             await db.commit()
             visited = []
 
-            async def investigate(_db, case, _exceptions, use_agent=True, evidence_cache=None):
+            async def investigate(
+                _db,
+                case,
+                _exceptions,
+                use_agent=True,
+                evidence_cache=None,
+                run_source=None,
+                agent_batch_state=None,
+            ):
+                assert run_source == "automatic_batch"
                 visited.append(case.id)
                 if len(visited) == 1:
                     await evidence_cache.source_rows(case, ["Source record"])
@@ -1431,9 +1616,126 @@ def test_auto_investigate_continues_after_case_rollback(monkeypatch):
             ).scalar_one()
             assert failure.after_state["status"] == "failed"
             assert failure.after_state["run_source"] == "automatic_batch"
+            assert failure.after_state["failure_code"] == "investigation_runtime_error"
+            assert failure.after_state["failure_type"] == "RuntimeError"
+            assert failure.after_state["failure_phase"] == "initial_investigation"
+            assert failure.after_state["failure_summary"].startswith(
+                "Automatic investigation stopped"
+            )
             assert "first case failed" not in str(failure.after_state)
 
     run(go())
+
+
+def test_auto_investigate_pauses_model_calls_for_rest_of_batch_after_rate_limit(monkeypatch):
+    from apps.agents import investigation_service
+
+    async def go():
+        Session, _, _, _ = await seed()
+        async with Session() as db:
+            db.add(
+                Case(
+                    id="c2",
+                    case_number="CASE-2",
+                    case_type="Reconciliation",
+                    business_date="2026-10-01",
+                    store_id="S1",
+                )
+            )
+            db.add(
+                Exc(
+                    id="e2",
+                    case_id="c2",
+                    exception_type="UNMATCHED_SALE",
+                    exception_family="x",
+                    source_system="POS",
+                    detection_origin="d",
+                    detection_rule_id="r",
+                    exception_amount=Decimal("5"),
+                    estimated_exposure=Decimal("5"),
+                    severity="Medium",
+                    confidence="High",
+                    close_impact="None",
+                )
+            )
+            await db.commit()
+            calls = []
+
+            async def investigate(
+                _db,
+                case,
+                _exceptions,
+                use_agent=True,
+                evidence_cache=None,
+                run_source=None,
+                agent_batch_state=None,
+            ):
+                calls.append((case.id, use_agent, agent_batch_state))
+                case.investigation_status = "Ready for Decision"
+                if len(calls) == 1:
+                    agent_batch_state["provider_pause_reason"] = "provider_rate_limit"
+
+            monkeypatch.setattr(investigation_service, "run_investigation", investigate)
+            assert await investigation_service.auto_investigate(db, "2026-10-01") == 2
+            assert [case_id for case_id, _, _ in calls] == ["c1", "c2"]
+            assert [use_agent for _, use_agent, _ in calls] == [True, False]
+            assert calls[0][2] is calls[1][2]
+
+    run(go())
+
+
+def test_next_case_after_batch_rate_limit_records_deferred_ai_review(monkeypatch):
+    from apps.agents import agent_settings, investigation_service, investigator, llm
+    from integrations.ontology.ontology_integration import integration
+
+    async def no_refresh():
+        return set()
+
+    def ontology_context():
+        return {"source": "test", "ontology": "v1"}
+
+    async def settings(_db):
+        return {"investigator_enabled": True, "model": "test-model", "tools": []}
+
+    async def unexpected_provider_call(*_args, **_kwargs):
+        raise AssertionError("model calls must remain paused for the batch")
+
+    monkeypatch.setattr(integration, "refresh", no_refresh)
+    monkeypatch.setattr(integration, "context", ontology_context)
+    monkeypatch.setattr(agent_settings, "load", settings)
+    monkeypatch.setattr(investigator, "run", unexpected_provider_call)
+    monkeypatch.setattr(llm, "narrate", unexpected_provider_call)
+
+    async def scenario():
+        Session, case, exception, _ = await seed()
+        async with Session() as db:
+            await investigation_service.run_investigation(
+                db,
+                case,
+                [exception],
+                use_agent=False,
+                run_source="automatic_batch",
+                agent_batch_state={"provider_pause_reason": "provider_rate_limit"},
+            )
+            events = (
+                (
+                    await db.execute(
+                        select(AuditEvent)
+                        .where(AuditEvent.case_id == case.id)
+                        .order_by(AuditEvent.seq, AuditEvent.id)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            deferred = next(event for event in events if event.event_type == "AI_REVIEW_DEFERRED")
+            assert deferred.action_description == "AI review deferred after a provider rate limit"
+            assert deferred.after_state["reason"] == "provider_rate_limit"
+            assert deferred.after_state["run_source"] == "automatic_batch"
+            assert deferred.after_state["deterministic_checks_active"] is True
+            assert not any(event.event_type == "AGENT_RUN" for event in events)
+
+    run(scenario())
 
 
 def test_resume_waiting_cases_records_failure_without_blocking_other_cases(monkeypatch):
@@ -1469,6 +1771,9 @@ def test_resume_waiting_cases_records_failure_without_blocking_other_cases(monke
             ).scalar_one()
             assert failure.after_state["status"] == "failed"
             assert failure.after_state["phase"] == "evidence_resumption"
+            assert failure.after_state["failure_code"] == "investigation_runtime_error"
+            assert failure.after_state["failure_type"] == "RuntimeError"
+            assert failure.after_state["failure_phase"] == "evidence_resumption"
             assert failure.after_state["failure_summary"].startswith(
                 "Automatic evidence recheck stopped"
             )
@@ -1604,7 +1909,7 @@ def test_investigation_source_reads_are_capped_per_evidence_scope(monkeypatch):
             assert case.investigation_status == "Awaiting Evidence"
             assert case.status == "Open"
             assert case.evidence_completeness < 100
-            assert recommendation.action_class == "Evidence Retrieval"
+            assert recommendation.action_class == "Source Sync Recheck"
 
     run(go())
 
@@ -1684,7 +1989,7 @@ def test_stale_store_day_total_keeps_investigation_open_and_requests_retotal(mon
             assert current_case.investigation_status == "Awaiting Evidence"
             assert current_case.status == "Open"
             assert current_case.evidence_completeness == 66
-            assert recommendation.action_class == "Evidence Retrieval"
+            assert recommendation.action_class == "Source Sync Recheck"
             assert recommendation.expected_workflow == (
                 "Re-total the store day and rerun the comparison"
             )
@@ -2006,6 +2311,8 @@ def test_eligible_endpoint_returns_bounded_highest_exposure_cases(monkeypatch):
             assert result["cases"][0]["case_type"] == "Timing"
             assert result["cases"][0]["disposition"] == "Timing"
             assert result["cases"][0]["confidence"] == "High"
+            assert result["cases"][0]["amount"] == "30.00"
+            assert result["cases"][0]["exposure"] == "200.00"
             assert result["cases"][0]["finding"] == "Balanced settlement timing"
             assert result["cases"][0]["evidence_ids"] == ["source", "case-evidence"]
 
@@ -2406,8 +2713,41 @@ def test_run_via_sdk_failure_returns_trace_without_result(monkeypatch, claude_sd
     run(go())
 
 
-def test_sdk_retries_one_rate_limit_before_evidence_without_extending_timeout(
-    monkeypatch, claude_sdk_stub
+def test_run_records_elapsed_time_for_a_failed_sdk_attempt_with_completed_evidence(monkeypatch):
+    async def go():
+        Session, case, exc, _ = await seed()
+        monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "test-token")
+        monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+
+        async def sdk_result(*_args, **_kwargs):
+            return {
+                "result": None,
+                "trace": {
+                    "via": "claude-agent-sdk",
+                    "failure_code": "timeout",
+                    "tool_calls": [{"tool": "get_store_day_totals", "status": "completed"}],
+                },
+            }
+
+        monkeypatch.setattr(investigator, "run_via_sdk", sdk_result)
+        async with Session() as db:
+            outcome = await investigator.run(db, case, [exc], "x", [])
+
+        assert outcome["result"] is None
+        assert outcome["trace"]["failure_code"] == "timeout"
+        assert isinstance(outcome["trace"]["latency_ms"], int)
+        assert outcome["trace"]["latency_ms"] >= 0
+        assert isinstance(outcome["trace"]["provider_attempts"][0]["trace"]["latency_ms"], int)
+
+    run(go())
+
+
+@pytest.mark.parametrize(
+    ("status", "retry_reason"),
+    [(429, "provider_rate_limit"), (503, "provider_unavailable"), (None, "timeout")],
+)
+def test_sdk_retries_one_transient_failure_before_evidence_without_extending_timeout(
+    monkeypatch, claude_sdk_stub, status, retry_reason
 ):
     from claude_agent_sdk import ResultMessage
 
@@ -2434,8 +2774,11 @@ def test_sdk_retries_one_rate_limit_before_evidence_without_extending_timeout(
             nonlocal attempts
             attempts += 1
             if attempts == 1:
-                error = RuntimeError("rate limited")
-                error.api_error_status = 429
+                error = TimeoutError("transient provider error") if status is None else RuntimeError(
+                    "transient provider error"
+                )
+                if status is not None:
+                    error.api_error_status = status
                 raise error
             seen["captured"]["result"] = {
                 "summary": "Recovered after retry",
@@ -2461,13 +2804,19 @@ def test_sdk_retries_one_rate_limit_before_evidence_without_extending_timeout(
         assert sleep_calls == [1.0]
         assert out["result"]["summary"] == "Recovered after retry"
         assert out["trace"]["provider_retries"] == [
-            {"turn": 1, "retry": 1, "reason": "provider_rate_limit", "wait_seconds": 1.0}
+            {"turn": 1, "retry": 1, "reason": retry_reason, "wait_seconds": 1.0}
         ]
 
     run(go())
 
 
-def test_sdk_retries_streamed_api_error_before_evidence(monkeypatch, claude_sdk_stub):
+@pytest.mark.parametrize(
+    ("status", "retry_reason"),
+    [(429, "provider_rate_limit"), (503, "provider_unavailable")],
+)
+def test_sdk_retries_streamed_transient_api_error_before_evidence(
+    monkeypatch, claude_sdk_stub, status, retry_reason
+):
     from claude_agent_sdk import ResultMessage
 
     async def go():
@@ -2495,7 +2844,7 @@ def test_sdk_retries_streamed_api_error_before_evidence(monkeypatch, claude_sdk_
                     total_cost_usd=0,
                     usage={"input_tokens": 0, "output_tokens": 0},
                     terminal_reason="api_error",
-                    api_error_status=429,
+                    api_error_status=status,
                 )
                 return
             yield ResultMessage(
@@ -2518,7 +2867,7 @@ def test_sdk_retries_streamed_api_error_before_evidence(monkeypatch, claude_sdk_
         assert waits == [1.0]
         assert "failure_code" not in out["trace"]
         assert out["trace"]["provider_retries"] == [
-            {"turn": 1, "retry": 1, "reason": "provider_rate_limit", "wait_seconds": 1.0}
+            {"turn": 1, "retry": 1, "reason": retry_reason, "wait_seconds": 1.0}
         ]
 
     run(go())
@@ -2570,7 +2919,8 @@ def test_sdk_stops_after_one_streamed_rate_limit_retry(monkeypatch, claude_sdk_s
     run(go())
 
 
-def test_sdk_does_not_retry_after_completed_evidence_lookup(monkeypatch, claude_sdk_stub):
+@pytest.mark.parametrize("status", [429, 503])
+def test_sdk_does_not_retry_after_completed_evidence_lookup(monkeypatch, claude_sdk_stub, status):
     async def go():
         Session, case, exc, _ = await seed()
         monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "test-token")
@@ -2590,8 +2940,8 @@ def test_sdk_does_not_retry_after_completed_evidence_lookup(monkeypatch, claude_
             seen["trace"]["tool_calls"].append(
                 {"tool": "list_transactions", "status": "completed"}
             )
-            error = RuntimeError("rate limited after evidence")
-            error.api_error_status = 429
+            error = RuntimeError("provider failure after evidence")
+            error.api_error_status = status
             raise error
             yield
 
@@ -2700,3 +3050,24 @@ def test_provider_failure_diagnostics_are_actionable_without_raw_exception_text(
         "terminal_reason": "api_error",
     }
     assert "must-not-be-logged" not in str(details)
+
+
+def test_provider_connection_failure_is_retryable_and_keeps_private_detail_out_of_trace():
+    error = ConnectionError("endpoint=private.example token=secret")
+
+    assert investigator._provider_retry_reason(error) == "provider_unavailable"
+    assert investigator.safe_failure_diagnostics(error) == {
+        "error": "ConnectionError",
+        "failure_code": "provider_unavailable",
+        "failure_summary": "Agent provider connection failed before findings were returned. Retry after checking agent service health.",
+    }
+
+
+def test_provider_sdk_timeout_is_classified_as_transient_timeout():
+    class APITimeoutError(Exception):
+        pass
+
+    error = APITimeoutError("private timeout details")
+
+    assert investigator._provider_retry_reason(error) == "timeout"
+    assert investigator.safe_failure_diagnostics(error)["failure_code"] == "timeout"

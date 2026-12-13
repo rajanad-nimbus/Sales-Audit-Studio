@@ -46,7 +46,7 @@ export function useAgentMode(): AgentMode {
   return mode;
 }
 
-/** Honest status line: warns when investigations are NOT LLM-driven, so nobody assumes they are. */
+/** Honest status line that distinguishes AI-assisted investigation from rules-only review. */
 export function AgentModeNotice({ mode, compact = false }: { mode: AgentMode; compact?: boolean }) {
   if (mode.state === 'unknown') {
     const message =
@@ -64,22 +64,20 @@ export function AgentModeNotice({ mode, compact = false }: { mode: AgentMode; co
     return (
       <span
         className="badge badge-sm badge-info"
-        title={`LLM-assisted investigations are configured to ${schedule}. Deterministic audit rules remain active; human approvals are still required.`}
+        title={`AI-assisted investigations are configured to ${schedule}. Audit rules remain active; human approvals are still required.`}
       >
-        LLM · {mode.automatic ? 'automatic' : 'on request'}
+        AI review · {mode.automatic ? 'automatic' : 'on request'}
       </span>
     );
   }
   const text =
     mode.state === 'off'
-      ? 'LLM investigations are off. Configured audit, validation and reconciliation controls remain active.'
-      : 'No model provider configured. Case investigations use deterministic evidence checks; configured audit, validation and reconciliation controls remain active.';
+      ? 'AI-assisted investigations are off. Audit, validation and reconciliation checks remain active.'
+      : 'AI-assisted investigations are unavailable: IT Admin must configure the provider in deployment settings. Rule-based evidence checks remain active.';
   if (compact)
     return (
       <span className="badge badge-sm badge-warning" title={text}>
-        {statusLabel(
-          String(mode.state === 'off' ? 'LLM off · rules active' : 'No LLM · rules active')
-        )}
+        {statusLabel(String(mode.state === 'off' ? 'AI review off' : 'Rules-only review'))}
       </span>
     );
   return <Alert tone="warning">{text}</Alert>;

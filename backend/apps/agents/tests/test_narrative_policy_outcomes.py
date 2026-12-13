@@ -35,10 +35,10 @@ def test_timing_with_financial_movement_is_not_permitted_even_below_the_limit():
     assert run("100", impact="100").outcome == "RequireHuman"
 
 
-def test_scenario_4_return_at_60_percent_evidence_requests_evidence_not_a_decision():
+def test_scenario_4_return_at_60_percent_waits_for_source_data_not_a_decision():
     result = run("94.22", completeness=60, disposition="Correction", impact="94.22")
-    assert result.outcome == "RequestEvidence"
-    assert "Required evidence incomplete" in result.reasons["reasons"]
+    assert result.outcome == "AwaitingSourceData"
+    assert "Required source data is incomplete" in result.reasons["reasons"]
 
 
 def test_scenario_4_return_with_complete_evidence_still_needs_a_person():

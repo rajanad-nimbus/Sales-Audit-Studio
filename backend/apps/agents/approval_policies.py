@@ -353,7 +353,7 @@ async def auto_handle(
 
     It does what a person's approval does: the deterministic policy gate runs, the recommendation is approved and a
     workflow is opened. The step outside the system (the correction itself) is still reported by a person, so an
-    automatic approval stays reversible until then. A gate result of RequestEvidence always stops it.
+    automatic approval stays reversible until then. A gate result of AwaitingSourceData always stops it.
     """
     if rec.status != "Proposed":
         return None
@@ -363,7 +363,7 @@ async def auto_handle(
     from integrations.ontology.ontology_integration import integration as ontology_integration
 
     gate = nimbus.evaluate_policy(db, case, rec, await ontology_integration.refresh())
-    if gate.outcome in ("RequestEvidence", "Block"):
+    if gate.outcome in ("AwaitingSourceData", "RequestEvidence", "Block"):
         return None
     decision = HumanDecision(
         id=str(uuid.uuid4()),

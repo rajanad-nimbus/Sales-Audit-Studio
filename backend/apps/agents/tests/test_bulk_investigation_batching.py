@@ -192,7 +192,7 @@ def test_bulk_investigation_reports_a_case_without_exception_evidence_once():
                 result = await action_center.bulk(
                     action_center.BulkRequest(action="investigate", ids=["no-evidence"]),
                     db,
-                    {"user": "auditor", "role": "sales_auditor"},
+                    {"user": "sales.auditor", "role": "analyst"},
                 )
 
                 assert result["ok"] == 0
@@ -203,6 +203,81 @@ def test_bulk_investigation_reports_a_case_without_exception_evidence_once():
                         "case_number": "CASE-NO-EVIDENCE",
                         "reason": "no exception records to investigate",
                     }
+                ]
+        finally:
+            await engine.dispose()
+
+    asyncio.run(run())
+
+
+def test_bulk_investigation_keeps_successes_and_continues_after_case_failure(monkeypatch):
+    async def run():
+        engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool)
+        try:
+            async with engine.begin() as connection:
+                await connection.run_sync(Base.metadata.create_all)
+            async with async_sessionmaker(engine, expire_on_commit=False)() as db:
+                for case_id in ("case-1", "case-2", "case-3"):
+                    db.add(
+                        Case(
+                            id=case_id,
+                            case_number=case_id.upper(),
+                            case_type="test",
+                            business_date="2026-10-01",
+                            store_id="S1",
+                        )
+                    )
+                    db.add(
+                        DBException(
+                            id=f"exception-{case_id}",
+                            case_id=case_id,
+                            exception_type="UNMATCHED_SALE",
+                            exception_family="Reconciliation",
+                            source_system="POS",
+                            detection_origin="Test",
+                            detection_rule_id="TEST-UNMATCHED-SALE",
+                            exception_amount=Decimal("10.00"),
+                            estimated_exposure=Decimal("10.00"),
+                            severity="Medium",
+                            confidence="High",
+                            close_impact="Yes",
+                        )
+                    )
+                await db.commit()
+
+                async def fail_second(_db, case, _exceptions, **_kwargs):
+                    if case.id == "case-2":
+                        case.investigation_status = "must roll back"
+                        raise RuntimeError("provider failure detail")
+                    case.investigation_status = "Ready for Decision"
+
+                monkeypatch.setattr(
+                    bulk_actions.investigation_service, "run_investigation", fail_second
+                )
+                result = await action_center.bulk(
+                    action_center.BulkRequest(
+                        action="investigate", ids=["case-1", "case-2", "case-3"]
+                    ),
+                    db,
+                    {"user": "sales.auditor", "role": "analyst"},
+                )
+
+                assert result["ok"] == 2
+                assert result["skipped_count"] == 1
+                assert result["skipped"] == [
+                    {
+                        "case_id": "case-2",
+                        "case_number": "CASE-2",
+                        "reason": "investigation failed; retry this case individually",
+                    }
+                ]
+                persisted = (
+                    await db.execute(select(Case).order_by(Case.id))
+                ).scalars().all()
+                assert [case.investigation_status for case in persisted] == [
+                    "Ready for Decision",
+                    "Pending",
+                    "Ready for Decision",
                 ]
         finally:
             await engine.dispose()
@@ -291,6 +366,61 @@ def test_bulk_approval_batches_recommendations_and_refreshes_ontology_once(monke
                     assert recommendation.status == "Approved"
                 assert len((await db.execute(select(Workflow))).scalars().all()) == 3
                 assert len((await db.execute(select(HumanDecision))).scalars().all()) == 3
+        finally:
+            await engine.dispose()
+
+    asyncio.run(run())
+
+
+def test_bulk_approval_skips_source_sync_recommendations_even_if_case_status_is_stale(monkeypatch):
+    async def run():
+        engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool)
+        try:
+            async with engine.begin() as connection:
+                await connection.run_sync(Base.metadata.create_all)
+            async with async_sessionmaker(engine, expire_on_commit=False)() as db:
+                case = Case(
+                    id="case-source-wait",
+                    case_number="CASE-SOURCE-WAIT",
+                    case_type="Register not found",
+                    business_date="2026-10-01",
+                    store_id="S1",
+                    status="In Review",
+                    investigation_status="Ready for Decision",
+                    evidence_completeness=100,
+                    currency="USD",
+                )
+                recommendation = Recommendation(
+                    id="recommendation-source-wait",
+                    case_id=case.id,
+                    investigation_id="investigation-source-wait",
+                    disposition_type="Awaiting Source Data",
+                    action_class="Source Sync Recheck",
+                    expected_workflow="Wait for matching source data and recheck.",
+                    financial_impact=Decimal("0.00"),
+                    confidence="Low",
+                    status="Proposed",
+                )
+                db.add_all([case, recommendation])
+                await db.commit()
+
+                async def refresh_ontology():
+                    return frozenset()
+
+                monkeypatch.setattr(bulk_actions.ontology_integration, "refresh", refresh_ontology)
+                result = await action_center.bulk(
+                    action_center.BulkRequest(action="approve", ids=[case.id]),
+                    db,
+                    {"user": "finance", "role": "finance"},
+                )
+
+                assert result["ok"] == 0
+                assert result["skipped_count"] == 1
+                assert "source data" in result["skipped"][0]["reason"].lower()
+                assert recommendation.status == "Proposed"
+                assert case.status == "In Review"
+                assert not (await db.execute(select(HumanDecision))).scalars().all()
+                assert not (await db.execute(select(Workflow))).scalars().all()
         finally:
             await engine.dispose()
 

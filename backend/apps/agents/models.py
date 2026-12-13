@@ -1,4 +1,4 @@
-"""Persistence model for admin-controlled agent settings."""
+"""Persistence model for IT Admin-controlled agent settings."""
 
 from datetime import datetime
 from decimal import Decimal
@@ -19,7 +19,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 
 class AgentSetting(Base):
-    """Admin-controlled agent configuration. Overrides environment defaults; every change is audited."""
+    """IT Admin-controlled agent configuration. Overrides environment defaults; every change is audited."""
 
     __tablename__ = "agent_settings"
 
@@ -201,7 +201,7 @@ class PromptVersion(Base):
 
 class PromptProposal(Base):
     """A requested change to an agent prompt: new wording or a restore of an earlier version.
-    Nothing changes for the agents until a different administrator approves it."""
+    Nothing changes for the agents until a different IT Admin approves it."""
 
     __tablename__ = "agent_prompt_proposals"
 

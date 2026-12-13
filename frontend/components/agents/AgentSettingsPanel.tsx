@@ -31,7 +31,7 @@ const GROUPS: Group[] = [
     description: 'The agent that tests candidate causes against case evidence.',
     models: true,
     fields: [
-      { key: 'investigator_enabled', label: 'Use the LLM Investigation Agent', kind: 'bool' },
+      { key: 'investigator_enabled', label: 'Use AI-assisted investigations', kind: 'bool' },
       { key: 'auto_investigate', label: 'Investigate new cases after each batch', kind: 'bool' },
       { key: 'investigator_max_turns', label: 'Most reasoning turns per case', kind: 'int' },
       { key: 'investigator_max_output_tokens', label: 'Most output tokens per turn', kind: 'int' },
@@ -164,11 +164,11 @@ const GROUPS: Group[] = [
 /** Every editable agent setting, grouped by the agent it belongs to. One Save writes the changes, each audited. */
 export function AgentSettingsPanel({
   cfg,
-  isAdmin,
+  canManage,
   onSaved,
 }: {
   cfg: AgentConfig;
-  isAdmin: boolean;
+  canManage: boolean;
   onSaved: () => void;
 }) {
   const toast = useToast();
@@ -199,16 +199,12 @@ export function AgentSettingsPanel({
 
   return (
     <div className="ag-stack">
-      {!isAdmin && (
-        <p className="hint">
-          Only an administrator can change these settings. You can review them.
-        </p>
-      )}
+      {!canManage && <p className="hint">Only an IT Admin can change these settings.</p>}
       {GROUPS.map((g) => (
         <Card key={g.id} title={g.title}>
           <p className="hint">{g.description}</p>
           <fieldset
-            disabled={!isAdmin}
+            disabled={!canManage}
             className="cfg-form"
             style={{ border: 0, padding: 0, margin: 0 }}
             aria-label={g.title}
@@ -223,7 +219,7 @@ export function AgentSettingsPanel({
                     disabled={f.key === 'investigator_enabled' && !cfg.llm_key_configured}
                     title={
                       f.key === 'investigator_enabled' && !cfg.llm_key_configured
-                        ? 'Configure a model provider before enabling LLM investigations.'
+                        ? 'Configure the AI provider in deployment settings before enabling AI-assisted investigations.'
                         : undefined
                     }
                     onChange={(e) => set(f.key, e.target.checked)}
@@ -269,7 +265,7 @@ export function AgentSettingsPanel({
           </fieldset>
         </Card>
       ))}
-      {isAdmin && (
+      {canManage && (
         <>
           {saved && (
             <p className="hint" role="status">
