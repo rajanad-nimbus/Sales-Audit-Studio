@@ -18,6 +18,15 @@ const nextConfig: NextConfig = {
         permanent: true,
       },
       { source: '/register-summary', destination: '/summaries?tab=cashier', permanent: true },
+      { source: '/tasks', destination: '/user-guide', permanent: true },
+      { source: '/user-guide/screens', destination: '/user-guide/topics', permanent: true },
+      {
+        source: '/user-guide/screens/:slug',
+        destination: '/user-guide/topics/:slug',
+        permanent: true,
+      },
+      { source: '/user-guide/scenarios', destination: '/user-guide/topics', permanent: true },
+      { source: '/user-guide/definitions', destination: '/user-guide/glossary', permanent: true },
       { source: '/settings/agents', destination: '/agents', permanent: true },
     ];
   },

@@ -51,7 +51,8 @@ export const HELP_WORKFLOWS: HelpWorkflow[] = [
       {
         title: 'Return to the day',
         path: '/store-days',
-        detail: 'Confirm the remaining checks are clear. The day is then marked Audited automatically.',
+        detail:
+          'Confirm the remaining checks are clear. The day is then marked Audited automatically.',
       },
     ],
   },
@@ -238,8 +239,7 @@ export const HELP_WORKFLOWS: HelpWorkflow[] = [
       {
         title: 'Return to the store day',
         path: '/store-days',
-        detail:
-          'Recalculate and confirm that the cash difference is explained before close.',
+        detail: 'Recalculate and confirm that the cash difference is explained before close.',
       },
     ],
   },
@@ -267,19 +267,18 @@ export const HELP_WORKFLOWS: HelpWorkflow[] = [
       {
         title: 'Inspect the affected store day',
         path: '/store-days',
-        detail:
-          'Review the latest totals, exceptions, and audit status for the business date.',
+        detail: 'Review the latest totals, exceptions, and audit status for the business date.',
       },
     ],
   },
 ];
 
-/** Short, task-oriented help based on the product guide and ZeTSA workflows. */
+/** Short, task-oriented help based on the product guide and Sales Audit Studio workflows. */
 export const HELP_TOPICS: HelpTopic[] = [
   {
-    path: '/tasks',
+    path: '/user-guide',
     section: 'Workspace',
-    title: 'Follow guided tasks',
+    title: 'Use the user guide',
     summary:
       'Find common retail sales-audit procedures and follow the screens available to your role.',
     steps: [
@@ -291,7 +290,8 @@ export const HELP_TOPICS: HelpTopic[] = [
   {
     path: '/',
     title: 'Sales audit workspace',
-    summary: 'Start with store-day readiness, then work the exceptions that keep a day from being audited.',
+    summary:
+      'Start with store-day readiness, then work the exceptions that keep a day from being audited.',
     steps: [
       'Review store days waiting for imports, totals, or exception resolution.',
       'Open the highest-priority case or audit error and follow its source details.',
@@ -715,6 +715,18 @@ export const HELP_TOPICS: HelpTopic[] = [
       'Review the destination owner, endpoint, format, and enabled status.',
       'Verify receiver-side idempotency and acknowledgement handling before activation.',
       'Use Exports to monitor delivery attempts and resolve failures.',
+    ],
+  },
+  {
+    path: '/settings/admin',
+    section: 'Configuration',
+    title: 'Control page and module availability',
+    summary: 'Choose which pages and modules are available to non-administrator users.',
+    steps: [
+      'Review the page and module counts, then search or filter the list by visibility.',
+      'Switch individual pages or entire modules on or off; protected pages cannot be disabled.',
+      'Review the pending changes, enter a reason, and save the configuration.',
+      'Check the resulting availability with an affected role. Administrators retain access.',
     ],
   },
   {
