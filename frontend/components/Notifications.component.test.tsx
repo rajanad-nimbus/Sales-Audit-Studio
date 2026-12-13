@@ -21,7 +21,7 @@ describe('NotificationBell access', () => {
     );
 
     await waitFor(() => expect(calls('get', '/api/me')).toHaveLength(1));
-    expect(calls('get', '/api/audit?limit=30')).toHaveLength(0);
+    expect(calls('get', '/api/audit?limit=100')).toHaveLength(0);
     expect(screen.queryByRole('button', { name: /notifications/i })).not.toBeInTheDocument();
   });
 
@@ -29,10 +29,10 @@ describe('NotificationBell access', () => {
     await renderAs(
       <NotificationBell />,
       ME('finance', 'finance@example.test', { screens: [screenGrant(true)] }),
-      { 'GET /api/me/preferences': {}, 'GET /api/audit?limit=30': [] }
+      { 'GET /api/me/preferences': {}, 'GET /api/audit?limit=100': [] }
     );
 
-    await waitFor(() => expect(calls('get', '/api/audit?limit=30')).toHaveLength(1));
+    await waitFor(() => expect(calls('get', '/api/audit?limit=100')).toHaveLength(1));
     expect(screen.getByRole('button', { name: /notifications/i })).toBeInTheDocument();
   });
 });

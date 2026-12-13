@@ -1,6 +1,6 @@
 'use client';
 
-import { humanizeCodesInText, humanizeKey } from '@/lib/humanize';
+import { humanizeCodesInText } from '@/lib/humanize';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLive } from '@/lib/sync';
@@ -17,29 +17,43 @@ interface Note {
   at: string;
 }
 
-const TITLES: Record<string, [string, Level]> = {
-  CASE_CREATED: ['New case', 'info'],
-  INVESTIGATION_COMPLETED: ['Ready for decision', 'warning'],
-  POLICY_EVALUATED: ['Policy evaluated', 'info'],
-  HUMAN_DECISION: ['Decision recorded', 'info'],
-  WORKFLOW_STARTED: ['Workflow started', 'info'],
-  ACTION_REPORTED: ['Action completion reported', 'info'],
-  VALIDATION_VERIFIED: ['Verified and closed', 'success'],
-  VALIDATION_WAITING: ['Validation waiting', 'warning'],
-  STORE_DAY_OPENED: ['Store day opened', 'info'],
-  STORE_DAY_CLOSED: ['Store day closed', 'success'],
+/**
+ * Only events that need a person to act become notifications.
+ * Everything else in the Audit Trail (agent runs, chat runs, policy evaluations, routine
+ * store day steps) stays there. Each message says what happened and what to do next, in one
+ * line, without internal ids.
+ */
+const ACTIONABLE: Record<string, (e: AuditEvent) => [string, string, Level]> = {
+  INVESTIGATION_COMPLETED: (e) => {
+    const rec = /produced (.+?) recommendation/i.exec(e.action_description)?.[1];
+    return [
+      'Decision needed',
+      rec ? `Recommended: ${humanizeCodesInText(rec)}.` : 'Approve or reject.',
+      'warning',
+    ];
+  },
+  VALIDATION_WAITING: () => [
+    'Validation blocked',
+    'No fresh evidence to verify the fix.',
+    'warning',
+  ],
+  CASE_EVIDENCE_DEADLINE_ESCALATED: () => [
+    'Evidence overdue',
+    'Case escalated. Provide the evidence.',
+    'warning',
+  ],
+  STORE_DAY_DEPENDENCY_RAISED: () => [
+    'Store day blocked',
+    'POS Day Close marker is missing.',
+    'warning',
+  ],
 };
 
-const toNote = (e: AuditEvent): Note => {
-  const [title, level] = TITLES[e.event_type] ?? [humanizeKey(e.event_type), 'info'];
-  return {
-    id: e.id,
-    title,
-    body: humanizeCodesInText(e.action_description),
-    level,
-    caseId: e.case_id,
-    at: e.created_at,
-  };
+const toNote = (e: AuditEvent): Note | null => {
+  const make = ACTIONABLE[e.event_type];
+  if (!make) return null;
+  const [title, body, level] = make(e);
+  return { id: e.id, title, body, level, caseId: e.case_id, at: e.created_at };
 };
 
 const timeOf = (iso: string) => {
@@ -126,7 +140,10 @@ export function NotificationBell() {
   const poll = useCallback(async () => {
     if (!canOpen('/audit')) return;
     try {
-      const list = ((await api.get('/api/audit?limit=30')).data as AuditEvent[]).map(toNote);
+      const list = ((await api.get('/api/audit?limit=100')).data as AuditEvent[])
+        .map(toNote)
+        .filter((n): n is Note => n !== null)
+        .slice(0, 30);
       setNotes(list);
       if (known.current === null) {
         known.current = new Set(list.map((n) => n.id));
@@ -312,7 +329,7 @@ export function NotificationBell() {
             <div className="notif-list">
               {notes.length === 0 ? (
                 <p className="notif-empty">
-                  No activity yet. Case and store day updates appear here.
+                  No activity yet. Items that need a decision or are blocked appear here.
                 </p>
               ) : view === 'unread' && fresh.length === 0 ? (
                 <p className="notif-empty">You are all caught up.</p>

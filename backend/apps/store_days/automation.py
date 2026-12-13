@@ -41,6 +41,11 @@ from apps.transactions.models import CanonicalTransaction
 AGENT = "store-day-agent"
 SWEEP_INTERVAL_SECONDS = int(os.getenv("STORE_DAY_AGENT_INTERVAL_SECONDS", "300"))
 BANK_SETTLEMENT_RECHECK_DAYS = int(os.getenv("BANK_SETTLEMENT_RECHECK_DAYS", "7"))
+# Bank settlement reconciliation runs once a day inside this window (local time of the zone),
+# not on every sweep. Start is HH:MM; the window lasts BANK_SETTLEMENT_WINDOW_MINUTES.
+BANK_SETTLEMENT_WINDOW_START = os.getenv("BANK_SETTLEMENT_WINDOW_START", "23:00")
+BANK_SETTLEMENT_WINDOW_MINUTES = int(os.getenv("BANK_SETTLEMENT_WINDOW_MINUTES", "120"))
+BANK_SETTLEMENT_WINDOW_TZ = os.getenv("BANK_SETTLEMENT_WINDOW_TZ", "UTC")
 SWEEP_CHUNK = 250
 MAX_SWEEP_DAYS = 20_000
 logger = logging.getLogger(__name__)
@@ -954,8 +959,24 @@ async def open_following_day(
     return True
 
 
-async def sweep_once(session_factory=None) -> dict:
-    """Close source-complete days, then reconcile yesterday and today's data."""
+def bank_settlement_window_date(now: datetime | None = None) -> str | None:
+    """The window's start date when ``now`` is inside the end-of-day window, else None."""
+    from zoneinfo import ZoneInfo
+
+    local = (now or datetime.now(UTC)).astimezone(ZoneInfo(BANK_SETTLEMENT_WINDOW_TZ))
+    hour, minute = (int(x) for x in BANK_SETTLEMENT_WINDOW_START.split(":"))
+    start = local.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    for candidate in (start, start - timedelta(days=1)):  # window may run past midnight
+        if candidate <= local < candidate + timedelta(minutes=BANK_SETTLEMENT_WINDOW_MINUTES):
+            return candidate.date().isoformat()
+    return None
+
+
+async def sweep_once(session_factory=None, bank_settlement: bool = True) -> dict:
+    """Close source-complete days, then reconcile yesterday and today's data.
+
+    ``bank_settlement`` is False for sweeps outside the end-of-day window.
+    """
     if session_factory is None:
         from database import async_session as session_factory
     today = datetime_today_utc()
@@ -998,14 +1019,15 @@ async def sweep_once(session_factory=None) -> dict:
                 await investigation_service.resume_waiting_cases(db, day.isoformat())
         from apps.agents.investigation_service import escalate_overdue_refund_evidence
 
-        try:
-            result["bank_settlement_reconciliation"] = await reconcile_recent_bank_settlements(
-                db, today
-            )
-        except Exception:
-            await db.rollback()
-            logger.exception("Scheduled bank settlement reconciliation failed")
-            result["bank_settlement_reconciliation"] = {"failed": 1}
+        if bank_settlement:
+            try:
+                result["bank_settlement_reconciliation"] = await reconcile_recent_bank_settlements(
+                    db, today
+                )
+            except Exception:
+                await db.rollback()
+                logger.exception("Scheduled bank settlement reconciliation failed")
+                result["bank_settlement_reconciliation"] = {"failed": 1}
 
         try:
             result["case_escalations"] = await escalate_overdue_refund_evidence(db)
@@ -1079,10 +1101,15 @@ async def reconcile_recent_bank_settlements(db: AsyncSession, today: date) -> di
 async def loop(session_factory=None, interval: float | None = None) -> None:
     """Run the store-day agent on a timer so it needs no import or batch to trigger it."""
     interval = SWEEP_INTERVAL_SECONDS if interval is None else interval
+    last_bank_run: str | None = None
     while True:
         await asyncio.sleep(interval)
         try:
-            result = await sweep_once(session_factory)
+            window = bank_settlement_window_date()
+            due = window is not None and window != last_bank_run
+            result = await sweep_once(session_factory, bank_settlement=due)
+            if due:
+                last_bank_run = window
             if any(result.get(k) for k in ("opened", "totaled", "closed", "failed")):
                 logger.info("Store-day agent sweep: %s", result)
         except asyncio.CancelledError:
