@@ -145,7 +145,7 @@ export function EvaluationPanel({ mode }: { mode: AgentMode }) {
             }
           />
           <MetricTile
-            label="Nimbus Assistant answered by the model"
+            label="Nexus answered by the model"
             value={data?.assistant.answers ? pct(1 - (data.assistant.fallback_rate ?? 0)) : '—'}
             detail={
               data

@@ -9397,7 +9397,7 @@ function mockResponse(url) {
           }
         }
         if (chatAssistantFlow && item.route.startsWith('/cases/')) {
-          const openAssistant = page.getByRole('button', { name: 'Open Nimbus Assistant' });
+          const openAssistant = page.getByRole('button', { name: 'Open Nexus' });
           await openAssistant.click();
           await page
             .getByText(/grounded in DEMO-SC-010A574886ABB579 · Product not found/)
@@ -9456,7 +9456,7 @@ function mockResponse(url) {
             fullPage: true,
           });
           await page.getByRole('button', { name: 'Close' }).click();
-          await page.getByRole('button', { name: 'Open Nimbus Assistant' }).click();
+          await page.getByRole('button', { name: 'Open Nexus' }).click();
           await page.getByText(/does not establish why this Product code is missing/).waitFor();
           await page.getByRole('link', { name: 'Case evidence', exact: true }).waitFor();
           await chatMessage.fill('Retry after the temporary assistant failure.');

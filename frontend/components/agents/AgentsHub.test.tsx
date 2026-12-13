@@ -46,7 +46,7 @@ const config = {
   agents: [
     {
       actor: 'nimbus-assistant',
-      name: 'Nimbus Assistant',
+      name: 'Nexus',
       kind: 'LLM agent',
       enabled: true,
       role: 'Answers questions about cases.',
@@ -212,7 +212,7 @@ describe('Agents screen', () => {
       name: 'Investigation Agent agent profile',
     });
     const rulesCard = screen.getByRole('row', { name: 'Reconciliation Engine agent profile' });
-    const assistantCard = screen.getByRole('row', { name: 'Nimbus Assistant agent profile' });
+    const assistantCard = screen.getByRole('row', { name: 'Nexus agent profile' });
     expect(screen.getByRole('table', { name: 'Agent roles and boundaries' })).toBeVisible();
     for (const heading of ['Responsibilities', 'Guardrails', 'Execution & limits', 'Tools'])
       expect(within(investigatorCard).getByRole('heading', { name: heading })).toBeVisible();
@@ -286,7 +286,7 @@ describe('Agents screen', () => {
 
   it('links an agent to its filtered audit activity view', async () => {
     await renderAs(<AgentsHub />, ME('finance'), { 'GET /api/agent/config': config });
-    const assistant = await screen.findByText('Nimbus Assistant');
+    const assistant = await screen.findByText('Nexus');
     const assistantCard = assistant.closest('tr');
     expect(assistantCard).not.toBeNull();
     expect(
@@ -1438,7 +1438,7 @@ describe('Agents screen', () => {
     expect(screen.getByText('2 of 2 decisions · small sample')).toBeInTheDocument();
     expect(screen.getByText('3 of 4 answers · small sample')).toBeInTheDocument();
     expect(screen.getByText('4 of 4 supported findings · small sample')).toBeInTheDocument();
-    expect(screen.getByText('Nimbus Assistant answered by the model')).toBeInTheDocument();
+    expect(screen.getByText('Nexus answered by the model')).toBeInTheDocument();
     expect(screen.getByText('Supported agent findings with citations')).toBeInTheDocument();
   });
 

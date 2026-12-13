@@ -128,7 +128,7 @@ def test_no_business_wording_hardcoded_in_prompt_senders():
         src = (AGENTS / fname).read_text()
         for phrase in (
             "Nimbus Investigation",
-            "Nimbus Assistant",
+            "Nexus",
             "retail sales",
             "retail finance",
             "finance reviewer",

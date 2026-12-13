@@ -444,7 +444,7 @@ def agent_registry(cfg: dict, auto_close: bool = True) -> list[dict]:
         },
         {
             "actor": "nimbus-assistant",
-            "name": "Nimbus Assistant",
+            "name": "Nexus",
             "kind": "LLM agent" if llm_on else "Rules + optional narrative",
             "enabled": True,
             "role": "Answers questions about cases, exposure, evidence and policy from the data it is shown.",
