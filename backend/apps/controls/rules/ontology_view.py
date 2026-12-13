@@ -1,6 +1,6 @@
 """Read-only views of the audit rules maintained in Ontology Studio.
 
-ZeTSA neither authors nor approves audit rules. These views show the rules of the current approved
+Sales Audit Studio neither authors nor approves audit rules. These views show the rules of the current approved
 ontology release; every change is made, reviewed and approved in Ontology Studio.
 """
 
@@ -10,7 +10,7 @@ from integrations.ontology.ontology_integration import integration
 
 MAINTAINED_IN_ONTOLOGY = (
     "Audit rules are maintained in Ontology Studio. Change and approve the rule there; "
-    "ZeTSA reads the approved release."
+    "Sales Audit Studio reads the approved release."
 )
 _COMMON = (
     "start_date",

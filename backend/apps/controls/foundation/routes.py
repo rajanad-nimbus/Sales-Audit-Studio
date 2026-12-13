@@ -70,7 +70,7 @@ FOUNDATION_EXPORT_LIMIT = 50_000
 
 
 # Oracle's sales audit guide names these templates but does not publish their workbook
-# schemas. These CSVs are explicit ZeTSA contracts mapped to supported domains.
+# schemas. These CSVs are explicit Sales Audit Studio contracts mapped to supported domains.
 MANAGE_DATA_TEMPLATES = {
     "Error Codes": {
         "filename": "error-codes-zetsa.csv",
@@ -83,7 +83,7 @@ MANAGE_DATA_TEMPLATES = {
         "headers": ("category", "code", "name", "active", "attr_level", "attr_description"),
         "supported": True,
         "categories": ["ReferenceField"],
-        "note": "ZeTSA reference-field definition CSV; level is Transaction, Customer, Item, or Tender.",
+        "note": "Sales Audit Studio reference-field definition CSV; level is Transaction, Customer, Item, or Tender.",
     },
     "Currency Rounding Rules": {
         "filename": "currency-rounding-rules-legacy.csv",
@@ -104,7 +104,7 @@ MANAGE_DATA_TEMPLATES = {
 async def list_manage_data_templates(
     _: dict = Depends(require_role("finance", "it")),
 ):
-    """List the guide-named template choices with their ZeTSA compatibility boundary."""
+    """List the guide-named template choices with their Sales Audit Studio compatibility boundary."""
     return {
         "items": [
             {
@@ -124,7 +124,7 @@ async def download_manage_data_template(
     template_name: str,
     _: dict = Depends(require_role("finance", "it")),
 ):
-    """Download a ZeTSA CSV starter under each Oracle guide template label."""
+    """Download a Sales Audit Studio CSV starter under each Oracle guide template label."""
     definition = MANAGE_DATA_TEMPLATES.get(template_name)
     if definition is None:
         raise HTTPException(status_code=404, detail="Unknown Manage Data template")
@@ -666,7 +666,7 @@ async def preview_reference_import(
         template_name in MANAGE_DATA_TEMPLATES
         and not MANAGE_DATA_TEMPLATES[template_name]["supported"]
     ):
-        error = "This template is reference-only in ZeTSA; use the linked governed configuration workflow."
+        error = "This template is reference-only in Sales Audit Studio; use the linked governed configuration workflow."
         run = FoundationImportRun(
             id=str(uuid.uuid4()),
             process_name=process_name,

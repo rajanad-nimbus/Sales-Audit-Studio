@@ -1330,7 +1330,7 @@ export function SettingsView({ scope }: { scope: 'general' | 'integrations' }) {
           </Card>
           <Card title="Payment card security">
             <p className="hint">
-              ZeTSA always masks PAN-shaped references before canonical storage and display. Block
+              Sales Audit Studio always masks PAN-shaped references before canonical storage and display. Block
               mode quarantines transaction records and skips register events when they contain card
               numbers, verification data, track data, or a Luhn-valid PAN. Raw values are never
               retained.

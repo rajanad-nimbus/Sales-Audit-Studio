@@ -297,7 +297,7 @@ async def execute_workflow(
     db: AsyncSession = Depends(get_db),
     _: dict = Depends(require_role("finance", "it")),
 ):
-    """Record an approved action as completed outside ZeTSA and open validation."""
+    """Record an approved action as completed outside Sales Audit Studio and open validation."""
     workflow_case_id = (
         await db.execute(select(Workflow.case_id).where(Workflow.id == workflow_id))
     ).scalar_one_or_none()

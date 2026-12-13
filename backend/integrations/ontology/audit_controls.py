@@ -1,6 +1,6 @@
 """Sales Audit rules as maintained in Ontology Studio.
 
-ZeTSA does not author or approve audit rules. Every rule it evaluates is an approved ``audit_control``
+Sales Audit Studio does not author or approve audit rules. Every rule it evaluates is an approved ``audit_control``
 business rule read from a release-pinned ontology snapshot. When no approved release with a complete,
 well-formed set of controls is available, nothing is evaluated: callers get ``AuditRulesUnavailable``
 and must stop (fail closed) rather than fall back to built-in defaults.

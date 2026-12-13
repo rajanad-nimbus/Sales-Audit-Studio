@@ -68,8 +68,8 @@ SCREENS: tuple[Screen, ...] = (
     ),
     Screen(
         "guided-tasks",
-        "/tasks",
-        "Guided Tasks",
+        "/user-guide",
+        "User Guide",
         "Workspace",
         EVERYONE,
     ),

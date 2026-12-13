@@ -2626,7 +2626,7 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
             <div>
               <b>Record completion: {w.workflow_type}</b>
               <p>
-                Complete the approved step in its owning system, then record it here. ZeTSA does not
+                Complete the approved step in its owning system, then record it here. Sales Audit Studio does not
                 perform that external action. Fresh, in-scope evidence is still required to validate
                 the outcome.
               </p>
