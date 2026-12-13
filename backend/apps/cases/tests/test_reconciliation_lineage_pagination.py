@@ -220,3 +220,70 @@ def test_case_reconciliation_paginates_large_linked_id_sets_in_database():
             await engine.dispose()
 
     asyncio.run(run())
+
+
+def test_a_case_about_something_missing_does_not_list_the_whole_store_day():
+    """A day with no orders has no causal transaction; its records are not evidence for it."""
+
+    async def run(family):
+        engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool)
+        try:
+            async with engine.begin() as connection:
+                await connection.run_sync(Base.metadata.create_all)
+            async with async_sessionmaker(engine, expire_on_commit=False)() as db:
+                timestamp = datetime(2026, 10, 1, tzinfo=UTC)
+                db.add(
+                    Case(
+                        id="case-no-orders",
+                        case_number="CASE-NO-ORDERS",
+                        case_type="Store day with no orders",
+                        business_date="2026-10-01",
+                        store_id="S1",
+                    )
+                )
+                db.add_all(
+                    CanonicalTransaction(
+                        id=f"t-{index}",
+                        business_date="2026-10-01",
+                        transaction_date=timestamp,
+                        event_timestamp=timestamp,
+                        processing_timestamp=timestamp,
+                        settlement_date="2026-10-01",
+                        transaction_type="Sale",
+                        source_lineage="pos-map-v1",
+                        currency="USD",
+                        signed_amount=Decimal("1.00"),
+                        store_id="S1",
+                        channel_id="store",
+                        reconciliation_status="Matched",
+                        disposition="Closed",
+                    )
+                    for index in range(5)
+                )
+                await db.flush()
+                db.add(
+                    AuditException(
+                        id="exception-no-orders",
+                        case_id="case-no-orders",
+                        exception_type="NO_ORDERS_DAY",
+                        exception_family=family,
+                        source_system="Configured Rule",
+                        detection_origin="Configured Rule",
+                        detection_rule_id="NSA-TXN-DAY-NO-ORDERS",
+                        exception_amount=0,
+                        estimated_exposure=0,
+                        severity="Medium",
+                        confidence="High",
+                        close_impact="No",
+                    )
+                )
+                await db.commit()
+                result = await case_reconciliation(
+                    "case-no-orders", db, {"user": "finance", "role": "finance"}
+                )
+                return len(result["records"])
+        finally:
+            await engine.dispose()
+
+    assert asyncio.run(run("Non Transactional")) == 0
+    assert asyncio.run(run("Transactional")) == 5

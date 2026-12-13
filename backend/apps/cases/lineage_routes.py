@@ -6,7 +6,7 @@ from typing import Annotated
 
 from database import get_db
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import and_, func, or_, select, true
+from sqlalchemy import and_, false, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -276,6 +276,20 @@ async def case_reconciliation(
         }
         if evidence_ids:
             query = query.where(CanonicalTransaction.source_record_id.in_(evidence_ids))
+        # A case about something missing, such as a day with no orders, has no transaction that
+        # caused it: the day's own records are not evidence for it, however much the
+        # investigation gathered, so list none rather than the whole store day.
+        families = set(
+            (
+                await db.execute(
+                    select(AuditException.exception_family).where(AuditException.case_id == case_id)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        if families and families == {"Non Transactional"}:
+            query = query.where(false())
     if cursor_timestamp is not None and cursor_id is not None:
         query = query.where(
             or_(
