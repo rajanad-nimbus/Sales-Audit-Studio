@@ -1,7 +1,7 @@
 """Standard Sales Audit totals installed with the system.
 
-Each entry is a Raw header-level total: it filters canonical transactions by source, type and tender, which is all the
-calculation supports today. Freight, tax and paid-in/paid-out totals need line, tax or till-movement data and are not here.
+Each entry is a Raw header-level total: it filters canonical transactions by source, type and tender, which was all the
+calculation supported when they were written. The tender totals are the exception: they use tender records. Freight, tax and paid-in/paid-out totals need line, tax or till-movement data and are not here.
 """
 
 STANDARD_TOTALS = [
@@ -59,7 +59,13 @@ STANDARD_TOTALS = [
             "aggregation": "Sum",
             "source_system": "POS",
             "transaction_types": ["Sale", "Return"],
-            "tender_type": t,
+            # Counted on the tender records, so a sale paid with two tenders is divided between them
+            "realms": ["Transaction", "Tender"],
+            "joins": [{"parent_realm": "Transaction", "child_realm": "Tender"}],
+            "parameters": [{"realm": "Tender", "field": "amount"}],
+            "restrictions": [
+                {"realm": "Tender", "field": "tender_type", "operator": "eq", "value": t}
+            ],
             "display_group": 20 + i,
         }
         for i, t in enumerate(["Cash", "Card", "Voucher", "GiftCard", "StoreCredit"])
