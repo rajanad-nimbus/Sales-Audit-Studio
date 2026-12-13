@@ -121,6 +121,14 @@ def cached_reply(msg: str) -> dict | None:
     return None
 
 
+DOC_QUESTION = re.compile(
+    r"\b(how (?:do|does|is|are|to|can|should)\b|calculat|formula|what is (?:a|an|the)?\s*\w|"
+    r"what (?:does|do) .{1,40}\bmean|where (?:do|can|is)|explain|definition|define|steps? to|"
+    r"guide|documentation|docs?\b)",
+    re.I,
+)
+
+
 def rule_answer(msg: str, ctx: dict, persona: str = "") -> dict:
     m = msg.lower().strip()
     if re.fullmatch(r"(hi|hello|hey|help|what can you do\??|who are you\??)[!. ]*", m):
@@ -180,6 +188,9 @@ def dispatch_context_answer(
     handlers = [
         lambda: answer_selected_case(message, selected_case) if selected_case else None,
         lambda: answer_ontology_definition(message),
+        lambda: answer_from_documentation(message, context)
+        if DOC_QUESTION.search(message)
+        else None,
         lambda: answer_decision_queue(message, context, persona),
         lambda: answer_largest_exposure(message, context),
         lambda: answer_connector_health(message, context),
@@ -191,7 +202,28 @@ def dispatch_context_answer(
         answer = handler()
         if answer is not None:
             return answer
-    return unsupported_response()
+    return answer_from_documentation(message, context) or unsupported_response()
+
+
+def doc_sources(context: dict, limit: int = 3) -> list[dict]:
+    return [
+        {"type": "doc", "id": d["id"], "label": d["title"], "href": d.get("url")}
+        for d in context.get("documentation", [])[:limit]
+    ]
+
+
+def answer_from_documentation(message: str, context: dict) -> dict | None:
+    """Answer a how-to or calculation question from the best matching documentation."""
+    docs = context.get("documentation")
+    if not docs:
+        return None
+    top = docs[0]
+    return {
+        "answer": f"**{top['title']}**\n\n{top['text']}\n\n**Next:** open the linked guide for the full detail, or ask a follow-up.",
+        "source": "rules",
+        "sources": doc_sources(context),
+        "followups": list(GLOBAL_FOLLOWUPS),
+    }
 
 
 def answer_connector_health(message: str, context: dict) -> dict | None:
