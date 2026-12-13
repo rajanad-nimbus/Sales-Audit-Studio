@@ -2743,7 +2743,7 @@ div.ac-tile {
   display: flex;
 }
 
-/* Nimbus Assistant (mirrors the Ontology Studio assistant) */
+/* Nexus (mirrors the Ontology Studio assistant) */
 .as-panel {
   display: flex;
   flex-direction: column;
@@ -2784,26 +2784,28 @@ div.ac-tile {
   box-shadow: var(--shadow-lg);
   padding: 0;
 }
-@media (min-width: 1101px) {
-  /* Keep the launcher in the sidebar rail even if :has() state matching is unavailable. */
-  .app-layout > .as-launcher {
-    left: 180px;
-    right: auto;
-    bottom: 80px;
-  }
-  .app-layout:has(.sidebar:not(.collapsed)) > .as-launcher {
-    left: 180px;
-    right: auto;
-    bottom: 80px;
-  }
-  .app-layout:has(.sidebar.collapsed) > .as-launcher {
-    left: 8px;
-    right: auto;
-    bottom: 80px;
-  }
-  .sidebar-nav {
-    padding-bottom: 72px;
-  }
+.as-action {
+  margin-top: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--primary-light);
+  border-left: 3px solid var(--primary);
+  border-radius: 0.5rem;
+  background: var(--bg-secondary);
+  font-size: var(--text-sm);
+}
+.as-action p {
+  margin: 0.2rem 0 var(--space-sm);
+  color: var(--fg-secondary);
+}
+.as-action-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  align-items: center;
+}
+.as-action-btns [role='alert'] {
+  flex-basis: 100%;
+  color: var(--danger-text, var(--danger));
 }
 .as-head {
   height: 56px;

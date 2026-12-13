@@ -83,6 +83,44 @@ GLOBAL_FOLLOWUPS = [
 ]
 
 
+SMALL_TALK = [
+    (
+        re.compile(
+            r"(hi+|hello+|hey+|hiya|yo|greetings|good (?:morning|afternoon|evening)|"
+            r"hi there|hello there|hey there)(?: nexus)?"
+        ),
+        "greeting",
+    ),
+    (
+        re.compile(
+            r"(thanks|thank you|thank you very much|thanks a lot|thx|ty|cheers|much appreciated)"
+            r"(?: nexus)?"
+        ),
+        "thanks",
+    ),
+    (re.compile(r"(bye|goodbye|see you|see ya|good night)(?: nexus)?"), "goodbye"),
+]
+_CACHED_REPLIES = {
+    "greeting": "Hello! What would you like to look at: cases that need a decision, exposure, evidence, or operations?",
+    "thanks": "You're welcome. Ask me anything else about your cases.",
+    "goodbye": "Goodbye. I'll be here when you need me.",
+}
+
+
+def cached_reply(msg: str) -> dict | None:
+    """A fixed answer for plain small talk, so a greeting never costs a model call or a database read."""
+    m = re.sub(r"[!.?,\s]+$", "", msg.lower().strip())
+    for pattern, key in SMALL_TALK:
+        if pattern.fullmatch(m):
+            return {
+                "answer": _CACHED_REPLIES[key],
+                "source": "cache",
+                "sources": [],
+                "followups": list(GLOBAL_FOLLOWUPS),
+            }
+    return None
+
+
 def rule_answer(msg: str, ctx: dict, persona: str = "") -> dict:
     m = msg.lower().strip()
     if re.fullmatch(r"(hi|hello|hey|help|what can you do\??|who are you\??)[!. ]*", m):
@@ -96,7 +134,7 @@ def rule_answer(msg: str, ctx: dict, persona: str = "") -> dict:
 def help_response() -> dict:
     """Describe the assistant's supported read-only capabilities."""
     return reply(
-        "I'm the **Nimbus Assistant**. I explain what is in your data and point you to the right controls. I can't approve, execute or change anything.",
+        "I'm **Nexus**. I explain what is in your data and point you to the right controls. I never act on my own: I can propose an action, and it runs only if you approve it.",
         [
             "**Cases and exposure**: what needs a decision, the biggest exposure, SLA status",
             "**Evidence and findings**: why a case happened and how complete the evidence is",
@@ -367,7 +405,9 @@ def answer_selected_case(message: str, case: dict) -> dict | None:
         evaluation = case["policy"][0] if case["policy"] else None
         outcome = evaluation["outcome"] if evaluation else None
         outcome_label = (
-            "Awaiting source data" if outcome in {"AwaitingSourceData", "RequestEvidence"} else outcome
+            "Awaiting source data"
+            if outcome in {"AwaitingSourceData", "RequestEvidence"}
+            else outcome
         )
         headline = (
             f"Policy {evaluation['version']} decided: {outcome_label}"
@@ -401,12 +441,13 @@ def answer_selected_case(message: str, case: dict) -> dict | None:
         )
     if re.search(r"next|status|stage|what now|should|recommend|approve|do", message):
         if recommendation:
-            evidence_recheck = (
-                recommendation["disposition"].casefold()
-                in {"request evidence", "awaiting source data"}
-                or recommendation["action_class"].casefold()
-                in {"evidence retrieval", "source sync recheck"}
-            )
+            evidence_recheck = recommendation["disposition"].casefold() in {
+                "request evidence",
+                "awaiting source data",
+            } or recommendation["action_class"].casefold() in {
+                "evidence retrieval",
+                "source sync recheck",
+            }
             proposed_action = (
                 "Awaiting source data"
                 if evidence_recheck

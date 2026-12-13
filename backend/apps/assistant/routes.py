@@ -11,8 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.agents import llm, prompts
 from apps.assistant import chat
-from apps.assistant.responses import answer_with_model_or_rules
-from apps.security.authentication import require_role
+from apps.assistant.responses import answer_with_model_or_rules, cached_reply
+from apps.security.authentication import require_role, role_allowed
 
 router = APIRouter()
 
@@ -25,8 +25,54 @@ class ChatMessage(BaseModel):
 class ChatRequest(BaseModel):
     message: str = Field(max_length=4000)
     case_id: str | None = Field(default=None, max_length=36)
-    persona: str = Field(default="", max_length=100)
     history: list[ChatMessage] = Field(default_factory=list, max_length=10)
+
+
+def proposed_actions(ctx: dict, user: dict) -> list[dict]:
+    """Actions Nexus may suggest. It never runs them: the user approves each one, and approving
+    calls the same endpoint under that user's own role and store scope."""
+    case = ctx.get("selected_case")
+    if not case:
+        return []
+    actions = []
+    path = f"/api/cases/{case['id']}/investigate"
+    if (
+        case["status"] not in ("Resolving", "Pending Validation", "Closed")
+        and case["exceptions"]
+        and role_allowed(user["role"], ("finance", "it"), "POST", path)
+    ):
+        actions.append(
+            {
+                "id": "investigate",
+                "label": "Run investigation",
+                "description": f"Run the Investigation agent on {case['case_number']} and "
+                "record a new recommendation. Nothing is approved or changed in your source systems.",
+                "method": "POST",
+                "path": path,
+                "href": f"/cases/{case['id']}",
+            }
+        )
+    return actions
+
+
+async def _audit_run(db: AsyncSession, req: ChatRequest, after: dict, description: str) -> None:
+    """Record a run without the question or the answer; only what ran and how it went.
+
+    Best effort: an answer is never withheld because the record could not be written."""
+    try:
+        nimbus.audit(
+            db,
+            "CHAT_RUN",
+            None,
+            "Assistant",
+            req.case_id or "none",
+            description,
+            actor="nimbus-assistant",
+            after=after,
+        )
+        await db.commit()
+    except Exception:
+        await db.rollback()
 
 
 @router.post("/api/chat")
@@ -38,32 +84,39 @@ async def chat_endpoint(
     msg = req.message.strip()
     if not msg:
         raise HTTPException(status_code=400, detail="Empty message")
+    if (cached := cached_reply(msg)) is not None:
+        # Plain small talk gets a fixed answer: no model call, no context assembly.
+        await _audit_run(
+            db,
+            req,
+            {
+                "via": "cache",
+                "ok": True,
+                "history_turns": len(req.history),
+                "case_scoped": bool(req.case_id),
+            },
+            "Nexus answered from a saved reply",
+        )
+        return {**cached, "proposed_actions": []}
     ctx = await chat.build_context(db, req.case_id, msg, user)
-    base = chat.rule_answer(msg, ctx, req.persona)
+    # Nexus speaks to the user's own role; it is never chosen in the request.
+    persona = user.get("role") if user.get("role") in ("finance", "it") else ""
+    base = chat.rule_answer(msg, ctx, persona)
     history = [message.model_dump() for message in req.history]
     started = time.monotonic()
-    text, meta = await llm.chat_with_meta(ctx, history, msg, req.persona)
-    # The run is recorded without the question or the answer; only what ran and how it went.
-    # Recording is best effort: an answer is never withheld because the record could not be written.
-    try:
-        nimbus.audit(
-            db,
-            "CHAT_RUN",
-            None,
-            "Assistant",
-            req.case_id or "none",
-            "Nimbus Assistant answered" + ("" if text else " from rules (no model answer)"),
-            actor="nimbus-assistant",
-            after={
-                **meta,
-                "ok": bool(text),
-                "latency_ms": round((time.monotonic() - started) * 1000),
-                "history_turns": len(history),
-                "case_scoped": bool(req.case_id),
-                "prompt_versions": prompts.active_versions(),
-            },
-        )
-        await db.commit()
-    except Exception:
-        await db.rollback()
-    return answer_with_model_or_rules(base, text)
+    text, meta = await llm.chat_with_meta(ctx, history, msg, persona)
+    await _audit_run(
+        db,
+        req,
+        {
+            **meta,
+            "ok": bool(text),
+            "latency_ms": round((time.monotonic() - started) * 1000),
+            "history_turns": len(history),
+            "case_scoped": bool(req.case_id),
+            "prompt_versions": prompts.active_versions(),
+        },
+        "Nexus answered" + ("" if text else " from rules (no model answer)"),
+    )
+    result = answer_with_model_or_rules(base, text)
+    return {**result, "proposed_actions": proposed_actions(ctx, user)}

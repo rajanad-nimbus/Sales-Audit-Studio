@@ -21,6 +21,16 @@ interface Source {
   label: string;
   href: string | null;
 }
+interface ProposedAction {
+  id: string;
+  label: string;
+  description: string;
+  method: 'POST';
+  path: string;
+  href: string | null;
+  state?: 'proposed' | 'running' | 'done' | 'declined' | 'failed';
+  error?: string;
+}
 interface Msg {
   id: string;
   role: 'user' | 'assistant';
@@ -28,7 +38,8 @@ interface Msg {
   ts: string;
   sources?: Source[];
   followups?: string[];
-  via?: 'rules' | 'llm';
+  actions?: ProposedAction[];
+  via?: 'rules' | 'llm' | 'cache';
 }
 interface Ctx {
   type: 'portfolio' | 'case';
@@ -43,7 +54,6 @@ interface Session {
   updatedAt: string;
 }
 type Mode = 'docked' | 'floating';
-type Persona = '' | 'finance' | 'it';
 
 interface Chat {
   open: boolean;
@@ -88,9 +98,7 @@ const uid = (p: string) =>
   `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 const greeting = (ctx: Ctx) =>
-  ctx.type === 'case'
-    ? `Hi, I'm the **Nimbus Assistant**, grounded in **${ctx.label ?? 'this case'}**. I can summarize the available evidence, explain what remains unverified, and outline next steps.`
-    : `Hi, I'm the **Nimbus Assistant**, grounded in **all cases**. I can summarize audit work, explain unresolved gaps, and point to the next step. I can't approve or change records.`;
+  `Hi, I'm **Nexus**, grounded in your data${ctx.type === 'case' ? `, focused on **${ctx.label ?? 'this case'}**` : ''}. I can summarize audit work, explain what remains unverified, and outline next steps. When an action would help, I'll propose it and run it only if you approve.`;
 const newSession = (ctx: Ctx): Session => ({
   id: uid('s'),
   title: 'New conversation',
@@ -257,11 +265,6 @@ const CAPABILITIES = [
   ['Policy & decisions', 'What the policy gate decided and what approving would do.'],
   ['Operations', 'Connector health, the daily batch and recent activity.'],
 ];
-const PERSONAS: { v: Persona; l: string }[] = [
-  { v: '', l: 'General' },
-  { v: 'finance', l: 'Finance' },
-  { v: 'it', l: 'IT Operations' },
-];
 
 /* ---------- panel ---------- */
 export function ChatPanel() {
@@ -273,12 +276,10 @@ export function ChatPanel() {
   const [search, setSearch] = useState('');
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
-  const [persona, setPersona] = useState<Persona>('');
   const [caseLabel, setCaseLabel] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [fb, setFb] = useState<Record<string, 'up' | 'down'>>({});
   const [away, setAway] = useState(false);
-  const [ctxMenu, setCtxMenu] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const ta = useRef<HTMLTextAreaElement>(null);
@@ -303,7 +304,6 @@ export function ChatPanel() {
       setSessions([s]);
       setActiveId(s.id);
     }
-    setPersona((read('nimbus_persona') as Persona) || '');
     try {
       setFb(JSON.parse(read('nimbus_feedback') || '{}'));
     } catch {
@@ -373,7 +373,9 @@ export function ChatPanel() {
     const session = base ?? active;
     const message = text.trim();
     if (!message || busy || !session) return;
-    const ctx = session.messages.some((m) => m.role === 'user') ? session.context : effective;
+    // Nexus can see every case the user may access; the open case page only adds focus.
+    const ctx: Ctx =
+      caseId && caseLabel ? { type: 'case', caseId, label: caseLabel } : { type: 'portfolio' };
     const user: Msg = {
       id: uid('u'),
       role: 'user',
@@ -397,7 +399,6 @@ export function ChatPanel() {
       const { data } = await api.post('/api/chat', {
         message,
         case_id: ctx.type === 'case' ? ctx.caseId : null,
-        persona,
         history,
       });
       const a: Msg = {
@@ -407,6 +408,10 @@ export function ChatPanel() {
         ts: new Date().toISOString(),
         sources: data.sources,
         followups: data.followups,
+        actions: (data.proposed_actions ?? []).map((x: ProposedAction) => ({
+          ...x,
+          state: 'proposed',
+        })),
         via: data.source,
       };
       update(session.id, (s) => ({ ...s, updatedAt: a.ts, messages: [...s.messages, a] }));
@@ -426,6 +431,34 @@ export function ChatPanel() {
     setBusy(false);
   };
 
+  const setAction = (
+    sessionId: string,
+    msgId: string,
+    id: string,
+    patch: Partial<ProposedAction>
+  ) =>
+    update(sessionId, (s) => ({
+      ...s,
+      messages: s.messages.map((m) =>
+        m.id === msgId
+          ? { ...m, actions: m.actions?.map((x) => (x.id === id ? { ...x, ...patch } : x)) }
+          : m
+      ),
+    }));
+  /** Nexus only proposes. The call below runs solely after the user presses Approve, as that user. */
+  const approveAction = async (msgId: string, action: ProposedAction) => {
+    if (!active) return;
+    setAction(active.id, msgId, action.id, { state: 'running', error: undefined });
+    try {
+      await api.post(action.path, {});
+      setAction(active.id, msgId, action.id, { state: 'done' });
+    } catch (e: any) {
+      setAction(active.id, msgId, action.id, {
+        state: 'failed',
+        error: e?.response?.data?.detail ?? 'The action could not be completed.',
+      });
+    }
+  };
   const regenerate = () => {
     if (!active || busy) return;
     const idx = [...active.messages].map((m) => m.role).lastIndexOf('user');
@@ -468,7 +501,7 @@ export function ChatPanel() {
       active.messages
         .map(
           (m) =>
-            `### ${m.role === 'user' ? 'You' : 'Nimbus Assistant'} (${formatDateTime(m.ts, { hour: '2-digit', minute: '2-digit' })})\n\n${m.content}\n`
+            `### ${m.role === 'user' ? 'You' : 'Nexus'} (${formatDateTime(m.ts, { hour: '2-digit', minute: '2-digit' })})\n\n${m.content}\n`
         )
         .join('\n---\n\n')
     );
@@ -477,20 +510,6 @@ export function ChatPanel() {
     setFb(n);
     store('nimbus_feedback', JSON.stringify(n));
   };
-  const choosePersona = (p: Persona) => {
-    setPersona(p);
-    store('nimbus_persona', p);
-  };
-  const chooseCtx = (c: Ctx) => {
-    if (!active || locked) return;
-    setCtxMenu(false);
-    update(active.id, (s) => ({
-      ...s,
-      context: c,
-      messages: [{ ...s.messages[0], content: greeting(c) }],
-    }));
-  };
-
   const shown = useMemo(
     () =>
       sessions.filter(
@@ -511,8 +530,8 @@ export function ChatPanel() {
           setMode('floating');
           setOpen(true);
         }}
-        aria-label="Open Nimbus Assistant"
-        title="Nimbus Assistant"
+        aria-label="Open Nexus"
+        title="Nexus"
       >
         <Icon n="sparkles" s={22} />
       </button>
@@ -528,15 +547,14 @@ export function ChatPanel() {
     : (lastAssistant?.followups ?? []);
 
   return (
-    <aside className={`as-panel ${mode}`} aria-label="Nimbus Assistant">
+    <aside className={`as-panel ${mode}`} aria-label="Nexus">
       <div className="as-head">
         <div className="as-title">
           <span className="as-logo">
             <Icon n="sparkles" s={16} />
           </span>
           <div>
-            <b>Nimbus Assistant</b>
-            <small>Grounded in your data · read-only</small>
+            <b>Nexus</b>
           </div>
         </div>
         <div className="as-actions">
@@ -625,51 +643,6 @@ export function ChatPanel() {
         </div>
       ) : (
         <>
-          <div className="as-ctxbar">
-            <div className="as-ctxwrap">
-              <button
-                className={`as-chip${locked ? ' locked' : ''}`}
-                disabled={locked}
-                onClick={() => setCtxMenu(!ctxMenu)}
-                title={
-                  locked
-                    ? 'Context is locked for this conversation. Start a new one to change it.'
-                    : 'Choose what this chat is about (locks when you send a message)'
-                }
-              >
-                <Icon n={locked ? 'lock' : effective.type === 'case' ? 'folder' : 'globe'} s={12} />
-                <span>{effective.type === 'case' ? effective.label : 'All cases'}</span>
-                {!locked && <Icon n="chevron" s={11} />}
-              </button>
-              {ctxMenu && !locked && (
-                <div className="as-menu">
-                  <small>Chat context</small>
-                  <button onClick={() => chooseCtx({ type: 'portfolio' })}>
-                    <Icon n="globe" s={13} /> All cases
-                  </button>
-                  {caseId && caseLabel && (
-                    <button onClick={() => chooseCtx({ type: 'case', caseId, label: caseLabel })}>
-                      <Icon n="folder" s={13} /> {caseLabel}
-                    </button>
-                  )}
-                  {!caseId && <em>Select a case to chat about it.</em>}
-                </div>
-              )}
-            </div>
-            <select
-              className="as-persona"
-              value={persona}
-              onChange={(e) => choosePersona(e.target.value as Persona)}
-              aria-label="Perspective"
-            >
-              {PERSONAS.map((p) => (
-                <option key={p.v} value={p.v}>
-                  {p.l}
-                </option>
-              ))}
-            </select>
-          </div>
-
           <div
             className="as-body"
             ref={scroller}
@@ -679,7 +652,7 @@ export function ChatPanel() {
             }}
           >
             {active.messages.map((m, i) =>
-              m.role === 'user' ? (
+              i === 0 && locked ? null : m.role === 'user' ? (
                 <div key={m.id} className="as-msg user">
                   <div className="as-meta">You</div>
                   <div className="as-bubble">{m.content}</div>
@@ -691,7 +664,7 @@ export function ChatPanel() {
                   </span>
                   <div className="as-content">
                     <div className="as-meta">
-                      <b>Nimbus Assistant</b>
+                      <b>Nexus</b>
                       <span>
                         {formatDateTime(m.ts, {
                           hour: '2-digit',
@@ -714,6 +687,35 @@ export function ChatPanel() {
                         )}
                       </div>
                     )}
+                    {m.actions?.map((a) => (
+                      <div key={a.id} className="as-action" data-state={a.state}>
+                        <b>{a.label}</b>
+                        <p>{a.description}</p>
+                        {a.state === 'proposed' || a.state === 'failed' ? (
+                          <div className="as-action-btns">
+                            {a.state === 'failed' && <span role="alert">{a.error}</span>}
+                            <Button size="sm" onClick={() => approveAction(m.id, a)}>
+                              Approve
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() =>
+                                active && setAction(active.id, m.id, a.id, { state: 'declined' })
+                              }
+                            >
+                              Not now
+                            </Button>
+                          </div>
+                        ) : a.state === 'running' ? (
+                          <span>Running…</span>
+                        ) : a.state === 'done' ? (
+                          <span>Done. {a.href && <Link href={a.href}>Open the case</Link>}</span>
+                        ) : (
+                          <span>Declined. Nothing was run.</span>
+                        )}
+                      </div>
+                    ))}
                     {i > 0 && (
                       <div className="as-tools">
                         <button
