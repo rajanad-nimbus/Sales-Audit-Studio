@@ -39,6 +39,18 @@
   text-decoration: none;
   color: #fff;
 }
+.guide-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 0.6rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: #fff;
+  border: 1px solid color-mix(in oklab, #fff 60%, transparent);
+  box-shadow: var(--shadow-sm);
+}
 .guide-title b {
   font-size: var(--text-2xl);
 }

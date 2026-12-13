@@ -63,7 +63,9 @@ export default function UserGuideLayout({ children }: { children: React.ReactNod
             ← Back to Sales Audit Studio
           </Link>
           <Link href={GUIDE_HOME} className="guide-title" aria-label="Sales Audit Studio Docs">
-            <Logo size={32} />
+            <span className="guide-mark">
+              <Logo size={28} />
+            </span>
             <b>Docs</b>
           </Link>
         </div>
