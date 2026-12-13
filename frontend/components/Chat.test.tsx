@@ -13,7 +13,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-describe('Nimbus Assistant', () => {
+describe('Nexus', () => {
   beforeEach(() => {
     localStorage.clear();
     navigation.pathname = '/';
@@ -32,7 +32,7 @@ describe('Nimbus Assistant', () => {
     }
   });
 
-  it('locks the current case context and retains its cited answer when the assistant is reopened', async () => {
+  it('sends the current case with each message and retains its cited answer when the assistant is reopened', async () => {
     navigation.pathname = '/cases/case-1';
     const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     const writeText = vi.fn().mockResolvedValue(undefined);
@@ -63,12 +63,12 @@ describe('Nimbus Assistant', () => {
         }
       );
 
-      await userEvent.click(await screen.findByRole('button', { name: 'Open Nimbus Assistant' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Open Nexus' }));
       expect(
         await screen.findByText(
           (_, element) =>
             element?.tagName === 'P' &&
-            element.textContent?.includes('grounded in CASE-1 · Missing tender') === true
+            element.textContent?.includes('focused on CASE-1 · Missing tender') === true
         )
       ).toBeVisible();
       expect(screen.getByRole('button', { name: 'What does the evidence show?' })).toBeVisible();
@@ -76,7 +76,7 @@ describe('Nimbus Assistant', () => {
       expect(screen.getByRole('button', { name: 'What should I do next?' })).toBeVisible();
       expect(screen.queryByRole('button', { name: 'Why did this happen?' })).toBeNull();
       expect(
-        screen.getByText(/summarize the available evidence, explain what remains unverified/)
+        screen.getByText(/summarize audit work, explain what remains unverified/)
       ).toBeVisible();
 
       await userEvent.type(
@@ -98,9 +98,8 @@ describe('Nimbus Assistant', () => {
       expect(calls('post', '/api/chat').at(-1)?.[1]).toMatchObject({
         message: 'Review the missing tender',
         case_id: 'case-1',
-        persona: '',
       });
-      expect(screen.getByRole('button', { name: 'CASE-1 · Missing tender' })).toBeDisabled();
+      expect(screen.queryByRole('button', { name: 'CASE-1 · Missing tender' })).toBeNull();
 
       await userEvent.click(screen.getByRole('button', { name: 'Copy' }));
       expect(writeText).toHaveBeenCalledTimes(1);
@@ -109,7 +108,7 @@ describe('Nimbus Assistant', () => {
       );
 
       await userEvent.click(screen.getByRole('button', { name: 'Close' }));
-      await userEvent.click(await screen.findByRole('button', { name: 'Open Nimbus Assistant' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Open Nexus' }));
       expect(
         await screen.findByText(
           /The cause remains unverified until source payment detail is synchronized/
@@ -148,7 +147,7 @@ describe('Nimbus Assistant', () => {
       }
     );
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Open Nimbus Assistant' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Open Nexus' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'First question');
     await userEvent.click(screen.getByRole('button', { name: 'Send' }));
 
@@ -170,5 +169,80 @@ describe('Nimbus Assistant', () => {
       message: 'Retry the review',
       case_id: null,
     });
+  });
+
+  it('only runs a proposed action after the user approves it', async () => {
+    navigation.pathname = '/cases/case-1';
+    await renderAs(
+      <ChatProvider>
+        <ChatPanel />
+      </ChatProvider>,
+      ME('finance'),
+      {
+        'GET /api/cases/case-1': { case: { case_number: 'CASE-1', case_type: 'Missing tender' } },
+        'POST /api/chat': {
+          answer: 'Run the investigation next.',
+          sources: [],
+          followups: [],
+          source: 'rules',
+          proposed_actions: [
+            {
+              id: 'investigate',
+              label: 'Run investigation',
+              description: 'Run the Investigation agent on CASE-1.',
+              method: 'POST',
+              path: '/api/cases/case-1/investigate',
+              href: '/cases/case-1',
+            },
+          ],
+        },
+        'POST /api/cases/case-1/investigate': {},
+      }
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Open Nexus' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'What next?');
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(await screen.findByText('Run the Investigation agent on CASE-1.')).toBeVisible();
+    expect(calls('post', '/api/cases/case-1/investigate')).toHaveLength(0);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    expect(await screen.findByText(/Done\./)).toBeVisible();
+    expect(calls('post', '/api/cases/case-1/investigate')).toHaveLength(1);
+  });
+
+  it('runs nothing when the user declines a proposed action', async () => {
+    navigation.pathname = '/cases/case-1';
+    await renderAs(
+      <ChatProvider>
+        <ChatPanel />
+      </ChatProvider>,
+      ME('finance'),
+      {
+        'GET /api/cases/case-1': { case: { case_number: 'CASE-1', case_type: 'Missing tender' } },
+        'POST /api/chat': {
+          answer: 'Run the investigation next.',
+          sources: [],
+          followups: [],
+          source: 'rules',
+          proposed_actions: [
+            {
+              id: 'investigate',
+              label: 'Run investigation',
+              description: 'Run the Investigation agent on CASE-1.',
+              method: 'POST',
+              path: '/api/cases/case-1/investigate',
+              href: null,
+            },
+          ],
+        },
+      }
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Open Nexus' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'What next?');
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Not now' }));
+    expect(await screen.findByText(/Nothing was run/)).toBeVisible();
+    expect(calls('post', '/api/cases/case-1/investigate')).toHaveLength(0);
   });
 });
