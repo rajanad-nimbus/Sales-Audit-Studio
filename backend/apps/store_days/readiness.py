@@ -557,14 +557,41 @@ def time_boundaries(
     return moments
 
 
+async def online_store_ids(db: AsyncSession, store_ids: set[str]) -> set[str]:
+    """Stores flagged `online_store` in Foundation Data. Every other store is a physical store."""
+    if not store_ids:
+        return set()
+    online: set[str] = set()
+    for batch in chunks(sorted(store_ids)):
+        rows = await db.execute(
+            select(FoundationReference.code, FoundationReference.attributes).where(
+                FoundationReference.category == "Store",
+                FoundationReference.active.is_(True),
+                FoundationReference.code.in_(batch),
+            )
+        )
+        online.update(
+            code
+            for code, attributes in rows
+            if isinstance(attributes, dict) and attributes.get("online_store") is True
+        )
+    return online
+
+
 def source_day_boundary_ready(
     ingest: dict,
     *,
     source_settings_by_name: dict[str, dict],
     business_date: str,
     now: datetime | None = None,
+    online_store: bool = True,
 ) -> tuple[bool, str]:
     """Whether the source has declared the operational end of this business day.
+
+    `online_store` is False for a physical store (sells through POS only): an online source's
+    cutoff is then no boundary for it, so it is not held for a channel it does not have. Online
+    data that has nevertheless arrived for the store stays in scope. The default keeps the
+    behaviour of callers that do not know the store.
 
     POS uses its explicit Day Close event when configured. Online sources use their configured
     daily cutoff time and timezone, independent of source delivery schedules. Reconciliation
@@ -632,8 +659,8 @@ def source_day_boundary_ready(
         # An explicit cutoff is itself the boundary for an online source, including
         # days with zero sales and no imported day-total record. A disabled empty
         # source contributes no boundary; already received data remains in scope.
-        if not present and not (
-            config.get("enabled", True) and cutoff_configured
+        if not present and (
+            not online_store or not (config.get("enabled", True) and cutoff_configured)
         ):
             continue
         if not cutoff_time or not cutoff_timezone:
@@ -751,6 +778,7 @@ async def readiness(
         ).scalars()
     ) if days else set()
     evaluations = await evaluate_days(db, days, await current_totals(db, days))
+    online_stores = await online_store_ids(db, {day.store_id for day in days})
     source_config = await source_settings.load(db)
     cutoffs = await pos_cutoffs.load(db, {store for store, _business_date in keys})
     require_day_close = source_config["POS"]["require_day_close"]
@@ -786,6 +814,7 @@ async def readiness(
             ingest,
             source_settings_by_name=source_config,
             business_date=day.business_date,
+            online_store=day.store_id in online_stores,
         )
         if day.business_date in running_dates and not boundary_ready:
             data_status = LOADING
