@@ -33,10 +33,12 @@ export interface Readiness {
     missing_transactions?: number;
     detail: string;
     audited?: boolean;
+    retotal_blocker?: string | null;
   };
   export: { state: string; records: number; pending: number; acknowledged: number };
   ready_to_close: boolean;
   operational_close_ready?: boolean;
+  operational_close_blockers?: string[];
 }
 export interface StoreDay {
   store_id: string;
@@ -237,7 +239,11 @@ export const readinessVariant = (state: string): BadgeVariant =>
     ? 'success'
     : NEUTRAL.has(state)
       ? 'secondary'
-      : state === 'Incomplete' || state === 'Needs attention' || state === 'Control variance'
+      : state === 'Incomplete' ||
+          state === 'Needs attention' ||
+          state === 'Control variance' ||
+          state === 'Audit Failed' ||
+          state === 'Audit failed'
         ? 'error'
         : 'warning';
 export const outcomeVariant = (

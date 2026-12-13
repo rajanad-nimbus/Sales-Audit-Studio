@@ -102,4 +102,18 @@ describe('AuditJobsPanel', () => {
     expect(await screen.findByText(/Rows landed in a default partition/)).toBeInTheDocument();
     expect(screen.getByText(/Upcoming monthly partitions are missing/)).toBeInTheDocument();
   });
+
+  it('explains when jobs are waiting without an active worker', async () => {
+    mockApi({
+      'GET /api/diagnostics/audit-jobs': {
+        ...PANEL,
+        degraded_reasons: ['audit_workers_missing'],
+      },
+    });
+    render(<AuditJobsPanel />);
+
+    expect(
+      await screen.findByText('Jobs are waiting, but no audit worker is active to process them.')
+    ).toBeInTheDocument();
+  });
 });

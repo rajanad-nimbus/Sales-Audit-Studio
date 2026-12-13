@@ -96,6 +96,7 @@ describe('Transactions page: opening a row', () => {
     const link = await screen.findByRole('link', { name: 't1' });
     expect(link).toHaveAttribute('href', '/transactions/t1');
     expect(screen.getByRole('columnheader', { name: 'Transaction ID' })).toBeInTheDocument();
+    expect(screen.queryByText('1,250,000 total')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Download visible CSV' })).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: /download.*transactions/i })
@@ -136,6 +137,32 @@ describe('Transactions page: opening a row', () => {
     const transactionRow = transaction.closest('tr') as HTMLElement;
     expect(within(transactionRow).getByText('Card + Cash')).toBeVisible();
     expect(within(transactionRow).queryByText('Card', { exact: true })).not.toBeInTheDocument();
+  });
+
+  it('shows each transaction currency in the amount cell for a mixed-currency queue', async () => {
+    mockApi(
+      routes({
+        'GET /api/transactions': {
+          items: [row('usd-1', 'S1'), { ...row('cad-1', 'S2'), currency: 'CAD' }],
+          total: 2,
+          page: 1,
+          pages: 1,
+          by_status: { Matched: 2 },
+          net_amount: '0',
+        },
+      })
+    );
+    render(<TransactionsPage />);
+
+    const cadRow = (await screen.findByRole('link', { name: 'cad-1' })).closest(
+      'tr'
+    ) as HTMLElement;
+    const amountCell = within(cadRow).getByText('CAD').closest('td') as HTMLElement;
+    expect(amountCell).toHaveTextContent('CAD');
+    expect(amountCell).toHaveTextContent('$25.00');
+    expect(screen.getByLabelText('Currency')).toHaveValue('');
+    expect(screen.getByLabelText('Currency')).toHaveAttribute('placeholder', 'ISO code');
+    expect(screen.getByText('Select currency to show net')).toBeVisible();
   });
 
   it('offers and applies a tender filter for a secondary split-tender type', async () => {
@@ -238,8 +265,8 @@ describe('Transactions page: opening a row', () => {
   });
 });
 
-describe('Transaction reconciliation status summaries', () => {
-  it('labels reconciliation exceptions separately from audit cases', async () => {
+describe('Transaction status summaries', () => {
+  it('explains that an exception may come from an audit finding or source mismatch', async () => {
     mockApi(
       routes({
         'GET /api/transactions': {
@@ -255,12 +282,14 @@ describe('Transaction reconciliation status summaries', () => {
     render(<TransactionsPage />);
     await screen.findByRole('link', { name: 't-reconciliation-error' });
 
-    const exceptionTile = screen.getByRole('button', { name: /Source reconciliation exception/ });
-    expect(within(exceptionTile).getByText('Source reconciliation needs review')).toBeVisible();
+    const exceptionTile = screen.getByRole('button', { name: /Exception/ });
+    expect(
+      within(exceptionTile).getByText('Audit finding or source mismatch needs review')
+    ).toBeVisible();
     expect(within(exceptionTile).queryByText('Raised as cases')).not.toBeInTheDocument();
   });
 
-  it('shows unresolved audit cases separately from source reconciliation status', async () => {
+  it('shows unresolved audit cases separately from transaction status', async () => {
     mockApi(
       routes({
         'GET /api/transactions': {
@@ -281,7 +310,7 @@ describe('Transaction reconciliation status summaries', () => {
     const matchedRow = (await screen.findByRole('link', { name: 't-with-case' })).closest(
       'tr'
     ) as HTMLElement;
-    expect(screen.getByRole('columnheader', { name: 'Source reconciliation' })).toBeVisible();
+    expect(screen.getByRole('columnheader', { name: 'Transaction status' })).toBeVisible();
     expect(screen.getByRole('columnheader', { name: 'Audit cases' })).toBeVisible();
     expect(within(matchedRow).getByText('Matched')).toBeVisible();
     const caseLink = within(matchedRow).getByRole('link', { name: '2 open audit cases' });

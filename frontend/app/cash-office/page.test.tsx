@@ -316,6 +316,10 @@ describe('Cash Office role boundaries', () => {
 
     expect(await screen.findByRole('heading', { name: 'Over / short' })).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'Vouchers' })).toBeInTheDocument();
+    expect(screen.getByText('Review cash over/short and voucher balances.')).toBeVisible();
+    expect(
+      screen.queryByText('Declare cash, record deposits, and review variances.')
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Declare cash' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Cash controls' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Banked deposits' })).not.toBeInTheDocument();

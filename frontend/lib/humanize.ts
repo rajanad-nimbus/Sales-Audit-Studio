@@ -19,6 +19,7 @@ const ACRONYMS: Record<string, string> = {
   json: 'JSON',
   gl: 'GL',
   upc: 'UPC',
+  eod: 'EOD',
 };
 
 const DOMAIN_LABELS: Record<string, string> = {

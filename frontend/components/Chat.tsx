@@ -89,8 +89,8 @@ const uid = (p: string) =>
 
 const greeting = (ctx: Ctx) =>
   ctx.type === 'case'
-    ? `Hi, I'm the **Nimbus Assistant**, grounded in **${ctx.label ?? 'this case'}**. I can explain why it happened, its exposure, evidence and policy decision, and what to do next.`
-    : `Hi, I'm the **Nimbus Assistant**, grounded in **all cases**. I can explain what needs a decision, exposure, evidence, policy, connectors and the daily batch. I can't approve or change anything.`;
+    ? `Hi, I'm the **Nimbus Assistant**, grounded in **${ctx.label ?? 'this case'}**. I can summarize the available evidence, explain what remains unverified, and outline next steps.`
+    : `Hi, I'm the **Nimbus Assistant**, grounded in **all cases**. I can summarize audit work, explain unresolved gaps, and point to the next step. I can't approve or change records.`;
 const newSession = (ctx: Ctx): Session => ({
   id: uid('s'),
   title: 'New conversation',
@@ -523,7 +523,7 @@ export function ChatPanel() {
   const onlyGreeting = active.messages.length <= 1;
   const chips = onlyGreeting
     ? effective.type === 'case'
-      ? ['Why did this happen?', 'What is the exposure?', 'What should I do next?']
+      ? ['What does the evidence show?', 'What remains unverified?', 'What should I do next?']
       : ['What needs my decision?', 'Give me a summary', 'Which connectors are unhealthy?']
     : (lastAssistant?.followups ?? []);
 

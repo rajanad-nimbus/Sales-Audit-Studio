@@ -241,6 +241,30 @@ describe('CloseControls: automatic close', () => {
     ).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Save setting' })).not.toBeInTheDocument();
   });
+
+  it('keeps automatic-close settings read-only to Sales Auditors', async () => {
+    await renderAs(
+      <CloseControls />,
+      ME('analyst'),
+      routes({
+        'GET /api/system-options/automatic-store-day-close': POLICY,
+        'GET /api/system-options/store-days-worked-in-order': {
+          enabled: false,
+          updated_by: null,
+          updated_at: null,
+        },
+      })
+    );
+
+    expect(
+      await screen.findByLabelText('Automatically close operational Store Days')
+    ).toBeDisabled();
+    expect(await screen.findByLabelText('Require date order')).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Save setting' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save policy' })).not.toBeInTheDocument();
+    expect(calls('put', '/api/system-options/automatic-store-day-close')).toHaveLength(0);
+    expect(calls('put', '/api/system-options/store-days-worked-in-order')).toHaveLength(0);
+  });
 });
 
 describe('CloseControls: store-day order', () => {
@@ -257,7 +281,9 @@ describe('CloseControls: store-day order', () => {
     );
 
     expect(
-      await screen.findByText(/Manual opening, data-arrival discovery, scheduled opening and Finance closure/)
+      await screen.findByText(
+        /date order applies to manual and scheduled opening, data-arrival processing, and Finance closure/
+      )
     ).toBeInTheDocument();
     const choice = screen.getByLabelText('Require date order');
     await waitFor(() => expect(choice).toBeEnabled());

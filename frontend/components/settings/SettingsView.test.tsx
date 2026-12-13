@@ -148,6 +148,13 @@ const routes = (
     changed: true,
     options: (data.package as { options: unknown }).options,
   }),
+  'POST /api/ontology/integration/refresh': {
+    configured: true,
+    source: 'ontology-integration',
+    last_error: null,
+    approved_rule_codes: ['NSA-CLOSE-ELIGIBILITY'],
+    expected_rule_codes: ['NSA-CLOSE-ELIGIBILITY'],
+  },
 });
 
 async function openExportSettings(
@@ -164,6 +171,34 @@ async function openExportSettings(
   );
   await userEvent.click(await screen.findByRole('tab', { name: 'Audit & exports' }));
 }
+
+it('shows Finance the policy status without offering the IT-only refresh action', async () => {
+  await renderAs(
+    <ThemeProvider>
+      <SettingsView scope="integrations" />
+    </ThemeProvider>,
+    ME('finance'),
+    routes()
+  );
+
+  expect(await screen.findByText('Ontology policy')).toBeInTheDocument();
+  expect(await screen.findByText('Approved rules loaded')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Refresh approved policy' })).not.toBeInTheDocument();
+  expect(screen.getByText('Only an IT Admin can refresh the approved policy.')).toBeInTheDocument();
+});
+
+it('lets IT refresh the approved policy from Connections', async () => {
+  await renderAs(
+    <ThemeProvider>
+      <SettingsView scope="integrations" />
+    </ThemeProvider>,
+    ME('it'),
+    routes()
+  );
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Refresh approved policy' }));
+  await waitFor(() => expect(calls('post', '/api/ontology/integration/refresh')).toHaveLength(1));
+});
 
 it('lets IT enable audited Partner ID uniqueness across partner types', async () => {
   await openExportSettings('it');

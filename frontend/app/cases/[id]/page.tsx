@@ -20,6 +20,10 @@ import {
 } from '@/components/cases/CaseResolutionPaths';
 import { CaseReviewPack } from '@/components/cases/CaseReviewPack';
 import { RelatedCasesPanel, type RelatedCasesResult } from '@/components/cases/RelatedCasesPanel';
+import {
+  CaseSequenceGapStatus,
+  type SequenceGapSummary,
+} from '@/components/cases/CaseSequenceGapStatus';
 import { RefundActivityContext } from '@/components/cases/RefundActivityContext';
 import { ShopifyRevisionReview } from '@/components/cases/ShopifyRevisionReview';
 import { TransactionRuleContext } from '@/components/cases/TransactionRuleContext';
@@ -48,7 +52,7 @@ import { Alert, Badge, Button, Card, DataTable, Field, StructuredValue } from '@
 import { InvestigationStatusBadge, PriorityBadge, StatusBadge } from '@/components/CaseTable';
 import { AgentModeNotice, useAgentMode } from '@/components/AgentMode';
 import { useMe } from '@/components/UserMenu';
-import { formatDateTime } from '@/lib/preferences';
+import { formatDateTime, formatNumber } from '@/lib/preferences';
 import { canRequestErrorOverride } from '@/lib/errorOverrides';
 import {
   api,
@@ -382,16 +386,14 @@ export function groupAgentHypotheses<
   return [...groups.values()];
 }
 
-export function conciseFindingRationale(value?: string | null) {
-  const normalized = value?.trim().replace(/\s+/g, ' ');
-  if (!normalized) return '';
-  const firstSentences = normalized
-    .split(/(?<=[.!?])\s+/)
-    .slice(0, 2)
-    .join(' ');
-  if (firstSentences.length <= 280) return firstSentences;
-  const limit = firstSentences.lastIndexOf(' ', 277);
-  return `${firstSentences.slice(0, limit > 180 ? limit : 277).trimEnd()}…`;
+export function fullFindingRationale(value?: string | null) {
+  return (
+    value
+      ?.trim()
+      .split(/\r?\n/)
+      .map((line) => line.replace(/[\t ]+/g, ' ').trim())
+      .join('\n') ?? ''
+  );
 }
 
 function latestProductActivity(
@@ -498,7 +500,14 @@ export function latestProductSourceChecks(timeline: TimelineItem[]): ProductSour
             mapping: field('mapping_status', 'source_mapping'),
             truncated: record.truncated,
           };
-        });
+        })
+        .filter(
+          (check) =>
+            check.productCode !== undefined ||
+            check.itemStatus !== undefined ||
+            check.statusEffect !== undefined ||
+            check.mapping !== undefined
+        );
     });
 }
 
@@ -641,6 +650,8 @@ const isSourceSyncRecheckRecommendation = (recommendation: {
   action_class: string;
   disposition_type: string;
 }) =>
+  recommendation.action_class === 'Source Sync Recheck' ||
+  recommendation.disposition_type === 'Awaiting Source Data' ||
   recommendation.action_class === 'Evidence Retrieval' ||
   recommendation.disposition_type === 'Request Evidence';
 export function caseHeaderTitle(caseType: string, exceptionTypes: string[]) {
@@ -776,6 +787,7 @@ export function specialistDisplayName(specialist: string): string {
     : pretty(specialist);
 }
 export function conciseEvidenceRequirement(value: string): string | null {
+  if (/\b[A-Z0-9]+(?:[-_][A-Z0-9]+)+\b/.test(value)) return value;
   const text = pretty(value);
   if (/transaction record.*(?:item not found|product not found|missing)/i.test(text))
     return 'Source transaction record';
@@ -866,7 +878,11 @@ function latestEvidenceFallbackHasFindings(timeline: TimelineItem[], afterSeq = 
   return latestFallback?.kind === 'evidence_fallback' && latestFallback.hypotheses.length > 0;
 }
 
-export function agentRunNoResultMessage(timeline: TimelineItem[], hasExistingFindings: boolean) {
+export function agentRunNoResultMessage(
+  timeline: TimelineItem[],
+  hasExistingFindings: boolean,
+  sourceDataWaiting = false
+) {
   const failureSummary = latestAgentRunFailureSummary(timeline);
   if (failureSummary) return failureSummary;
   const latestRun = timeline
@@ -885,12 +901,14 @@ export function agentRunNoResultMessage(timeline: TimelineItem[], hasExistingFin
   ) {
     const specialist = specialistDisplayName(latestRun.specialist);
     if (hasExistingFindings || latestEvidenceFallbackHasFindings(timeline, latestRunSeq)) {
-      return `${specialist} unavailable. Deterministic review recorded cited findings; review them before deciding.`;
+      return `Agent review unavailable. ${specialist} checks recorded findings; review them before deciding.`;
     }
-    return `${specialist} unavailable. Deterministic review remains active; no cause was confirmed.`;
+    return sourceDataWaiting
+      ? 'AI specialist unavailable. Required source data is missing, so the cause remains unconfirmed. Review source checks under Activity & notes.'
+      : 'Agent review unavailable. Automated checks found no cause.';
   }
   if (latestEvidenceFallbackHasFindings(timeline, latestRunSeq)) {
-    return 'The agent returned no structured finding, but evidence checks recorded cited findings. Review them below before deciding.';
+    return 'The agent returned no conclusion. Evidence checks found cited records; review the findings below before deciding.';
   }
   if (hasExistingFindings) {
     return 'The latest agent run returned no result. Existing findings remain below; review their cited evidence before relying on them.';
@@ -957,6 +975,27 @@ export function hasMissingAgentRecordCounts(
   );
 }
 
+export function sharedAgentLookupScope(outcomes: { status: string; input_summary?: string }[]) {
+  const applicable = outcomes.filter(
+    (outcome) => outcome.status.toLowerCase() !== 'not_applicable'
+  );
+  if (applicable.length === 0 || applicable.some((outcome) => !outcome.input_summary?.trim()))
+    return null;
+  const scopes = new Set(applicable.map((outcome) => outcome.input_summary!.trim()));
+  if (scopes.size === 1) return [...scopes][0];
+  const caseScope = 'Case store and business date';
+  return [...scopes].every((scope) => scope.startsWith(caseScope)) ? caseScope : null;
+}
+
+export function agentLookupInputDetail(
+  inputSummary: string | undefined,
+  sharedScope: string | null
+) {
+  if (!inputSummary || !sharedScope || !inputSummary.startsWith(sharedScope)) return null;
+  const detail = inputSummary.slice(sharedScope.length).replace(/^;\s*/, '').trim();
+  return detail && !/^no additional filters$/i.test(detail) ? detail : null;
+}
+
 export function agentStepOutcome(outcome?: { status: string; records_returned?: number | null }): {
   label: string;
   variant: 'success' | 'warning' | 'error' | 'secondary';
@@ -969,6 +1008,10 @@ export function agentStepOutcome(outcome?: { status: string; records_returned?: 
   if (status === 'failed') return { label: 'Failed', variant: 'error' };
   if (status === 'not_applicable') return { label: 'Not applicable', variant: 'warning' };
   return { label: pretty(outcome.status), variant: 'warning' };
+}
+
+export function agentStepLabel(step: string) {
+  return step === 'lookup_ontology' ? 'Check audit rule definitions' : pretty(step);
 }
 
 export function agentRunSummary(
@@ -993,10 +1036,10 @@ export function agentRunSummary(
   const text = humanizeCodesInText(summary || '').trim();
   if (text) {
     if (/^No model agent returned tool steps for this case\./i.test(text)) {
-      return 'No cause was found. The system ran read-only evidence checks; the existing recommendation still requires human review.';
+      return 'No cause was found. The system checked available records; a human still needs to review the recommendation.';
     }
     if (/^The model agent returned tool calls but no structured finding\./i.test(text)) {
-      return 'No structured finding was returned. The system ran read-only evidence checks; the existing recommendation still requires human review.';
+      return 'The agent returned no conclusion. The system checked available records; a human still needs to review the recommendation.';
     }
     if (text.length <= 160) return text;
     const firstSentence = text.match(/^.*?[.!?](?:\s|$)/)?.[0]?.trim();
@@ -1011,12 +1054,14 @@ export function agentRunSummary(
 export function canApproveRecommendation(
   investigationStatus: string,
   conflicts: ReturnType<typeof specialistDisagreements>,
-  openEvidenceConflictCount = 0
+  openEvidenceConflictCount = 0,
+  awaitingSourceData = false
 ) {
   return (
     investigationStatus === 'Ready for Decision' &&
     conflicts.length === 0 &&
-    openEvidenceConflictCount === 0
+    openEvidenceConflictCount === 0 &&
+    !awaitingSourceData
   );
 }
 
@@ -1093,6 +1138,10 @@ export function findingVariant(findingType: string): 'success' | 'warning' | 'se
   return 'secondary';
 }
 
+export function isEvidenceCoverageSummary(conclusion: string): boolean {
+  return /^.+ has \d+ linked evidence items covering .+\.$/i.test(conclusion.trim());
+}
+
 function recommendationWorkflowSteps(workflow: string) {
   return workflow
     .trim()
@@ -1165,16 +1214,27 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
         (x) => evidenceTypeKey(x.evidence_type) === evidenceTypeKey(e.evidence_type)
       ) === i
   );
-  const activeEvidenceRequirements = new Set(
-    (detail?.required_evidence ?? []).map(evidenceTypeKey)
+  const activeEvidenceRequirementLabels = new Map(
+    (detail?.required_evidence ?? []).map((requirement) => [
+      evidenceTypeKey(requirement),
+      /\b[A-Z0-9]+(?:[-_][A-Z0-9]+)+\b/.test(requirement)
+        ? requirement
+        : evidenceTypeKey(requirement),
+    ])
   );
+  const activeEvidenceRequirements = new Set(activeEvidenceRequirementLabels.keys());
   const evidenceGaps = activeEvidenceRequirements.size
     ? [...activeEvidenceRequirements].flatMap((evidenceType) => {
         const latest = latestEvidence.find(
           (item) => evidenceTypeKey(item.evidence_type) === evidenceType
         );
         if (latest?.status === 'Complete') return [];
-        return [{ evidence_type: evidenceType, status: latest?.status ?? 'Missing' }];
+        return [
+          {
+            evidence_type: activeEvidenceRequirementLabels.get(evidenceType) ?? evidenceType,
+            status: latest?.status ?? 'Missing',
+          },
+        ];
       })
     : latestEvidence
         .filter((item) => item.status !== 'Complete')
@@ -1188,6 +1248,9 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
   const evidenceObservations = groupAgentEvidenceObservations(latestEvidence);
   const evidenceDecisions = latestEvidence.flatMap((item) => item.source_details ?? []);
   const [timeline, setTimeline] = useState<TimelineItem[]>([]);
+  const [sequenceGapSummary, setSequenceGapSummary] = useState<SequenceGapSummary | null>(null);
+  const [sequenceGapStatusLoading, setSequenceGapStatusLoading] = useState(false);
+  const [sequenceGapStatusFailed, setSequenceGapStatusFailed] = useState(false);
   const productCatalogChecks = latestProductCatalogChecks(timeline);
   const productSourceChecks = latestProductSourceChecks(timeline);
   const hasInvestigationHistory = hasPriorInvestigation(timeline);
@@ -1200,6 +1263,7 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
   const [loadingMoreRelatedCases, setLoadingMoreRelatedCases] = useState(false);
   const [relatedCasesError, setRelatedCasesError] = useState(false);
   const [actionNotice, setActionNotice] = useState('');
+  const [decisionConfigurationUnavailable, setDecisionConfigurationUnavailable] = useState(false);
   const evidenceTransactionLink = (evidenceType: string | null, sourceRecordId: string) => {
     const sources = evidenceType
       ? latestEvidence.filter(
@@ -1218,6 +1282,7 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
     );
     const transactionId = record?.transaction_id ?? sourceDetail?.transaction_id;
     if (!transactionId) return null;
+    const isReceiptSourceDetail = /receipt/i.test(evidenceType || '');
     const sourceSystem =
       record?.source_system || sourceDetail?.source_type || sources[0]?.source_system;
     const citationLabel = record
@@ -1229,7 +1294,10 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
       : `${sourceLabel(sourceSystem || '')} · Transaction ${transactionId}`;
     return {
       transactionId,
-      displayId: record?.source_record_id || sourceRecordId,
+      displayId:
+        isReceiptSourceDetail && sourceDetail
+          ? sourceRecordId
+          : record?.source_record_id || sourceRecordId,
       citationLabel,
       summary: record
         ? `${sourceLabel(record.source_system)} · ${record.transaction_type} · ${caseMoney(record.amount, record.currency)} · ${record.business_date}`
@@ -1284,10 +1352,42 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
     Record<string, string>
   >({});
 
+  const loadSequenceGapStatus = useCallback(
+    async (storeId: string, businessDate: string, requestId: number) => {
+      setSequenceGapSummary(null);
+      setSequenceGapStatusFailed(false);
+      setSequenceGapStatusLoading(true);
+      try {
+        const { data } = await api.get<{ summary: SequenceGapSummary }>(
+          `/api/store-days/${encodeURIComponent(storeId)}/${businessDate}/sequence-gaps`,
+          { params: { page_size: 1 } }
+        );
+        if (requestId !== loadRequestId.current) return;
+        const summaryValues = data.summary && Object.values(data.summary);
+        if (
+          !data.summary ||
+          summaryValues?.length !== 7 ||
+          summaryValues.some((value) => !Number.isSafeInteger(value) || value < 0)
+        ) {
+          throw new Error('Current sequence summary was incomplete');
+        }
+        setSequenceGapSummary(data.summary);
+      } catch {
+        if (requestId === loadRequestId.current) setSequenceGapStatusFailed(true);
+      } finally {
+        if (requestId === loadRequestId.current) setSequenceGapStatusLoading(false);
+      }
+    },
+    []
+  );
+
   const load = useCallback(async () => {
     const requestId = ++loadRequestId.current;
     const isCurrent = () => requestId === loadRequestId.current;
     setError(null);
+    setSequenceGapSummary(null);
+    setSequenceGapStatusFailed(false);
+    setSequenceGapStatusLoading(false);
     setLoadingMoreEvidence(false);
     setLoadingMoreRecords(false);
     setLoadingMoreTimeline(false);
@@ -1312,6 +1412,9 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
       ]);
       if (!isCurrent()) return;
       setDetail(d.data);
+      if (d.data.case.case_type === 'Missing Transaction Number') {
+        void loadSequenceGapStatus(d.data.case.store_id, d.data.case.business_date, requestId);
+      }
       if (d.data.case.case_number.startsWith('DEMO-SC-')) {
         try {
           const comparison = await api.get(`/api/demo-scenarios/${id}/comparison`);
@@ -1432,7 +1535,7 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
             : 'Could not load this case. Check your connection and retry.'
       );
     }
-  }, [id, me?.role, retryLoad]);
+  }, [id, loadSequenceGapStatus, me?.role, retryLoad]);
   useEffect(() => {
     load();
     return () => {
@@ -1638,7 +1741,11 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
     history.replaceState(null, '', `#${t}`);
   };
   // One place for every mutation: busy lock, inline success, error toast, refresh.
-  const act = async (fn: () => Promise<unknown>, success: string): Promise<boolean> => {
+  const act = async (
+    fn: () => Promise<unknown>,
+    success: string,
+    onError?: (error: unknown) => boolean
+  ): Promise<boolean> => {
     setBusy(true);
     setActionNotice('');
     try {
@@ -1647,7 +1754,7 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
       await load();
       return true;
     } catch (e) {
-      toast(apiError(e, 'That did not work.'), 'error');
+      if (!onError?.(e)) toast(apiError(e, 'That did not work.'), 'error');
       return false;
     } finally {
       setBusy(false);
@@ -1660,6 +1767,7 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
       document.getElementById('decision-rationale')?.focus();
       return;
     }
+    setDecisionConfigurationUnavailable(false);
     const ok = await act(
       () =>
         api.post('/api/decisions', {
@@ -1669,7 +1777,12 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
           decision,
           rationale,
         }),
-      'Recommendation approved.'
+      'Recommendation approved.',
+      (error) => {
+        if (!/Sales Audit configuration is unavailable/i.test(apiError(error, ''))) return false;
+        setDecisionConfigurationUnavailable(true);
+        return true;
+      }
     );
     if (ok) setRationale('');
   };
@@ -1949,6 +2062,14 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
     ? latestEvidence.find((item) => item.evidence_type === 'Corrected detail recheck')
         ?.recheck_summary
     : null;
+  const productCorrectionRechecked =
+    correctedDetailRecheck?.all_linked_transactions_passed === true &&
+    correctedDetailRecheck.error_code === 'SKU_NOT_FOUND';
+  const tenderCorrectionRechecked =
+    correctedDetailRecheck?.all_linked_transactions_passed === true &&
+    ['TENDER_MISSING', 'TENDER_NOT_FOUND', 'TENDER_REF_REQ', 'TENDER_OVER_LIMIT'].includes(
+      correctedDetailRecheck.error_code || ''
+    );
   const registerEventExceptionTypes = [
     ...new Set(
       exceptions
@@ -1974,11 +2095,13 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
     !financePostingCase &&
     exceptions.length > 0;
   const proposed = recommendations.filter((r) => r.status === 'Proposed' && !configuredRuleCleared);
+  const sourceDataWaiting = proposed.some(isSourceSyncRecheckRecommendation);
   const investigationWaitsForNextEvent =
-    proposed.length === 0 &&
-    ['Awaiting Evidence', 'Conflict', 'Escalation Required', 'In Progress'].includes(
-      c.investigation_status
-    );
+    sourceDataWaiting ||
+    (proposed.length === 0 &&
+      ['Awaiting Evidence', 'Conflict', 'Escalation Required', 'In Progress'].includes(
+        c.investigation_status
+      ));
   const investigationActionInNextStep =
     canInvestigate && proposed.length === 0 && !investigationWaitsForNextEvent;
   const earlier = recommendations.filter((r) => r.status !== 'Proposed');
@@ -2011,6 +2134,12 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
       : undefined;
   const overviewExceptionCount = detail.truncated.exceptions ? undefined : exceptions.length;
   const visibleTimeline = timeline.filter(isVisibleCaseTimelineEvent);
+  const agentRunLabels = new Map<string, string>();
+  for (const event of [...timeline].sort((left, right) => left.seq - right.seq)) {
+    if (event.agent_run_id && !agentRunLabels.has(event.agent_run_id)) {
+      agentRunLabels.set(event.agent_run_id, `Investigation run ${agentRunLabels.size + 1}`);
+    }
+  }
   const activityEventCount = timelineHasMore ? undefined : visibleTimeline.length;
   const reviewFocus = caseReviewFocus(
     c.case_type,
@@ -2117,18 +2246,22 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
               action. Newly synchronized matching records will resume the investigation.
             </Alert>
           )}
-          {c.investigation_status === 'Awaiting Evidence' && (
+          {(c.investigation_status === 'Awaiting Evidence' || sourceDataWaiting) && (
             <Alert
               tone="warning"
               action={
-                <div className="action-buttons">
-                  <Button size="sm" className="alert-close" onClick={() => pickTab('records')}>
-                    Review evidence
-                  </Button>
-                </div>
+                sourceDataWaiting ? undefined : (
+                  <div className="action-buttons">
+                    <Button size="sm" className="alert-close" onClick={() => pickTab('records')}>
+                      Review evidence
+                    </Button>
+                  </div>
+                )
               }
             >
-              Approval is blocked until required source data is available.
+              {sourceDataWaiting
+                ? 'Recommendation awaits source data; approval is blocked until the case is rechecked.'
+                : 'Awaiting source data; approval is blocked.'}
             </Alert>
           )}
           {![
@@ -2136,12 +2269,13 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
             'Awaiting Evidence',
             'Escalation Required',
             'Needs Review',
-          ].includes(c.investigation_status) && (
-            <Alert tone="warning">
-              Investigation is {pretty(c.investigation_status)}. Approval stays disabled until the
-              current investigation is ready for decision.
-            </Alert>
-          )}
+          ].includes(c.investigation_status) &&
+            !sourceDataWaiting && (
+              <Alert tone="warning">
+                Investigation is {pretty(c.investigation_status)}. Approval stays disabled until the
+                current investigation is ready for decision.
+              </Alert>
+            )}
           {specialistConflicts.length > 0 && (
             <Alert
               tone="warning"
@@ -2237,6 +2371,9 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
                       <h4>Investigation findings</h4>
                       <ul>
                         {investigationFindings.map((finding) => {
+                          const evidenceCoverageSummary = isEvidenceCoverageSummary(
+                            finding.conclusion
+                          );
                           const historicalProductAbsenceUnverified =
                             isUnknownProductCase &&
                             (agentProductCodeMismatch ||
@@ -2251,11 +2388,24 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
                             <li key={finding.id}>
                               <div className="case-investigation-finding-title">
                                 <b>{genericAuditTerms(finding.conclusion)}</b>
-                                <Badge variant={findingVariant(finding.finding_type)} size="sm">
-                                  {historicalProductAbsenceUnverified
-                                    ? 'Historical · supported'
-                                    : pretty(finding.finding_type)}
-                                  {findingConfidence(finding.confidence)
+                                <Badge
+                                  variant={
+                                    evidenceCoverageSummary
+                                      ? 'secondary'
+                                      : historicalProductAbsenceUnverified
+                                        ? 'warning'
+                                        : findingVariant(finding.finding_type)
+                                  }
+                                  size="sm"
+                                >
+                                  {evidenceCoverageSummary
+                                    ? 'Evidence summary'
+                                    : historicalProductAbsenceUnverified
+                                      ? 'Historical · unverified'
+                                      : pretty(finding.finding_type)}
+                                  {!evidenceCoverageSummary &&
+                                  !historicalProductAbsenceUnverified &&
+                                  findingConfidence(finding.confidence)
                                     ? ` · ${findingConfidence(finding.confidence)}`
                                     : ''}
                                 </Badge>
@@ -2278,7 +2428,7 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
                                         ? 'Historical rationale:'
                                         : 'Investigator rationale:'}
                                     </b>{' '}
-                                    {genericAuditTerms(rationale)}
+                                    {genericAuditTerms(fullFindingRationale(rationale))}
                                   </p>
                                 ) : null;
                               })()}
@@ -2397,19 +2547,23 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
                           !canApproveRecommendation(
                             c.investigation_status,
                             specialistConflicts,
-                            openEvidenceConflictCount
+                            openEvidenceConflictCount,
+                            isSourceSyncRecheck
                           )
                         }
                         title={
                           !canApproveDecision
                             ? 'Finance or an administrator must approve recommendations.'
-                            : !canApproveRecommendation(
-                                  c.investigation_status,
-                                  specialistConflicts,
-                                  openEvidenceConflictCount
-                                )
-                              ? 'The investigation must be ready for decision with no unresolved specialist or evidence conflict.'
-                              : undefined
+                            : isSourceSyncRecheck
+                              ? 'Approval waits until matching source data arrives and the case is rechecked.'
+                              : !canApproveRecommendation(
+                                    c.investigation_status,
+                                    specialistConflicts,
+                                    openEvidenceConflictCount,
+                                    isSourceSyncRecheck
+                                  )
+                                ? 'The investigation must be ready for decision with no unresolved specialist or evidence conflict.'
+                                : undefined
                         }
                         onClick={() => decide(r.id, 'Approved')}
                       >
@@ -2420,12 +2574,31 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
                           Finance or administrator approval required.
                         </small>
                       )}
+                      {canApproveDecision && isSourceSyncRecheck && (
+                        <small className="case-recommendation-action-reason">
+                          Matching source data and a fresh investigation are required before
+                          approval.
+                        </small>
+                      )}
                     </div>
                   </div>
                 </div>
               </div>
             );
           })}
+          {decisionConfigurationUnavailable && (
+            <Alert
+              tone="error"
+              action={
+                <Link href="/diagnostics/health" className="button button-secondary button-sm">
+                  Review System Health
+                </Link>
+              }
+            >
+              Decision was not recorded because Sales Audit configuration could not be verified.
+              Resolve the configuration issue, then try again.
+            </Alert>
+          )}
           <label className="field">
             Decision rationale <span className="hint">Required. Recorded in the audit trail.</span>
             <textarea
@@ -2774,13 +2947,14 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
         </p>
       ) : canInvestigate && findings.length === 0 ? (
         <div className="next-rec">
-          <div>
-            <b>No investigation findings yet</b>
-            <p>
-              Evidence is checked for supported, contradicted, or unresolved causes. A person
-              decides any correction; a fresh rule check validates the result.
-            </p>
-          </div>
+          <b>No investigation findings yet</b>
+          <Button variant="primary" disabled={busy} onClick={investigate}>
+            {busy
+              ? 'Investigating…'
+              : hasInvestigationHistory
+                ? 'Re-run investigation'
+                : 'Run investigation'}
+          </Button>
         </div>
       ) : (
         <div className="next-rec">
@@ -2834,7 +3008,9 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
             </span>
             <StatusBadge s={c.status} />
             <PriorityBadge p={c.priority} />
-            <InvestigationStatusBadge status={c.investigation_status} />
+            <InvestigationStatusBadge
+              status={sourceDataWaiting ? 'Awaiting Evidence' : c.investigation_status}
+            />
           </h1>
           <p>
             {c.case_number} · Store {c.store_id} · Business date {c.business_date} ·{' '}
@@ -2906,7 +3082,7 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
                 </Button>
               }
             >
-              {agentRunNoResultMessage(timeline, findings.length > 0)}
+              {agentRunNoResultMessage(timeline, findings.length > 0, sourceDataWaiting)}
             </Alert>
           )}
           {!closed && registerEventExceptionTypes.length > 0 && (
@@ -2950,15 +3126,32 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
             <div className="case-summary">
               <div>
                 <small>Exception amount</small>
-                <b>{caseMoney(c.total_exception_amount, c.currency)}</b>
+                <b>
+                  {c.currency
+                    ? caseMoney(c.total_exception_amount, c.currency)
+                    : formatNumber(Number(c.total_exception_amount))}
+                </b>
+                {!c.currency && <small>Currency unknown</small>}
               </div>
               <div>
                 <small>Estimated exposure</small>
-                <b>{caseMoney(c.total_exposure, c.currency)}</b>
+                <b>
+                  {c.currency
+                    ? caseMoney(c.total_exposure, c.currency)
+                    : formatNumber(Number(c.total_exposure))}
+                </b>
+                {!c.currency && <small>Currency unknown</small>}
               </div>
               <div>
                 <small>Evidence completeness</small>
                 <b>{c.evidence_completeness}%</b>
+                <em>
+                  {closed
+                    ? evidenceGaps.length > 0
+                      ? 'Remaining gaps reflect source records on file at closure.'
+                      : 'All required evidence was available at closure.'
+                    : 'Findings may still be inconclusive.'}
+                </em>
                 <span
                   className="cc-bar"
                   role="progressbar"
@@ -2966,7 +3159,7 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuenow={c.evidence_completeness}
-                  title={`${c.evidence_completeness}% evidence completeness`}
+                  title={`Evidence completeness: ${c.evidence_completeness}%`}
                 >
                   <div
                     style={{ width: `${Math.max(0, Math.min(100, c.evidence_completeness))}%` }}
@@ -3020,6 +3213,19 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
                 the case.
               </Alert>
             )}
+            {c.case_type === 'Missing Transaction Number' && c.status !== 'Closed' && (
+              <CaseSequenceGapStatus
+                storeId={c.store_id}
+                businessDate={c.business_date}
+                summary={sequenceGapSummary}
+                loading={sequenceGapStatusLoading}
+                failed={sequenceGapStatusFailed}
+                onRefresh={() =>
+                  void loadSequenceGapStatus(c.store_id, c.business_date, loadRequestId.current)
+                }
+                onReviewRecords={() => pickTab('records')}
+              />
+            )}
             {canCloseClearedRule && (
               <Card>
                 <h2>
@@ -3072,7 +3278,19 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
               c.amount_needs_review,
               Boolean(detail.truncated.exceptions),
               exceptions
-            ) && <CorrectedDetailReview caseId={id} onReviewed={load} />}
+            ) &&
+              !sourceDataWaiting &&
+              c.investigation_status !== 'Awaiting Evidence' && (
+                <CorrectedDetailReview
+                  caseId={id}
+                  lineageReady={Boolean(
+                    reconciliation?.linked &&
+                    !reconciliation.has_more &&
+                    reconciliation.records.length > 0
+                  )}
+                  onReviewed={load}
+                />
+              )}
             {me?.role === 'finance' &&
               ['Open', 'In Review', 'Pending Validation'].includes(c.status) &&
               !c.amount_needs_review &&
@@ -3316,6 +3534,12 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
                       <p className="hint">
                         Any override requires approval by a different Finance user.
                       </p>
+                      {sourceDataWaiting && (
+                        <p className="hint" role="status">
+                          New override requests and approvals are blocked until source data are
+                          synchronized and the case is rechecked.
+                        </p>
+                      )}
                       {exceptions
                         .filter(
                           (item) =>
@@ -3331,11 +3555,13 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
                           const canRequest =
                             canRequestErrorOverride(me?.role, item.override_authority) &&
                             item.status === 'Open' &&
-                            !item.override_requested_by;
+                            !item.override_requested_by &&
+                            !sourceDataWaiting;
                           const canReview =
                             me?.role === 'finance' &&
                             !!item.override_requested_by &&
                             !item.override_approved_at;
+                          const canApprove = canReview && !sourceDataWaiting;
                           return (
                             <div
                               key={item.id}
@@ -3408,27 +3634,29 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
                               )}
                               {canReview && (
                                 <div className="stack-sm" style={{ minWidth: 280 }}>
-                                  <Button
-                                    size="sm"
-                                    disabled={busy}
-                                    onClick={async () => {
-                                      setBusy(true);
-                                      try {
-                                        await api.post(`${path}/approve`);
-                                        toast('Audit error override approved.', 'success');
-                                        await load();
-                                      } catch (e) {
-                                        toast(
-                                          apiError(e, 'Could not approve the override.'),
-                                          'error'
-                                        );
-                                      } finally {
-                                        setBusy(false);
-                                      }
-                                    }}
-                                  >
-                                    Approve override
-                                  </Button>
+                                  {canApprove && (
+                                    <Button
+                                      size="sm"
+                                      disabled={busy}
+                                      onClick={async () => {
+                                        setBusy(true);
+                                        try {
+                                          await api.post(`${path}/approve`);
+                                          toast('Audit error override approved.', 'success');
+                                          await load();
+                                        } catch (e) {
+                                          toast(
+                                            apiError(e, 'Could not approve the override.'),
+                                            'error'
+                                          );
+                                        } finally {
+                                          setBusy(false);
+                                        }
+                                      }}
+                                    >
+                                      Approve override
+                                    </Button>
+                                  )}
                                   <Field label="Reason for rejection">
                                     <input
                                       value={exceptionOverrideRejections[item.id] ?? ''}
@@ -3749,7 +3977,7 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
                     )}
                   </Card>
                 )}
-              {((findings.length === 0 && !hasInvestigationHistory) ||
+              {((findings.length === 0 && !hasInvestigationHistory && proposed.length > 0) ||
                 additionalFindings.length > 0) && (
                 <Card className="case-section">
                   <h2>
@@ -3904,7 +4132,7 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
                                   {f.supporting_rationale?.trim() ? (
                                     <>
                                       {genericAuditTerms(
-                                        conciseFindingRationale(f.supporting_rationale)
+                                        fullFindingRationale(f.supporting_rationale)
                                       )}
                                       <Button
                                         size="sm"
@@ -4196,7 +4424,7 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
                         <th>Transaction · date</th>
                         <th>Source event</th>
                         <th className="num">Amount</th>
-                        <th>Reference · settlement</th>
+                        <th>References</th>
                         <th>Reconciliation</th>
                       </tr>
                     </thead>
@@ -4236,7 +4464,8 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
                                 <small>Transaction {r.transaction_id}</small>
                                 {r.source_lineage && <small>Lineage {r.source_lineage}</small>}
                               </div>
-                              {['Sale', 'Return'].includes(r.transaction_type) &&
+                              {!closed &&
+                                ['Sale', 'Return'].includes(r.transaction_type) &&
                                 ['admin', 'analyst', 'finance', 'it'].includes(me?.role ?? '') &&
                                 (!isUnknownProductCase ||
                                   (productCodeState === 'present' &&
@@ -4293,15 +4522,24 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
                             </td>
                             <td
                               className="case-source-payment"
-                              data-mobile-label="Reference · settlement"
+                              data-mobile-label="References"
                               data-mobile-order="6"
                               data-mobile-wide="true"
                             >
-                              <div>{r.payment_reference || 'No reference'}</div>
-                              <small>
-                                Settlement {r.settlement_reference || '—'}
-                                {r.settlement_date ? ` · ${r.settlement_date}` : ''}
-                              </small>
+                              {r.payment_reference && <div>Payment {r.payment_reference}</div>}
+                              {r.original_reference && (
+                                <div>Original Sale {r.original_reference}</div>
+                              )}
+                              {(r.settlement_reference || r.settlement_date) && (
+                                <small>
+                                  Settlement {r.settlement_reference || '—'}
+                                  {r.settlement_date ? ` · ${r.settlement_date}` : ''}
+                                </small>
+                              )}
+                              {!r.payment_reference &&
+                                !r.original_reference &&
+                                !r.settlement_reference &&
+                                !r.settlement_date && <div>No reference</div>}
                             </td>
                             <td data-mobile-label="Reconciliation status" data-mobile-order="5">
                               <span
@@ -4637,12 +4875,16 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
                           data-mobile-order="1"
                         >
                           {(() => {
-                            const requirement = pretty(e.evidence_type);
                             const summary = conciseEvidenceRequirement(e.evidence_type);
+                            const requirement = /\b[A-Z0-9]+(?:[-_][A-Z0-9]+)+\b/.test(
+                              e.evidence_type
+                            )
+                              ? e.evidence_type
+                              : pretty(e.evidence_type);
                             return (
                               <div className="case-evidence-requirement">
                                 {summary && <b>{summary}</b>}
-                                <p>{requirement}</p>
+                                {requirement !== summary && <p>{requirement}</p>}
                               </div>
                             );
                           })()}
@@ -4758,7 +5000,20 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
                           data-mobile-order="6"
                           data-mobile-wide="true"
                         >
-                          {e.next_action ? (
+                          {closed &&
+                          productCorrectionRechecked &&
+                          evidenceTypeKey(e.evidence_type).includes('product') ? (
+                            <small className="hint">
+                              Product issue resolved by the approved correction and audit recheck.
+                            </small>
+                          ) : closed &&
+                            tenderCorrectionRechecked &&
+                            /tender|payment/.test(evidenceTypeKey(e.evidence_type)) ? (
+                            <small className="hint">
+                              Tender issue resolved by the approved correction and audit recheck;
+                              original source evidence remains unavailable.
+                            </small>
+                          ) : e.next_action ? (
                             <small className="hint case-evidence-stale-reason">
                               {genericAuditTerms(e.next_action)}
                             </small>
@@ -5014,6 +5269,11 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
                       <div>
                         <b>{caseTimelineEventTitle(ev)}</b>
                         <p>{caseTimelineEventDescription(ev)}</p>
+                        {ev.agent_run_id && agentRunLabels.has(ev.agent_run_id) && (
+                          <small className="case-agent-run-label">
+                            {agentRunLabels.get(ev.agent_run_id)}
+                          </small>
+                        )}
                         <small>
                           {actorLabel(ev.actor)} · #{ev.seq}
                         </small>
@@ -5170,7 +5430,7 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
                                                 ? 'findings returned'
                                                 : attempt.failure_summary
                                                   ? 'failed before findings'
-                                                  : 'no structured finding'}{' '}
+                                                  : 'no conclusion'}{' '}
                                               · {attempt.tool_calls} tool calls
                                               {attempt.failure_summary
                                                 ? ` · ${attempt.failure_summary}`
@@ -5212,6 +5472,9 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
                                   const missingRecordCounts = outcomes
                                     ? hasMissingAgentRecordCounts(outcomes)
                                     : false;
+                                  const lookupScope = outcomes
+                                    ? sharedAgentLookupScope(outcomes)
+                                    : null;
                                   const runs = groupConsecutiveAgentSteps(activity.steps, outcomes);
                                   return (
                                     <div>
@@ -5229,6 +5492,11 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
                                         <p className="hint">
                                           Record counts are unavailable for some checks in this run.
                                         </p>
+                                      )}
+                                      {lookupScope && (
+                                        <small className="case-agent-observation">
+                                          Lookup scope: {humanizeCodesInText(lookupScope)}
+                                        </small>
                                       )}
                                       <div className="case-agent-steps-wrap">
                                         <table className="case-agent-steps">
@@ -5248,10 +5516,31 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
                                             {runs.map(({ step, count, firstIndex }) => {
                                               const outcome = outcomes?.[firstIndex];
                                               const outcomeView = agentStepOutcome(outcome);
+                                              const skippedReason =
+                                                outcome?.status.toLowerCase() === 'not_applicable'
+                                                  ? outcome.input_summary
+                                                      ?.replace(/^skipped:\s*/i, '')
+                                                      .trim()
+                                                  : '';
+                                              const inputDetail = agentLookupInputDetail(
+                                                outcome?.input_summary,
+                                                lookupScope
+                                              );
                                               return (
                                                 <tr key={`${step}-${firstIndex}`}>
                                                   <td>
-                                                    {pretty(step)}
+                                                    {agentStepLabel(step)}
+                                                    {skippedReason && (
+                                                      <small className="case-agent-observation">
+                                                        Skipped:{' '}
+                                                        {humanizeCodesInText(skippedReason)}
+                                                      </small>
+                                                    )}
+                                                    {inputDetail && (
+                                                      <small className="case-agent-observation">
+                                                        {humanizeCodesInText(inputDetail)}
+                                                      </small>
+                                                    )}
                                                     {outcome?.observation?.items?.map((item) => (
                                                       <small
                                                         className="case-agent-observation"
@@ -5399,7 +5688,12 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
                                                       <span title="Not recorded">—</span>
                                                     )}
                                                   </td>
-                                                  <td className="num">{count}</td>
+                                                  <td className="num">
+                                                    {outcome?.status.toLowerCase() ===
+                                                    'not_applicable'
+                                                      ? 0
+                                                      : count}
+                                                  </td>
                                                 </tr>
                                               );
                                             })}
@@ -5515,7 +5809,7 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
                             )}
                             {ev.specialist_activity.missing_evidence.length > 0 && (
                               <div className="case-agent-evidence-gaps">
-                                <b>Evidence gaps</b>
+                                <b>Source data gaps</b>
                                 {ev.specialist_activity.missing_evidence.map((gap, index) => {
                                   const fullRequirement = genericAuditTerms(gap);
                                   const summary = conciseEvidenceRequirement(gap);

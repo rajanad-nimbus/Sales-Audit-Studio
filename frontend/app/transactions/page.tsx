@@ -216,12 +216,17 @@ const COLUMNS: Column<Row>[] = [
     sortKey: 'amount',
     width: '8%',
     numeric: true,
-    render: (r) => money(r.amount, r.currency),
+    render: (r) => (
+      <>
+        {money(r.amount, r.currency)}
+        <small className="transaction-list-currency">{r.currency || 'Currency unknown'}</small>
+      </>
+    ),
     csvValue: (r) => `${r.currency} ${r.amount}`,
   },
   {
     key: 'status',
-    header: 'Source reconciliation',
+    header: 'Transaction status',
     sortKey: 'status',
     width: '12%',
     stopRowClick: true,
@@ -467,7 +472,7 @@ export default function TransactionsPage() {
   const spreadTotal = statuses.reduce((n, [, c]) => n + c, 0) || data?.total || 0;
   const statusHint = (status: string) => {
     if (status === 'Matched') return 'Reconciled across sources';
-    if (status === 'Exception') return 'Source reconciliation needs review';
+    if (status === 'Exception') return 'Audit finding or source mismatch needs review';
     if (status === 'SettledNextCycle') return 'Expected in next settlement cycle';
     if (status === 'Delayed') return 'Source reports a delay';
     return 'Not matched yet';
@@ -519,9 +524,7 @@ export default function TransactionsPage() {
               aria-pressed={f.status === s}
               onClick={() => set({ status: f.status === s ? '' : s })}
             >
-              <small>
-                {s === 'Exception' ? 'Source reconciliation exception' : statusLabel(s)}
-              </small>
+              <small>{statusLabel(s)}</small>
               <b>{formatNumber(c)}</b>
               <em>{statusHint(s)}</em>
             </button>
@@ -581,7 +584,7 @@ export default function TransactionsPage() {
               value={f.currency}
               maxLength={3}
               onChange={(e) => set({ currency: e.target.value.toUpperCase() })}
-              placeholder="USD"
+              placeholder="ISO code"
             />
           </Field>
         </div>
@@ -607,11 +610,6 @@ export default function TransactionsPage() {
             >
               Clear filters
             </Button>
-          )}
-          {data && data.total > 0 && (
-            <span className="toolbar-count">
-              {formatNumber(data.total)} {filtered ? 'matching' : 'total'}
-            </span>
           )}
           {savedViewsMenu}
         </div>

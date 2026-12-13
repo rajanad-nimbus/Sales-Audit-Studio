@@ -31,7 +31,6 @@ export default function SystemStatusPage() {
       <main className="page-container" style={{ paddingBottom: 0 }}>
         <PageHeader
           title="System Health"
-          subtitle="The database, the daily batch, and whether each data feed is arriving on time."
         />
         <Tabs value={tab} onChange={change} items={TABS} />
       </main>

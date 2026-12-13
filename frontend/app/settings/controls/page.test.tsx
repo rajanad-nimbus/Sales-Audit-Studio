@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import ControlsPage from '@/app/settings/controls/page';
-import { calls, ME, renderAs } from '@/test/utils';
+import { apiFailure, calls, ME, renderAs } from '@/test/utils';
 
 const rule = {
   id: 'rule-1',
@@ -61,6 +61,51 @@ it('shows each approved audit-rule field in a compact labeled table', async () =
   ]) {
     expect(text).toContain(value);
   }
+});
+
+it('keeps approved rule changes in Ontology Studio instead of offering local mutations', async () => {
+  await renderAs(<ControlsPage />, ME('finance'), baseRoutes);
+
+  const ontologyStudioLink = await screen.findByRole('link', { name: 'Open Ontology Studio' });
+  const ownershipNotice = ontologyStudioLink.closest('.alert');
+  expect(ownershipNotice).not.toBeNull();
+  expect(ownershipNotice).toHaveTextContent(
+    'Audit rules are authored, reviewed, and published in Ontology Studio.'
+  );
+  expect(ownershipNotice).toHaveTextContent(
+    'This screen displays the approved release used by Sales Audit.'
+  );
+  expect(ontologyStudioLink).toHaveAttribute('href', expect.stringContaining('view=rules'));
+  for (const action of [
+    'Create worksheet',
+    'Save worksheet changes',
+    'Submit for approval',
+    'Approve rule',
+    'Disable rule',
+  ]) {
+    expect(screen.queryByRole('button', { name: action })).not.toBeInTheDocument();
+  }
+  expect(calls('post', '/api/audit-rules')).toHaveLength(0);
+  expect(calls('put', `/api/audit-rules/${rule.id}`)).toHaveLength(0);
+});
+
+it('explains an unavailable approved release without exposing integration exception details', async () => {
+  await renderAs(<ControlsPage />, ME('finance'), {
+    'GET /api/total-definitions': [],
+    'GET /api/audit-rules': apiFailure(
+      'Sales Audit configuration is unavailable: Ontology context refresh failed: HTTPStatusError',
+      503
+    ),
+    'GET /api/foundation/location-traits': { items: [] },
+  });
+
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('Sales Audit rules are unavailable.');
+  expect(alert).not.toHaveTextContent('HTTPStatusError');
+  expect(within(alert).getByRole('link', { name: 'Open System Health' })).toHaveAttribute(
+    'href',
+    '/diagnostics/health'
+  );
 });
 
 describe('approved total rule preview', () => {

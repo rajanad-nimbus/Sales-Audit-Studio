@@ -99,14 +99,11 @@ function AutomaticClose({ canConfigure }: { canConfigure: boolean }) {
   return (
     <Card title="Automatic store-day close">
       <p>
-        Store days open and total as source data arrives. When this is on, the Store Day Agent
-        operationally closes a day after its configured source boundary is reached and current
-        totals exist. Open audit errors, source or tender variances, transaction-number gaps, and
-        reconciliation cases remain visible for follow-up but do not hold operational close.
-        Missing required source-close events or deliveries, incomplete source data, stale totals,
-        and an earlier open day can still delay it. Finance approval is a
-        separate financial-close control. When automatic close is off, the agent prepares current
-        totals but leaves the operational day open for the governed manual workflow.
+        The Store Day Agent closes a day when its source boundary is reached and current totals
+        exist. Missing source-close events or deliveries, incomplete data, stale totals, and an
+        earlier open day can delay it. Audit errors and variances remain visible for follow-up;
+        Finance approval is separate. When automatic close is off, the agent prepares totals and
+        leaves the day open.
       </p>
       {error && (
         <Alert tone="error" onDismiss={() => setError(null)}>
@@ -190,9 +187,8 @@ function StoreDayOrder({ canConfigure }: { canConfigure: boolean }) {
   return (
     <Card title="Store-day processing order">
       <p>
-        When enabled, later store days stay unopened while an earlier date for that store remains
-        open. Manual opening, data-arrival discovery, scheduled opening and Finance closure all
-        follow the same date order. This keeps each location’s audit backlog in sequence.
+        When enabled, later days stay unopened until the earlier day is closed. The date order
+        applies to manual and scheduled opening, data-arrival processing, and Finance closure.
       </p>
       {error && (
         <Alert tone="error" onDismiss={() => setError(null)}>
@@ -522,11 +518,10 @@ function Periods({ canEdit }: { canEdit: boolean }) {
       <p>
         Financial close is Finance sign-off after operational Store Day close. Each closed day needs
         to be audited, with a source reconciliation completed after the operational close;
-        settlement evidence also needs a later bank reconciliation, and reconciliation cases must
-        be resolved. These checks do not block Store Day close.
-        Closing the books through a date also stops every store day on or before it from being
-        reopened. A store day whose exports the destination has acknowledged cannot be reopened
-        either.
+        settlement evidence also needs a later bank reconciliation, and reconciliation cases must be
+        resolved. These checks do not block Store Day close. Closing the books through a date also
+        stops every store day on or before it from being reopened. A store day whose exports the
+        destination has acknowledged cannot be reopened either.
       </p>
       <p>
         <b>Closed through:</b>{' '}

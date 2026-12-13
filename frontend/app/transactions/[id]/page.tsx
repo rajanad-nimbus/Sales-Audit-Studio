@@ -894,7 +894,7 @@ export default function TransactionDetailPage({ params }: { params: Promise<{ id
       ],
     },
     {
-      title: 'Sale and payment',
+      title: 'Transaction',
       fields: [
         [
           'Type',
@@ -1205,14 +1205,14 @@ export default function TransactionDetailPage({ params }: { params: Promise<{ id
             <CopyButton value={d.id} label="Copy transaction ID" />
             <span
               className={`badge badge-md ${tone(d.reconciliation_status)}`}
-              aria-label={`Source reconciliation: ${statusLabel(String(d.reconciliation_status))}`}
+              aria-label={`Transaction status: ${statusLabel(String(d.reconciliation_status))}`}
             >
-              Source reconciliation · {statusLabel(String(d.reconciliation_status))}
+              Transaction status · {statusLabel(String(d.reconciliation_status))}
             </span>
           </h1>
           <p className="tx-facts">
             <span className="tx-value">
-              <span className="tx-sublabel">Amount</span>
+              <span className="tx-sublabel">Amount · {d.currency || 'Currency unknown'}</span>
               <b>{money(d.amount, d.currency)}</b>
             </span>
             <span>
@@ -1238,8 +1238,8 @@ export default function TransactionDetailPage({ params }: { params: Promise<{ id
           </p>
           {d.reconciliation_status.toLowerCase() === 'unmatched' && (
             <p className="tx-reconciliation-note" role="note">
-              Amount checks are internal; source reconciliation matches this record to its source
-              counterpart.
+              Amount checks within this record are separate from source matching. This transaction
+              has not been matched to a source counterpart.
             </p>
           )}
         </div>

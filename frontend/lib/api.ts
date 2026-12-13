@@ -144,6 +144,7 @@ export interface ReconciliationRecord {
   amount: string;
   currency: string;
   payment_reference: string | null;
+  original_reference?: string | null;
   settlement_reference: string | null;
   settlement_date: string;
   reconciliation_status: string;
@@ -448,12 +449,19 @@ export interface TimelineItem {
   actor: string;
   description: string;
   created_at: string;
-  action_detail?: {
-    kind: 'duplicate_exclusion';
-    excluded_transaction_id: string;
-    retained_transaction_id: string;
-    match_basis: string[];
-  } | null;
+  action_detail?:
+    | {
+        kind: 'duplicate_exclusion';
+        excluded_transaction_id: string;
+        retained_transaction_id: string;
+        match_basis: string[];
+      }
+    | {
+        kind: 'assignment_change';
+        previous_owner: string | null;
+        new_owner: string | null;
+      }
+    | null;
   specialist_activity?:
     | {
         kind: 'routing_plan';

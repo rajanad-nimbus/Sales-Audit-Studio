@@ -29,6 +29,7 @@ describe('TenderTypes', () => {
     const row = (await screen.findByText('Cash · Physical cash')).closest('tr') as HTMLElement;
     expect(within(row).getByText('CASH')).toBeInTheDocument();
     expect(screen.getByText('External code')).toBeInTheDocument();
+    expect(screen.queryByText(/Oracle|ReSA|RMS|Item Master/i)).not.toBeInTheDocument();
     expect(within(row).getByText('Optional')).toBeInTheDocument();
     expect(within(row).getByText('$500.00')).toBeInTheDocument();
     expect(within(row).getByText('42')).toBeInTheDocument();
@@ -44,5 +45,22 @@ describe('TenderTypes', () => {
       'href', '/imports?tab=foundation&foundation_tab=tenders'
     );
     expect(screen.queryByRole('button', { name: /package/i })).not.toBeInTheDocument();
+  });
+
+  it('explains which tender checks wait for the first ERP sync', async () => {
+    await renderAs(
+      <TenderTypes />,
+      ME('analyst'),
+      { 'GET /api/tender-types': { known_codes: ['Card', 'Cash'], groups: [], items: [] } }
+    );
+
+    expect(await screen.findByText('No tender types defined')).toBeVisible();
+    expect(
+      screen.getByText(
+        'Tender-type reference checks are inactive until ERP tender data is synchronized. Missing tender detail checks still run.'
+      )
+    ).toBeVisible();
+    expect(screen.queryByText(/Every tender is accepted until you define the first one/)).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Upload ERP batch' })).toBeNull();
   });
 });

@@ -609,44 +609,108 @@ export function SettingsView({ scope }: { scope: 'general' | 'integrations' }) {
 
       {tab === 'integrations' && (
         <>
-          {['finance', 'it', 'admin'].includes(me?.role || '') && <Card title="ACH transfer setup">
-            <p className="hint">
-              Configure originator labels and store-to-bank consolidation metadata. Account and routing credentials stay in the deployment secret manager and are never entered here.
-            </p>
-            {achConfiguration && (
-              <>
-                <p role="status">{achConfiguration.enabled ? 'Enabled for review' : 'Disabled'} · revision {achConfiguration.revision} · {achConfiguration.banks.length} bank mapping(s)</p>
-                <Field label="Originator name"><input aria-label="ACH originator name" value={achConfiguration.originator_name || ''} disabled={me?.role !== 'it'} onChange={(event) => setAchConfiguration({ ...achConfiguration, originator_name: event.target.value })} /></Field>
-                <Field label="Originator ID"><input aria-label="ACH originator ID" value={achConfiguration.originator_id || ''} disabled={me?.role !== 'it'} onChange={(event) => setAchConfiguration({ ...achConfiguration, originator_id: event.target.value })} /></Field>
-                <Field label="Store and bank mappings (JSON)"><textarea aria-label="ACH bank mappings" rows={8} value={achConfigurationText} disabled={me?.role !== 'it'} onChange={(event) => setAchConfigurationText(event.target.value)} /></Field>
-                {me?.role === 'it' && <>
-                  <label className="checkbox-row"><input type="checkbox" checked={achConfiguration.enabled} onChange={(event) => setAchConfiguration({ ...achConfiguration, enabled: event.target.checked })} /> Enable transfer review</label>
-                  <Button disabled={achConfigurationBusy} onClick={async () => {
-                    setAchConfigurationBusy(true);
-                    try {
-                      const banks = JSON.parse(achConfigurationText);
-                      const { data } = await api.put('/api/ach/transfer-configuration', {
-                        revision: achConfiguration.revision,
-                        originator_name: achConfiguration.originator_name,
-                        originator_id: achConfiguration.originator_id,
-                        banks,
-                        enabled: achConfiguration.enabled,
-                      });
-                      setAchConfiguration(data);
-                      setAchConfigurationText(JSON.stringify(data.banks || [], null, 2));
-                      toast('ACH transfer metadata saved.', 'success');
-                    } catch (error: any) {
-                      toast(error?.response?.data?.detail || 'ACH metadata is invalid or changed. Reload settings before saving.', 'error');
-                    } finally {
-                      setAchConfigurationBusy(false);
-                    }
-                  }}>Save ACH transfer setup</Button>
-                </>}
-              </>
-            )}
-            {!achConfiguration && <Alert tone="warning">ACH transfer configuration is unavailable.</Alert>}
-            {!achConfigurationLoaded && <p role="status">Loading ACH transfer configuration…</p>}
-          </Card>}
+          {['finance', 'it', 'admin'].includes(me?.role || '') && (
+            <Card title="ACH transfer setup">
+              <p className="hint">
+                Configure originator labels and store-to-bank consolidation metadata. Account and
+                routing credentials stay in the deployment secret manager and are never entered
+                here.
+              </p>
+              {achConfiguration && (
+                <>
+                  <p role="status">
+                    {achConfiguration.enabled ? 'Enabled for review' : 'Disabled'} · revision{' '}
+                    {achConfiguration.revision} · {achConfiguration.banks.length} bank mapping(s)
+                  </p>
+                  <Field label="Originator name">
+                    <input
+                      aria-label="ACH originator name"
+                      value={achConfiguration.originator_name || ''}
+                      disabled={me?.role !== 'it'}
+                      onChange={(event) =>
+                        setAchConfiguration({
+                          ...achConfiguration,
+                          originator_name: event.target.value,
+                        })
+                      }
+                    />
+                  </Field>
+                  <Field label="Originator ID">
+                    <input
+                      aria-label="ACH originator ID"
+                      value={achConfiguration.originator_id || ''}
+                      disabled={me?.role !== 'it'}
+                      onChange={(event) =>
+                        setAchConfiguration({
+                          ...achConfiguration,
+                          originator_id: event.target.value,
+                        })
+                      }
+                    />
+                  </Field>
+                  <Field label="Store and bank mappings (JSON)">
+                    <textarea
+                      aria-label="ACH bank mappings"
+                      rows={8}
+                      value={achConfigurationText}
+                      disabled={me?.role !== 'it'}
+                      onChange={(event) => setAchConfigurationText(event.target.value)}
+                    />
+                  </Field>
+                  {me?.role === 'it' && (
+                    <>
+                      <label className="checkbox-row">
+                        <input
+                          type="checkbox"
+                          checked={achConfiguration.enabled}
+                          onChange={(event) =>
+                            setAchConfiguration({
+                              ...achConfiguration,
+                              enabled: event.target.checked,
+                            })
+                          }
+                        />{' '}
+                        Enable transfer review
+                      </label>
+                      <Button
+                        disabled={achConfigurationBusy}
+                        onClick={async () => {
+                          setAchConfigurationBusy(true);
+                          try {
+                            const banks = JSON.parse(achConfigurationText);
+                            const { data } = await api.put('/api/ach/transfer-configuration', {
+                              revision: achConfiguration.revision,
+                              originator_name: achConfiguration.originator_name,
+                              originator_id: achConfiguration.originator_id,
+                              banks,
+                              enabled: achConfiguration.enabled,
+                            });
+                            setAchConfiguration(data);
+                            setAchConfigurationText(JSON.stringify(data.banks || [], null, 2));
+                            toast('ACH transfer metadata saved.', 'success');
+                          } catch (error: any) {
+                            toast(
+                              error?.response?.data?.detail ||
+                                'ACH metadata is invalid or changed. Reload settings before saving.',
+                              'error'
+                            );
+                          } finally {
+                            setAchConfigurationBusy(false);
+                          }
+                        }}
+                      >
+                        Save ACH transfer setup
+                      </Button>
+                    </>
+                  )}
+                </>
+              )}
+              {!achConfiguration && (
+                <Alert tone="warning">ACH transfer configuration is unavailable.</Alert>
+              )}
+              {!achConfigurationLoaded && <p role="status">Loading ACH transfer configuration…</p>}
+            </Card>
+          )}
           <Card
             title={
               <span className="cfg-title">
@@ -875,9 +939,13 @@ export function SettingsView({ scope }: { scope: 'general' | 'integrations' }) {
                 )}
               </dl>
             )}
-            <div>
-              <Button onClick={refreshOntology}>Refresh approved policy</Button>
-            </div>
+            {['it', 'admin'].includes(me?.role ?? '') ? (
+              <div>
+                <Button onClick={refreshOntology}>Refresh approved policy</Button>
+              </div>
+            ) : (
+              <p className="hint">Only an IT Admin can refresh the approved policy.</p>
+            )}
           </Card>
         </>
       )}
@@ -955,8 +1023,8 @@ export function SettingsView({ scope }: { scope: 'general' | 'integrations' }) {
                   </label>
                   <small className="hint">
                     Refresh audit on each affected Store Day to check unlinked returns. Only a
-                    unique exact reference from the same source system links; ambiguous matches
-                    stay unlinked.
+                    unique exact reference from the same source system links; ambiguous matches stay
+                    unlinked.
                   </small>
                 </div>
                 <Field
@@ -1222,10 +1290,9 @@ export function SettingsView({ scope }: { scope: 'general' | 'integrations' }) {
           </Card>
           <Card title="Partner ID uniqueness across partner types">
             <p className="hint">
-              When enabled, each external partner ID can be used by only one partner
-              reference, regardless of partner type. Existing duplicates must be resolved before
-              enabling the option; manual edits and staged reference changes are checked before
-              they are saved.
+              When enabled, each external partner ID can be used by only one partner reference,
+              regardless of partner type. Existing duplicates must be resolved before enabling the
+              option; manual edits and staged reference changes are checked before they are saved.
             </p>
             {partnerIdUniqueness ? (
               <div className="form-row">
@@ -1386,12 +1453,15 @@ export function SettingsView({ scope }: { scope: 'general' | 'integrations' }) {
           </Card>
           <Card title="Default chain">
             <p className="hint">
-              Default sales chain used for new transactions when the source does not provide a
-              chain ID. Existing transactions are not rewritten.
+              Default sales chain used for new transactions when the source does not provide a chain
+              ID. Existing transactions are not rewritten.
             </p>
             {defaultChain ? (
               <div className="form-row">
-                <Field label="Chain ID" hint="Leave blank only when this retailer has no configured chain.">
+                <Field
+                  label="Chain ID"
+                  hint="Leave blank only when this retailer has no configured chain."
+                >
                   <input
                     value={defaultChainValue}
                     maxLength={100}

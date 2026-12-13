@@ -11,7 +11,7 @@ describe('Totals Review', () => {
     window.history.replaceState(
       null,
       '',
-      '/totals?tab=misc&store_id=S1&date_from=2026-10-01&date_to=2026-10-02'
+      '/totals?tab=misc&store_id=S1&date_from=2026-10-01&date_to=2026-10-02&level=Register&dimension=R1'
     );
     await renderAs(<TotalsReviewPage />, ME('finance'), {
       'GET /api/stores': ['S1'],
@@ -36,6 +36,13 @@ describe('Totals Review', () => {
       'true'
     );
     await waitFor(() => expect(calls('get', '/api/misc-totals').length).toBeGreaterThan(0));
+    expect(calls('get', '/api/misc-totals')[0][1]?.params).toMatchObject({
+      store_id: 'S1',
+      date_from: '2026-10-01',
+      date_to: '2026-10-02',
+      level: 'Register',
+      dimension: 'R1',
+    });
 
     await userEvent.click(screen.getByRole('tab', { name: 'Total audit trail' }));
     expect(
@@ -44,10 +51,16 @@ describe('Totals Review', () => {
     expect(window.location.search).toContain('tab=trail');
     expect(window.location.search).toContain('store_id=S1');
     expect(window.location.search).toContain('date_from=2026-10-01');
+    expect(window.location.search).toContain('date_to=2026-10-02');
+    expect(window.location.search).toContain('level=Register');
+    expect(window.location.search).toContain('dimension=R1');
     await waitFor(() =>
       expect(calls('get', '/api/total-history').at(-1)?.[1]?.params).toMatchObject({
         store_id: 'S1',
         date_from: '2026-10-01',
+        date_to: '2026-10-02',
+        level: 'Register',
+        dimension: 'R1',
       })
     );
     window.history.replaceState(null, '', '/');

@@ -161,6 +161,7 @@ describe('Agent Activity reconciliation run details', () => {
     expect(
       await screen.findByText('The product reference is missing; transaction detail lookup failed.')
     ).toBeVisible();
+    expect(screen.getByText('Unverified possibility: Missing product reference')).toBeVisible();
     expect(screen.getByText('Evidence IDs:')).toBeVisible();
     expect(screen.getByText('SOURCE-1')).toBeVisible();
     expect(screen.getByRole('link', { name: 'Review case evidence' })).toHaveAttribute(
@@ -176,6 +177,7 @@ describe('Agent Activity reconciliation run details', () => {
     expect(within(toolSteps).getByText('List transaction details')).toBeVisible();
     expect(within(toolSteps).getByText(/Transaction ID: TX-5001/)).toBeVisible();
     expect(within(toolSteps).getByText('Failed')).toBeVisible();
+    expect(within(toolSteps).getByText('Failed')).not.toHaveAttribute('title');
     expect(within(toolSteps).getByText(/No result returned/)).toBeVisible();
     const singleRecordRow = within(toolSteps)
       .getByText('Lookup register cashier references')
@@ -341,7 +343,7 @@ describe('Agent Activity reconciliation run details', () => {
     expect(within(toolSteps).getByText('Input details not recorded')).toBeVisible();
     expect(within(toolSteps).getByText(/Count not recorded/)).toBeVisible();
     expect(within(toolSteps).getByRole('note')).toHaveTextContent(
-      /This saved run is missing lookup inputs or result counts/
+      /This saved run is missing lookup inputs, status, or result counts/
     );
     expect(within(toolSteps).getByRole('link', { name: 'Open case to rerun' })).toHaveAttribute(
       'href',
@@ -377,6 +379,45 @@ describe('Agent Activity reconciliation run details', () => {
     );
     expect(screen.queryByText('Evidence checks recorded')).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Agent tool steps' })).not.toBeInTheDocument();
+  });
+
+  it('does not label a lookup with an unknown recorded status as completed', async () => {
+    const user = userEvent.setup();
+    const run = {
+      ...EVENT,
+      id: 'investigation-run-unknown-tool-status',
+      event_type: 'AGENT_RUN',
+      actor: 'investigation-agent',
+      description: 'Investigation agent run',
+      after: {
+        result: { summary: 'A result was returned.' },
+        tool_calls: [
+          {
+            tool: 'list_transactions',
+            input_summary: 'Store: S1',
+            status: 'unknown',
+            records_returned: 0,
+          },
+        ],
+      },
+    };
+    await renderAs(<ActivityPage />, undefined, {
+      'GET /api/agent/config': { settings: { investigator_enabled: true } },
+      'GET /api/me/saved-views/activity': { views: [] },
+      'GET /api/audit/activity/page': {
+        items: [run],
+        next_before_seq: null,
+        has_more: false,
+      },
+    });
+
+    await user.click((await screen.findByText('Investigation agent run')).closest('tr')!);
+    const toolSteps = await screen.findByRole('region', { name: 'Agent tool steps' });
+    expect(within(toolSteps).getByText('Status not recorded')).toBeVisible();
+    expect(within(toolSteps).queryByText('Completed')).not.toBeInTheDocument();
+    expect(within(toolSteps).getByRole('note')).toHaveTextContent(
+      'This saved run is missing lookup inputs, status, or result counts, so a reviewer cannot fully verify its checks.'
+    );
   });
 
   it('makes a missing agent trace visible and states that its work cannot be verified', async () => {

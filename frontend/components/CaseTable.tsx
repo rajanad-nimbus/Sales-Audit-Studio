@@ -1,7 +1,7 @@
 'use client';
 
 import { humanizeKey, investigationStatusLabel, statusLabel } from '@/lib/humanize';
-import { formatBusinessDate } from '@/lib/preferences';
+import { formatBusinessDate, formatNumber } from '@/lib/preferences';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Case, caseMoney } from '@/lib/api';
@@ -61,11 +61,11 @@ export const InvestigationStatusBadge = ({ status }: { status: string }) => (
 export const Evidence = ({ pct }: { pct: number }) => {
   const value = Math.max(0, Math.min(100, Math.round(pct)));
   return (
-    <span className="ev-cell" title={`${value}% of required evidence collected`}>
+    <span className="ev-cell" title={`Evidence completeness: ${value}%`}>
       <span
         className={`ev-bar ${value >= 100 ? 'full' : ''}`}
         role="progressbar"
-        aria-label="Required evidence collected"
+        aria-label="Evidence completeness"
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={value}
@@ -77,16 +77,26 @@ export const Evidence = ({ pct }: { pct: number }) => {
   );
 };
 
+const caseCurrencyAmount = (amount: string, currency: string | null | undefined) => (
+  <>
+    <span className="case-queue-amount">
+      {currency ? caseMoney(amount, currency) : formatNumber(Number(amount))}
+    </span>
+    <small className="case-queue-currency">{currency || 'Currency unknown'}</small>
+  </>
+);
+
 export function caseNextAction(c: Case) {
   if (isFinancePostingReference(c.case_type)) return 'Open audited totals exports';
   if (c.investigation_status === 'Escalation Required') return 'Review overdue evidence escalation';
+  if (c.investigation_status === 'Awaiting Evidence') return 'Await source data';
+  if (c.investigation_status === 'In Progress') return 'Investigation in progress';
   if (c.amount_needs_review) return 'Review corrected amounts';
   if (c.status === 'Closed') return 'Review case record';
   if (c.status === 'Pending Validation') return 'Validate the outcome';
   if (c.status === 'Resolving') return 'Run approved action';
   if (c.status === 'In Review') return 'Review recommendation';
   if (c.status === 'In Investigation') return 'Review findings';
-  if (c.evidence_completeness < 100) return 'Complete evidence';
   return 'Start investigation';
 }
 
@@ -216,7 +226,7 @@ const COLUMNS: Column<Case>[] = [
         ? '—'
         : c.amount_needs_review
           ? 'Review required'
-          : caseMoney(c.total_exception_amount, c.currency),
+          : caseCurrencyAmount(c.total_exception_amount, c.currency),
     csvValue: (c) =>
       isFinancePostingReference(c.case_type)
         ? ''
@@ -235,7 +245,7 @@ const COLUMNS: Column<Case>[] = [
         ? '—'
         : c.amount_needs_review
           ? 'Review required'
-          : caseMoney(c.total_exposure, c.currency),
+          : caseCurrencyAmount(c.total_exposure, c.currency),
     csvValue: (c) =>
       isFinancePostingReference(c.case_type)
         ? ''

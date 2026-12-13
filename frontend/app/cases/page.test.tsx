@@ -71,6 +71,68 @@ it('shows the case business date with an unambiguous month name', async () => {
   ).toHaveAttribute('href', '/store-days/STORE-1/2026-10-01?tab=cases');
 });
 
+it('shows currency codes beside exception and exposure amounts in the case queue', async () => {
+  localStorage.clear();
+  await renderAs(<CasesPage />, undefined, {
+    'GET /api/me/saved-views/cases': { views: [] },
+    [`GET ${casesUrl}`]: {
+      items: [
+        {
+          id: 'case-mixed-currency',
+          case_number: 'CASE-CAD-1',
+          case_type: 'TENDER_MISMATCH',
+          store_id: 'STORE-CA',
+          currency: 'CAD',
+          amount_needs_review: false,
+          status: 'Open',
+          priority: 'High',
+          amount: '80.00',
+          exposure: '95.00',
+          evidence: 60,
+          business_date: '2026-10-01',
+          investigation_status: 'Ready for Decision',
+          assigned_to: null,
+          sla_due_at: null,
+          snoozed_until: null,
+        },
+        {
+          id: 'case-unknown-currency',
+          case_number: 'CASE-CURRENCY-UNKNOWN',
+          case_type: 'TENDER_MISMATCH',
+          store_id: 'STORE-UNKNOWN',
+          currency: null,
+          amount_needs_review: false,
+          status: 'Open',
+          priority: 'Normal',
+          amount: '5.00',
+          exposure: '5.00',
+          evidence: 60,
+          business_date: '2026-10-01',
+          investigation_status: 'Ready for Decision',
+          assigned_to: null,
+          sla_due_at: null,
+          snoozed_until: null,
+        },
+      ],
+      total: 2,
+      pages: 1,
+    },
+    'GET /api/action-center/facets?snoozed=all&stage=': { status: [{ value: 'Open', count: 1 }] },
+  });
+
+  const caseRow = (await screen.findByRole('link', { name: 'CASE-CAD-1' })).closest(
+    'tr'
+  ) as HTMLElement;
+  expect(within(caseRow).getAllByText('CAD', { exact: true })).toHaveLength(2);
+  expect(within(caseRow).getAllByText('CA$80.00')).toHaveLength(1);
+  expect(caseRow.querySelector('.case-queue-amount')).toHaveClass('case-queue-amount');
+  const unknownCurrencyRow = (
+    await screen.findByRole('link', { name: 'CASE-CURRENCY-UNKNOWN' })
+  ).closest('tr') as HTMLElement;
+  expect(within(unknownCurrencyRow).getAllByText('Currency unknown')).toHaveLength(2);
+  expect(within(unknownCurrencyRow).queryByText(/currency unknown\)/i)).not.toBeInTheDocument();
+});
+
 it('shows overdue and at-risk SLA states in the case queue next to each next step', async () => {
   localStorage.clear();
   await renderAs(<CasesPage />, undefined, {
@@ -115,14 +177,33 @@ it('shows overdue and at-risk SLA states in the case queue next to each next ste
           sla_state: 'at_risk',
           snoozed_until: null,
         },
+        {
+          id: 'case-awaiting-source',
+          case_number: 'CASE-AWAITING-SOURCE',
+          case_type: 'PRODUCT_NOT_FOUND',
+          store_id: 'STORE-3',
+          currency: 'CAD',
+          amount_needs_review: false,
+          status: 'Open',
+          priority: 'Normal',
+          amount: '24.00',
+          exposure: '24.00',
+          evidence: 50,
+          business_date: '2026-12-01',
+          investigation_status: 'Awaiting Evidence',
+          assigned_to: 'auditor.three',
+          sla_due_at: '2026-12-09T10:00:00Z',
+          sla_state: 'ok',
+          snoozed_until: null,
+        },
       ],
-      total: 2,
+      total: 3,
       pages: 1,
     },
     'GET /api/action-center/facets?snoozed=all&stage=': {
       status: [
         { value: 'In Review', count: 1 },
-        { value: 'Open', count: 1 },
+        { value: 'Open', count: 2 },
       ],
     },
   });
@@ -136,8 +217,13 @@ it('shows overdue and at-risk SLA states in the case queue next to each next ste
   const atRiskRow = atRiskLink.closest('tr')!;
   expect(within(atRiskRow).getByText('auditor.two')).toBeVisible();
   expect(within(atRiskRow).getByText('SLA due soon')).toBeVisible();
-  expect(within(atRiskRow).getByText('Complete evidence')).toBeVisible();
+  expect(within(atRiskRow).getByText('Investigation in progress')).toBeVisible();
   expect(within(atRiskRow).queryByText('SLA overdue')).not.toBeInTheDocument();
+  const awaitingSourceRow = screen
+    .getByRole('link', { name: 'CASE-AWAITING-SOURCE' })
+    .closest('tr')!;
+  expect(within(awaitingSourceRow).getByText('Await source data')).toBeVisible();
+  expect(within(awaitingSourceRow).queryByText('Complete evidence')).not.toBeInTheDocument();
 });
 
 it('opens a shared case queue scoped to the imported stores and business date', async () => {
@@ -213,14 +299,11 @@ it('filters the case queue by priority and recovers from an empty result', async
   );
   expect(within(caseLink.closest('tr')!).getByText('Unassigned')).toBeVisible();
   const evidenceProgress = within(caseLink.closest('tr')!).getByRole('progressbar', {
-    name: 'Required evidence collected',
+    name: 'Evidence completeness',
   });
   expect(evidenceProgress).toHaveAttribute('aria-valuenow', '50');
   expect(caseLink.closest('tr')).toHaveTextContent('50%');
-  expect(evidenceProgress.parentElement).toHaveAttribute(
-    'title',
-    '50% of required evidence collected'
-  );
+  expect(evidenceProgress.parentElement).toHaveAttribute('title', 'Evidence completeness: 50%');
   await user.click(screen.getByRole('button', { name: 'Critical' }));
   expect(await screen.findByText('No cases found')).toBeInTheDocument();
   expect(screen.getByText('Nothing matches this view.')).toBeInTheDocument();

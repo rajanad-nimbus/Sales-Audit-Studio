@@ -262,6 +262,14 @@ export function CaseResolutionPaths({
   if (!exceptions.some((item) => item.exception_type === 'SKU_NOT_FOUND')) return null;
   const productExistsInCurrentLookup =
     !!existingProductStatus && existingProductStatus !== 'not_found_in_applied_snapshot';
+  const canShowAppliedSnapshotPath =
+    appliedSnapshotRevision !== undefined &&
+    productCodeState === 'present' &&
+    !posCodeSuppressionConfirmed &&
+    !posCodeSuppressionConflict &&
+    !posCodeSuppressionIncomplete &&
+    !posSourceCodeMismatch &&
+    !posSourceCodeUnverified;
   const productSetupParams = new URLSearchParams({
     tab: 'products',
     case_id: caseId,
@@ -362,7 +370,7 @@ export function CaseResolutionPaths({
             </tr>
           </thead>
           <tbody>
-            {appliedSnapshotRevision !== undefined && productCodeState === 'present' && (
+            {canShowAppliedSnapshotPath && (
               <tr>
                 <th scope="row">Applied Product snapshot</th>
                 <td>
@@ -494,15 +502,15 @@ export function CaseResolutionPaths({
                     <td>
                       {canUploadFoundationBatch ? (
                         <>
-                          Have the Product steward create the approved Product in ERP with sale-date
-                          effective dates, then sync it here.{' '}
+                          Create the approved Product in ERP with effective dates covering the sale,
+                          then sync it.{' '}
                           <Link href={productBatchHref}>Open Product batch upload</Link>
                         </>
                       ) : (
-                        'A Foundation data steward must create the Product in ERP and sync it through a reviewed batch.'
+                        'Have the Product steward create it in ERP and sync it through a reviewed batch.'
                       )}
                     </td>
-                    <td>Confirm ERP setup is approved, synced, and effective on the sale date.</td>
+                    <td>Confirm the approved Product is synced and valid on the sale date.</td>
                   </tr>
                 )}
               </>
@@ -516,8 +524,7 @@ export function CaseResolutionPaths({
         </p>
       )}
       <p className="case-resolution-day-link">
-        <b>After the issue is corrected:</b> rerun transaction audit → re-total Store Day → request
-        Finance recheck.{' '}
+        <b>Next:</b> rerun transaction audit → re-total Store Day → submit for Finance recheck.{' '}
         <Link
           href={`/store-days/${encodeURIComponent(storeId)}/${encodeURIComponent(businessDate)}`}
         >
@@ -525,9 +532,8 @@ export function CaseResolutionPaths({
         </Link>{' '}
       </p>
       <p className="case-resolution-gate">
-        <b>Close gate:</b> all linked lines pass Product validation, current Store Day totals exist,
-        and Finance confirms closure. ERP-synced Products need effective dates covering the sale
-        date.
+        <b>Close when:</b> all linked lines pass Product validation, Store Day totals are current,
+        Finance approves, and synced Products are valid on the sale date.
       </p>
     </section>
   );

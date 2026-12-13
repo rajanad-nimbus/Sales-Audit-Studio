@@ -118,6 +118,12 @@ const GROUPS = [
   ['priority', 'Priority'],
   ['assignee', 'Owner'],
 ];
+const currencyAmount = (amount: string | number, currency: string | null | undefined) => (
+  <>
+    {currency ? caseMoney(amount, currency) : formatNumber(Number(amount))}
+    <small className="ac-currency-code">{currency || 'Currency unknown'}</small>
+  </>
+);
 const SORTS = new Set([
   'sla',
   'exposure',
@@ -265,6 +271,7 @@ export default function ActionCenter() {
       case_number: string;
       case_type: string;
       amount: string;
+      exposure: string | null;
       currency: string | null;
       disposition: string;
       confidence: string;
@@ -274,7 +281,7 @@ export default function ActionCenter() {
   >([]);
   const [proposedCount, setProposedCount] = useState(0);
   const [proposedTruncated, setProposedTruncated] = useState(false);
-  const [proposedError, setProposedError] = useState(false);
+  const [proposedError, setProposedError] = useState<string | null>(null);
   const [proposedLoading, setProposedLoading] = useState(false);
   const proposalSeq = useRef(0);
   const [result, setResult] = useState<any>(null);
@@ -301,23 +308,29 @@ export default function ActionCenter() {
       setProposed([]);
       setProposedCount(0);
       setProposedTruncated(false);
-      setProposedError(false);
+      setProposedError(null);
       return;
     }
     setProposedLoading(true);
-    setProposedError(false);
+    setProposedError(null);
     try {
       const { data } = await api.get('/api/agent/eligible');
       if (mine !== proposalSeq.current) return;
       setProposed(data.cases ?? []);
       setProposedCount(data.count ?? data.cases?.length ?? 0);
       setProposedTruncated(Boolean(data.truncated));
-    } catch {
+    } catch (error) {
       if (mine !== proposalSeq.current) return;
       setProposed([]);
       setProposedCount(0);
       setProposedTruncated(false);
-      setProposedError(true);
+      const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data
+        ?.detail;
+      setProposedError(
+        typeof detail === 'string' && /Sales Audit configuration is unavailable/i.test(detail)
+          ? 'Agent approval proposals are unavailable because Sales Audit configuration could not be verified.'
+          : 'Could not load agent approval proposals. No approval list is available.'
+      );
     } finally {
       if (mine === proposalSeq.current) setProposedLoading(false);
     }
@@ -687,6 +700,14 @@ export default function ActionCenter() {
   );
 
   const { ask: askViewName, dialog: viewNameDialog } = useNameDialog();
+  const batchRecoveryAction =
+    me?.role === 'finance' ? (
+      <Link href="/diagnostics/health">Open System Health</Link>
+    ) : ['admin', 'it'].includes(me?.role ?? '') ? (
+      <Link href="/imports">Open Imports</Link>
+    ) : undefined;
+  const batchRecoveryHint =
+    me?.role === 'analyst' ? ' Ask Finance or IT to review this batch.' : '';
   return (
     <div className="ac">
       {viewNameDialog}
@@ -716,15 +737,16 @@ export default function ActionCenter() {
         </div>
 
         {batch && batch.freshness !== 'fresh' && !batch.last_failed && (
-          <Alert tone="warning" action={<Link href="/imports">Open Imports</Link>}>
+          <Alert tone="warning" action={batchRecoveryAction}>
             {batch.freshness === 'never'
               ? 'Daily transaction batch has not run.'
               : 'Batch data may be out of date.'}
+            {batchRecoveryHint}
           </Alert>
         )}
         {batch?.last_failed && (
-          <Alert tone="error" action={<Link href="/imports">Open Imports</Link>}>
-            The latest batch failed. Case data may be out of date.
+          <Alert tone="error" action={batchRecoveryAction}>
+            The latest batch failed. Case data may be out of date.{batchRecoveryHint}
           </Alert>
         )}
         {error && (
@@ -1031,7 +1053,10 @@ export default function ActionCenter() {
               </Button>
             }
           >
-            Could not load agent approval proposals. No approval list is available.
+            {proposedError}{' '}
+            {proposedError.includes('Sales Audit configuration') && (
+              <Link href="/diagnostics/health">Review System Health</Link>
+            )}
           </Alert>
         )}
 
@@ -1056,8 +1081,8 @@ export default function ActionCenter() {
                     <col style={{ width: '11%' }} />
                     <col style={{ width: '8%' }} />
                     <col style={{ width: '20%' }} />
-                    <col style={{ width: '24%' }} />
-                    <col style={{ width: '8%' }} />
+                    <col style={{ width: '17%' }} />
+                    <col style={{ width: '15%' }} />
                   </colgroup>
                   <thead>
                     <tr>
@@ -1066,8 +1091,8 @@ export default function ActionCenter() {
                       <th scope="col">Recommendation</th>
                       <th scope="col">Confidence</th>
                       <th scope="col">Grounded finding</th>
-                      <th scope="col">Evidence IDs</th>
-                      <th scope="col">Amount</th>
+                      <th scope="col">Cited records</th>
+                      <th scope="col">Financial impact</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1076,26 +1101,40 @@ export default function ActionCenter() {
                         <th scope="row">
                           <Link
                             href={`/cases/${encodeURIComponent(c.case_id)}#records`}
-                            aria-label={`${c.case_number} · Review evidence`}
+                            aria-label={`${c.case_number} · Open case evidence`}
                           >
                             {c.case_number}
                           </Link>
-                          <small className="act-sub" style={{ display: 'block' }}>
-                            Review evidence
-                          </small>
                         </th>
                         <td>{codeLabel(c.case_type)}</td>
                         <td>{humanizeKey(c.disposition)}</td>
                         <td>{c.confidence}</td>
                         <td>{c.finding}</td>
                         <td>
-                          <div className="ac-proposal-evidence">
-                            {c.evidence_ids.map((evidenceId) => (
-                              <code key={evidenceId}>{evidenceId}</code>
-                            ))}
-                          </div>
+                          <span
+                            className="ac-proposal-citation-count"
+                            title={c.evidence_ids.join('\n')}
+                            aria-label={`${plural(c.evidence_ids.length, 'cited record')}: ${c.evidence_ids.join(', ')}`}
+                          >
+                            {plural(c.evidence_ids.length, 'cited record')}
+                          </span>
                         </td>
-                        <td>{caseMoney(c.amount, c.currency)}</td>
+                        <td>
+                          <dl className="ac-proposal-impact">
+                            <div>
+                              <dt>Exception amount</dt>
+                              <dd>{currencyAmount(c.amount, c.currency)}</dd>
+                            </div>
+                            <div>
+                              <dt>Exposure</dt>
+                              <dd>
+                                {c.exposure === null || c.exposure === undefined
+                                  ? 'Unavailable'
+                                  : currencyAmount(c.exposure, c.currency)}
+                              </dd>
+                            </div>
+                          </dl>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -1125,8 +1164,8 @@ export default function ActionCenter() {
             <b>{compact(count)} selected</b>
             {!allMatching && selectedExposure && selectedExposure.value > 0 && (
               <span>
-                · {caseMoney(selectedExposure.value, selectedExposure.currency)} exposure on this
-                page
+                · {caseMoney(selectedExposure.value, selectedExposure.currency)}{' '}
+                {selectedExposure.currency} exposure on this page
               </span>
             )}
             {!allMatching && allOnPage && total > rows.length && (
@@ -1201,14 +1240,14 @@ export default function ActionCenter() {
                         ? 'Review required'
                         : g.amount === null
                           ? 'Multiple or unknown currencies'
-                          : caseMoney(g.amount, g.currency)}
+                          : currencyAmount(g.amount, g.currency)}
                     </td>
                     <td>
                       {g.stale_amount_cases
                         ? 'Review required'
                         : g.exposure === null
                           ? 'Multiple or unknown currencies'
-                          : caseMoney(g.exposure, g.currency)}
+                          : currencyAmount(g.exposure, g.currency)}
                     </td>
                     <td>
                       {g.breached ? (
@@ -1254,15 +1293,15 @@ export default function ActionCenter() {
             <table className="data-table ac-queue">
               <colgroup>
                 <col style={{ width: '3.5%' }} />
-                <col style={{ width: '17%' }} />
-                <col style={{ width: '14%' }} />
+                <col style={{ width: '16%' }} />
                 <col style={{ width: '11%' }} />
-                <col style={{ width: '7%' }} />
+                <col style={{ width: '9%' }} />
+                <col style={{ width: '6.5%' }} />
+                <col style={{ width: '7.5%' }} />
                 <col style={{ width: '7%' }} />
                 <col style={{ width: '6.5%' }} />
+                <col style={{ width: '20%' }} />
                 <col style={{ width: '6.5%' }} />
-                <col style={{ width: '14%' }} />
-                <col style={{ width: '7%' }} />
                 <col style={{ width: '6.5%' }} />
               </colgroup>
               <thead>
@@ -1347,12 +1386,14 @@ export default function ActionCenter() {
                     <td data-label="Type">{codeLabel(r.case_type)}</td>
                     <td data-label="Store">{r.store_id}</td>
                     <td data-label="Amount">
-                      {r.amount_needs_review ? 'Review required' : caseMoney(r.amount, r.currency)}
+                      {r.amount_needs_review
+                        ? 'Review required'
+                        : currencyAmount(r.amount, r.currency)}
                     </td>
                     <td data-label="Exposure">
                       {r.amount_needs_review
                         ? 'Review required'
-                        : caseMoney(r.exposure, r.currency)}
+                        : currencyAmount(r.exposure, r.currency)}
                     </td>
                     <td data-label="Evidence">
                       <Badge
@@ -1484,11 +1525,20 @@ export default function ActionCenter() {
                 </>
               )}
             </p>
-            {['approve', 'investigate', 'advance'].includes(confirm.id) && (
+            {confirm.id === 'investigate' && (
               <p className="ac-hint">
-                Agent and decision actions run on at most 200 cases per run. Approvals above $5,000
-                of financial movement, or without a policy pass, are skipped and listed afterwards.
+                Investigations run on at most 200 cases. Completed cases save independently; failed
+                cases are listed for individual retry.
               </p>
+            )}
+            {confirm.id === 'approve' && (
+              <p className="ac-hint">
+                Approvals run on at most 200 cases. Cases above $5,000 of financial movement or
+                without a policy pass are skipped and listed afterwards.
+              </p>
+            )}
+            {confirm.id === 'advance' && (
+              <p className="ac-hint">This action runs on at most 200 cases per batch.</p>
             )}
             {confirm.id === 'approve' && (
               <p className="ac-hint">
@@ -1546,7 +1596,11 @@ export default function ActionCenter() {
                 }
                 onClick={runBulk}
               >
-                {bulkRunning ? 'Applying…' : 'Confirm'}
+                {bulkRunning
+                  ? confirm.id === 'investigate'
+                    ? 'Investigating…'
+                    : 'Applying…'
+                  : 'Confirm'}
               </Button>
             </div>
           </div>

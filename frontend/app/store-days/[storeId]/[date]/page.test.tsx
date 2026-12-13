@@ -159,6 +159,30 @@ describe('Store day detail: intra-day audit', () => {
 });
 
 describe('Store day detail: completeness and readiness', () => {
+  it('shows old evidence override records as history instead of a pending user action', async () => {
+    await open(
+      detail({
+        evidence_overrides: [
+          {
+            case_id: 'c1',
+            case_number: 'C-1',
+            requirement: 'POS source record',
+            status: 'Override Pending',
+            reason: 'Legacy record',
+            financial_impact: '25.00',
+            currency: 'USD',
+            requested_by: 'finance@example.test',
+            approved_by: null,
+          },
+        ],
+      })
+    );
+
+    expect(screen.getByText('1 historical evidence override record on this day')).toBeVisible();
+    expect(screen.getByText(/legacy approval pending; no longer actionable/)).toBeVisible();
+    expect(screen.queryByText(/awaiting a second approver/i)).not.toBeInTheDocument();
+  });
+
   it('explains that missing source data must arrive before totaling', async () => {
     await open(
       detail({
@@ -166,6 +190,10 @@ describe('Store day detail: completeness and readiness', () => {
         readiness: {
           ...detail().readiness,
           ingest: { state: 'Awaiting data', transactions: 0, detail: 'No source data received' },
+          audit: {
+            ...detail().readiness.audit,
+            overall_status: 'Sales audit in progress',
+          },
         },
       })
     );
@@ -176,7 +204,45 @@ describe('Store day detail: completeness and readiness', () => {
       )
     ).toBeVisible();
     expect(screen.getByRole('button', { name: 'Review source controls' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Re-total' })).toBeDisabled();
+    expect(screen.getByRole('note')).toHaveTextContent(
+      'Re-total unavailable. Source transactions or a completed zero-sales control must arrive first.'
+    );
+    expect(
+      within(screen.getByRole('table', { name: 'Store Day readiness' })).getByRole('row', {
+        name: /Audit completion Awaiting source data/,
+      })
+    ).toBeInTheDocument();
     expect(screen.queryByText('Re-total the store day to calculate them.')).not.toBeInTheDocument();
+  });
+
+  it('keeps an empty but fully received zero-sale day eligible for a completed audit status', async () => {
+    const day = detail({
+      totals: [],
+      readiness: {
+        ...detail().readiness,
+        ingest: {
+          state: 'Complete',
+          transactions: 0,
+          detail: 'Complete source controls; no sales',
+        },
+        audit: {
+          ...detail().readiness.audit,
+          state: 'Clean',
+          open_cases: 0,
+          unexplained_variances: 0,
+        },
+      },
+    });
+    await open(day);
+
+    expect(screen.getByRole('button', { name: 'Re-total' })).toBeEnabled();
+
+    expect(
+      within(screen.getByRole('table', { name: 'Store Day readiness' })).getByRole('row', {
+        name: /Audit completion Sales audit complete/,
+      })
+    ).toBeInTheDocument();
   });
 
   it('shows readiness as a comparison table with visible next steps', async () => {
@@ -195,26 +261,112 @@ describe('Store day detail: completeness and readiness', () => {
       within(readiness).getByRole('button', { name: 'Review source controls' })
     ).toBeInTheDocument();
     expect(within(readiness).getByRole('button', { name: 'Review cases' })).toBeInTheDocument();
+    const casesRow = within(readiness).getByRole('row', {
+      name: /Cases Open 1 open of 1 Review cases/,
+    });
+    expect(casesRow.querySelector('td.sd-ready-action')).toBeInTheDocument();
   });
 
   it('shows a failed audit job on the Store Day until a job succeeds', async () => {
     await open(
       detail({
+        store_day: { ...detail().store_day, status: 'Closed' },
         readiness: {
           ...detail().readiness,
           audit: {
             ...detail().readiness.audit,
             audit_status: 'Audit Failed',
             audit_failed: true,
-            detail: 'An audit job failed; Audit job failed (RuntimeError); 1 open case(s)',
+            detail: 'Audit job failed (RuntimeError)',
           },
         },
       })
     );
 
     const readiness = screen.getByRole('table', { name: 'Store Day readiness' });
-    expect(within(readiness).getByRole('row', { name: /Rule checks Audit failed/ })).toBeVisible();
+    const ruleChecksRow = within(readiness).getByRole('row', { name: /Rule checks Audit failed/ });
+    expect(ruleChecksRow).toBeVisible();
+    expect(within(ruleChecksRow).getByText('Audit failed')).toHaveClass('badge-error');
     expect(within(readiness).getByText(/Audit job failed \(RuntimeError\)/)).toBeVisible();
+    expect(ruleChecksRow).not.toHaveTextContent(/An audit job failed; Audit job failed/);
+    const progress = screen.getByRole('list', { name: 'Store Day progress' });
+    expect(within(progress).getByText('Audit failed')).toBeVisible();
+    expect(within(progress).queryByText('Waiting for complete source controls')).toBeNull();
+    const reconcileButton = screen.getByRole('button', {
+      name: 'Run sales & source reconciliation',
+    });
+    expect(reconcileButton).toBeDisabled();
+    expect(reconcileButton).toHaveAttribute(
+      'title',
+      expect.stringContaining('last audit job failed')
+    );
+    await userEvent.click(reconcileButton);
+    expect(calls('post', '/api/reconcile/refresh-errors')).toHaveLength(0);
+    expect(screen.getByRole('note')).toHaveTextContent(
+      'Review the Rule checks status below before retrying.'
+    );
+    expect(screen.getByRole('link', { name: 'Open System Health' })).toHaveAttribute(
+      'href',
+      '/diagnostics/health'
+    );
+  });
+
+  it('blocks re-total until the approved audit rule release is restored', async () => {
+    const blocker =
+      'No approved Sales Audit rule release is loaded. Restore approved rules before retrying this audit.';
+    await open(
+      detail({
+        store_day: { ...detail().store_day, status: 'Auditing', totals_stale: true },
+        readiness: {
+          ...detail().readiness,
+          audit: {
+            ...detail().readiness.audit,
+            state: 'Out of date',
+            audit_status: 'Audit Failed',
+            audit_failed: true,
+            detail:
+              'No approved Sales Audit rule release is loaded. Restore approved rules before retrying this audit.',
+            retotal_blocker: blocker,
+          },
+        },
+      })
+    );
+
+    const retotal = screen.getByRole('button', { name: 'Re-total' });
+    expect(retotal).toBeDisabled();
+    expect(retotal).toHaveAttribute('title', blocker);
+    expect(screen.getByRole('note')).toHaveTextContent(`Re-total unavailable. ${blocker}`);
+    const readiness = screen.getByRole('table', { name: 'Store Day readiness' });
+    expect(
+      within(readiness).getByRole('row', { name: /Rule checks Audit failed/ })
+    ).toHaveTextContent(blocker);
+    expect(
+      screen.getByText(/restore approved rules before re-totaling the Store Day/i)
+    ).toBeVisible();
+    await userEvent.click(retotal);
+    expect(calls('post', `${DAY}/retotal`)).toHaveLength(0);
+  });
+
+  it('keeps manual re-total available for a recoverable audit failure when rules are ready', async () => {
+    await open(
+      detail({
+        store_day: { ...detail().store_day, status: 'Auditing', totals_stale: true },
+        readiness: {
+          ...detail().readiness,
+          audit: {
+            ...detail().readiness.audit,
+            state: 'Out of date',
+            audit_status: 'Audit Failed',
+            audit_failed: true,
+            detail: 'Audit job failed (RuntimeError)',
+            retotal_blocker: null,
+          },
+        },
+      })
+    );
+
+    expect(screen.getByRole('button', { name: 'Re-total' })).toBeEnabled();
+    expect(screen.queryByText(/Re-total unavailable\./)).not.toBeInTheDocument();
   });
 
   it.each([
@@ -283,6 +435,47 @@ describe('Store day detail: completeness and readiness', () => {
       'true'
     );
     expect(await screen.findByRole('heading', { name: 'Source control totals' })).toBeVisible();
+  });
+
+  it('marks clean rule checks provisional while source controls are incomplete', async () => {
+    await open(
+      detail({
+        totals: [],
+        cases: [],
+        readiness: {
+          ...detail().readiness,
+          ingest: { state: 'No control total', transactions: 0, detail: 'No source data yet' },
+          source_boundary: { ready: false, detail: 'Awaiting source close event' },
+          audit: {
+            state: 'Clean',
+            audit_status: 'Clean',
+            open_cases: 0,
+            unexplained_variances: 0,
+            missing_transactions: 0,
+            detail: 'No open findings',
+          },
+          ready_to_close: false,
+          operational_close_ready: false,
+        },
+      })
+    );
+
+    const readinessTable = screen.getByRole('table', { name: 'Store Day readiness' });
+    const ruleChecksRow = within(readinessTable).getByRole('row', { name: /Rule checks/ });
+    expect(within(ruleChecksRow).getByText('Provisional', { exact: true })).toBeVisible();
+    expect(
+      within(ruleChecksRow).getByText(
+        'Results are provisional until complete source controls arrive.',
+        { exact: true }
+      )
+    ).toBeVisible();
+    await userEvent.click(
+      within(ruleChecksRow).getByRole('button', { name: 'Review source controls' })
+    );
+    expect(screen.getByRole('tab', { name: /Import \/ Export/ })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
   });
 
   it('takes the reviewer to the Store Day case list and exposes its authorized case link', async () => {
@@ -492,6 +685,10 @@ describe('Store day detail: completeness and readiness', () => {
           ...detail().readiness,
           ready_to_close: false,
           operational_close_ready: false,
+          operational_close_blockers: [
+            'Source boundary: Waiting for POS Day Close from register R1',
+            'Current Store Day totals are stale',
+          ],
         },
       }),
       ME('finance', 'reviewer')
@@ -500,7 +697,43 @@ describe('Store day detail: completeness and readiness', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Review close readiness' }));
 
     expect(screen.getByRole('tab', { name: /Closure/ })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('button', { name: 'Request operational close' })).toBeDisabled();
+    expect(screen.getByRole('heading', { name: 'Close readiness' })).toBeVisible();
+    expect(screen.getByText('Operational close is not ready.')).toBeVisible();
+    expect(
+      screen.getByText('Source boundary: Waiting for POS Day Close from register R1')
+    ).toBeVisible();
+    expect(screen.getByText('Current Store Day totals are stale')).toBeVisible();
+    expect(screen.queryByLabelText('Evidence basis')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Request operational close' })
+    ).not.toBeInTheDocument();
+  });
+
+  it('does not offer another close request while one awaits approval', async () => {
+    await open(
+      detail({
+        closure_requests: [
+          {
+            id: 'pending-close',
+            requested_by: 'requester',
+            evidence_basis: 'POS close received and totals reviewed',
+            status: 'Pending',
+            reviewed_by: null,
+            review_reason: null,
+            created_at: '2026-10-02T09:00:00Z',
+          },
+        ],
+      }),
+      ME('analyst', 'requester')
+    );
+
+    await userEvent.click(screen.getByRole('tab', { name: /Closure/ }));
+
+    expect(screen.getByText('A closure request is awaiting approval.')).toBeVisible();
+    expect(screen.queryByLabelText('Evidence basis')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Request operational close' })
+    ).not.toBeInTheDocument();
   });
 
   it('labels case exposure with its currency and identifies unknown currency', async () => {
@@ -554,6 +787,39 @@ describe('Store day detail: completeness and readiness', () => {
     const metric = screen.getByText('Largest variance by currency').parentElement;
     expect(metric).toHaveTextContent('USD $20.00');
     expect(metric).toHaveTextContent('JPY ¥1,000');
+  });
+  it('keeps the balanced totals summary concise without hiding the total row', async () => {
+    await open(
+      detail({
+        totals: [
+          total({
+            id: 'net-sales',
+            name: 'Net Sales',
+            calculated_amount: '20.00',
+            declared_amount: '20.00',
+            variance_amount: '0.00',
+            outcome: 'Balanced',
+            resolved: true,
+            data_quality: 'Provisional',
+          }),
+        ],
+      })
+    );
+    const totalsTab = screen.getByRole('tab', { name: /Totals/ });
+    await userEvent.click(totalsTab);
+
+    expect(
+      screen.getAllByText('Totals', { exact: true }).some((element) => element.closest('.cc-kpi'))
+    ).toBe(false);
+    expect(screen.getByRole('button', { name: 'All totals' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Out of balance only' })).toBeVisible();
+    expect(screen.getByText('No variance', { exact: true })).toBeVisible();
+    expect(screen.queryByText('None', { exact: true })).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole('region', { name: 'Balancing' })).getByRole('row', {
+        name: /Net Sales.*20\.00.*20\.00.*Balanced.*Provisional/,
+      })
+    ).toBeVisible();
   });
   it('does not repeat the variance action in a second attention card', async () => {
     await open(detail({ cases: [] }));
@@ -1120,7 +1386,10 @@ describe('Store day detail: completeness and readiness', () => {
     expect(within(strip).getByText('Not exported')).toBeInTheDocument();
     expect(screen.getByRole('table', { name: 'Store Day readiness' })).toBeInTheDocument();
     expect(within(strip).getByRole('columnheader', { name: 'Detail' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Review source controls' }));
+    const readiness = screen.getByRole('table', { name: 'Store Day readiness' });
+    await userEvent.click(
+      within(readiness).getByRole('button', { name: 'Review source controls' })
+    );
     expect(window.location.search).toContain('tab=io');
   });
 
@@ -1459,6 +1728,35 @@ describe('Store day detail: closing needs a second person', () => {
   it('shows the source-boundary reason when the Store Day Agent leaves a day open', async () => {
     await open(
       detail({
+        cases: [],
+        totals: [
+          total({
+            calculated_amount: '100.00',
+            declared_amount: '100.00',
+            variance_amount: '0.00',
+            outcome: 'Balanced',
+            resolved: true,
+          }),
+        ],
+        readiness: {
+          ...detail().readiness,
+          source_boundary: {
+            ready: false,
+            detail: 'Missing POS Day Close from register R2',
+          },
+          audit: {
+            state: 'Clean',
+            audit_status: 'Audited',
+            overall_status: 'Sales Audit Complete',
+            open_cases: 0,
+            unexplained_variances: 0,
+            detail: 'No open errors or unexplained variances',
+            audited: true,
+          },
+          ready_to_close: false,
+          operational_close_ready: false,
+          operational_close_blockers: ['Source boundary: Missing POS Day Close from register R2'],
+        },
         agent_activity: [
           {
             id: 'agent-review',
@@ -1483,6 +1781,30 @@ describe('Store day detail: closing needs a second person', () => {
     );
 
     await userEvent.click(screen.getByRole('tab', { name: /Closure/ }));
+    const progress = screen.getByRole('list', { name: 'Store Day progress' });
+    expect(within(progress).getByText('Audited · v1')).toBeVisible();
+    expect(within(progress).getByText('Open')).toBeVisible();
+    const readiness = screen.getByRole('table', { name: 'Store Day readiness' });
+    const auditCompletion = within(readiness).getByRole('row', {
+      name: /Audit completion Sales audit complete/i,
+    });
+    expect(auditCompletion).toBeVisible();
+    const boundaryRow = within(readiness).getByRole('row', {
+      name: /Operational close boundary Waiting/,
+    });
+    const registerEventsLink = within(boundaryRow).getByRole('link', {
+      name: 'Review register events',
+    });
+    const registerEventsUrl = new URL(
+      registerEventsLink.getAttribute('href')!,
+      window.location.origin
+    );
+    expect(registerEventsUrl.pathname).toBe('/register-events');
+    expect(registerEventsUrl.searchParams.get('store_id')).toBe('S1');
+    expect(registerEventsUrl.searchParams.get('date_from')).toBe('2026-10-01');
+    expect(registerEventsUrl.searchParams.get('date_to')).toBe('2026-10-01');
+    expect(registerEventsUrl.searchParams.get('register_id')).toBe('R2');
+    expect(registerEventsUrl.searchParams.get('event_type')).toBe('day_close');
     const activitySection = screen.getByRole('region', {
       name: /Store Day Agent activity/,
     });
@@ -1493,6 +1815,10 @@ describe('Store day detail: closing needs a second person', () => {
     ).toBeVisible();
     expect(within(activity).getByText(/Missing POS Day Close from register R2/)).toBeVisible();
     expect(screen.getByText('Auditing')).toBeVisible();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Review source controls' }));
+    expect(await screen.findByRole('heading', { name: 'Source control totals' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Import log' })).toBeVisible();
   });
 
   it('disables operational close approval for the person who requested it', async () => {
@@ -1605,6 +1931,10 @@ describe('Store day detail: reopening', () => {
       screen.getByRole('button', { name: 'Run sales & source reconciliation' })
     ).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Run bank reconciliation' })).toBeEnabled();
+    const sectionHeadings = screen.getAllByRole('heading').map((heading) => heading.textContent);
+    expect(sectionHeadings.indexOf('Status')).toBeLessThan(
+      sectionHeadings.indexOf('Bank settlement reconciliation')
+    );
     expect(
       screen.getByText(
         'Processor settlement date can differ from Store Day date (October 1, 2026).'
@@ -1630,7 +1960,7 @@ describe('Store day detail: reopening', () => {
       screen.getByRole('button', { name: 'Run sales & source reconciliation' })
     ).toHaveAttribute(
       'title',
-      'Runs transaction and source reconciliation after close. Findings create follow-up cases without changing close status. Audited totals are exported for Finance to post to the ledger.'
+      'Checks source matches after close and creates cases. Does not change close status.'
     );
     expect(
       screen.queryByRole('button', { name: 'Run bank reconciliation' })
@@ -2010,7 +2340,7 @@ describe('Store day detail: organized status and totals', () => {
 
   it('narrows to the groups with a variance when asked', async () => {
     await open(detail({ totals: mixed }));
-    await userEvent.click(screen.getByRole('button', { name: 'Out of balance 1' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Out of balance only' }));
     expect(screen.getByRole('region', { name: 'Balancing' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Other store totals' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'By register' })).toBeNull();

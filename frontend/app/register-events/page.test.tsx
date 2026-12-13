@@ -145,6 +145,7 @@ describe('Register Events page: opening a row in place', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open Imports' })).toHaveAttribute('href', '/imports');
     expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+    expect(screen.queryByText('0 total')).not.toBeInTheDocument();
 
     await user.selectOptions(screen.getByRole('combobox', { name: 'Audit result' }), '1');
     expect(await screen.findByText('Try clearing a filter.')).toBeInTheDocument();
@@ -164,6 +165,56 @@ describe('Register Events page: opening a row in place', () => {
     ).toBeInTheDocument();
     expect(within(filters).getByLabelText('From business date')).toBeInTheDocument();
     expect(within(filters).getByLabelText('To business date')).toBeInTheDocument();
+  });
+
+  it('keeps deep-linked Store and event filters visible when there are no matching events', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/register-events?store_id=S1&date_from=2026-10-01&date_to=2026-10-01&register_id=R3&event_type=day_close'
+    );
+    mockApi(
+      routes({
+        'GET /api/register-events/facets': {
+          stores: [],
+          types: [],
+          date_min: null,
+          date_max: null,
+        },
+        'GET /api/register-events': {
+          items: [],
+          total: 0,
+          page: 1,
+          pages: 1,
+          by_type: {},
+          flagged: 0,
+        },
+      })
+    );
+    render(<RegisterEventsPage />);
+
+    expect(await screen.findByText('No register events match')).toBeVisible();
+    expect(screen.getByRole('combobox', { name: 'Store' })).toHaveValue('S1');
+    expect(screen.getByLabelText('Register ID')).toHaveValue('R3');
+    expect(screen.getByLabelText('From business date')).toHaveValue('2026-10-01');
+    expect(screen.getByLabelText('To business date')).toHaveValue('2026-10-01');
+    expect(screen.getByRole('button', { name: /Day close/ })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(screen.getByRole('button', { name: /All events/ })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+    await waitFor(() =>
+      expect(calls('get', '/api/register-events').at(-1)?.[1]?.params).toMatchObject({
+        store_id: 'S1',
+        date_from: '2026-10-01',
+        date_to: '2026-10-01',
+        register_id: 'R3',
+        event_type: 'day_close',
+      })
+    );
   });
 
   it('combines the flagged-only and event-type filters, then clears them together', async () => {

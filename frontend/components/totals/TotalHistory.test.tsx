@@ -46,6 +46,7 @@ const missingResult = () => ({
     declared_amount: '0.00',
     variance_amount: null,
     comparison_status: 'MISSING_BOTH',
+    change_amount: null,
   })),
 });
 
@@ -63,13 +64,13 @@ describe('Total audit trail', () => {
     expect(table.closest('.total-history-table')).toBeInTheDocument();
     const headers = Array.from(table.querySelectorAll('th'));
     expect(headers.map((header) => header.style.width)).toEqual([
-      '18%',
-      '16%',
-      '23%',
-      '8%',
-      '8%',
-      '8%',
+      '17%',
       '19%',
+      '22%',
+      '8%',
+      '8%',
+      '14%',
+      '12%',
     ]);
     const historyRow = within(table).getByRole('row', { name: /POS Control Declared/ });
     const storeDayLink = within(historyRow).getByRole('link');
@@ -137,12 +138,12 @@ describe('Total audit trail', () => {
 
     expect(await screen.findByText(/Re-totaled by Finance User/)).toBeInTheDocument();
     expect(screen.getByText('Reason: Late source feed was applied')).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Prior declared and calculated values, re-total date and actor/)
+    ).not.toBeInTheDocument();
     const row = within(screen.getByRole('table')).getByRole('row', { name: /CASH/ });
     expect(within(row).getByText('Oct 1, 2026', { exact: true })).toBeInTheDocument();
     expect(within(row).getByText('Prior: $90.00')).toBeInTheDocument();
-    expect(
-      screen.getByText(/Prior declared and calculated values, re-total date and actor/)
-    ).toBeInTheDocument();
   });
 
   it('flags a later total version when its re-total event is missing', async () => {
@@ -191,7 +192,7 @@ describe('Total audit trail', () => {
 
     const row = within(await screen.findByRole('table')).getByRole('row', { name: /CASH/ });
     expect(within(row).getByText(/Initial calculation/)).toBeInTheDocument();
-    expect(within(row).getByText('Reason: not applicable to initial version')).toBeInTheDocument();
+    expect(within(row).queryByText(/Reason:/)).not.toBeInTheDocument();
     expect(within(row).queryByText(/event not linked/i)).not.toBeInTheDocument();
   });
 
@@ -213,6 +214,27 @@ describe('Total audit trail', () => {
       name: /POS Control Declared/,
     });
     expect(row).toHaveTextContent('Definition r3 · previously r2');
+  });
+
+  it('says when a total has no recorded definition revision', async () => {
+    const unversioned = {
+      ...result('Over/Short', '0.00'),
+      items: result('Over/Short', '0.00').items.map((row) => ({
+        ...row,
+        definition_revision: null,
+        previous_definition_revision: null,
+      })),
+    };
+    await renderAs(<TotalHistoryPage />, ME('finance'), {
+      'GET /api/stores': ['S1'],
+      'GET /api/total-history': unversioned,
+    });
+
+    const row = within(await screen.findByRole('table')).getByRole('row', {
+      name: /Over\/Short/,
+    });
+    expect(row).toHaveTextContent('Definition revision not recorded');
+    expect(row).not.toHaveTextContent('Definition unavailable');
   });
 
   it('retries a failed history search with the same applied filters', async () => {
@@ -309,12 +331,59 @@ describe('Total audit trail', () => {
     });
 
     expect(
-      await screen.findByText(/Prior declared and calculated values, re-total date and actor/)
-    ).toBeInTheDocument();
+      screen.queryByText(/Prior declared and calculated values, re-total date and actor/)
+    ).not.toBeInTheDocument();
     expect(await screen.findByText('POS Control Declared')).toBeInTheDocument();
     expect(screen.getAllByText('Missing')).toHaveLength(2);
     expect(screen.getByText('Both sources unavailable')).toBeInTheDocument();
+    expect(screen.getByText('Current amount unavailable')).toBeInTheDocument();
+    expect(screen.getByText('Prior: $90.00')).toBeInTheDocument();
   });
+
+  it.each([
+    {
+      status: 'MISSING_CALCULATED',
+      missingValue: 'calculated',
+      availableValue: 'declared',
+      expectedAmount: '$100.00',
+      expectedComparison: 'Calculated source unavailable',
+      expectedChange: 'Current amount unavailable',
+    },
+    {
+      status: 'MISSING_DECLARED',
+      missingValue: 'declared',
+      availableValue: 'calculated',
+      expectedAmount: '$100.00',
+      expectedComparison: 'Declared source unavailable',
+      expectedChange: '$10.00',
+    },
+  ])(
+    'shows a missing $missingValue source without hiding the available $availableValue amount',
+    async ({ status, expectedAmount, expectedComparison, expectedChange }) => {
+      const oneSourceMissing = {
+        ...result('POS Control Declared', '100.00'),
+        items: result('POS Control Declared', '100.00').items.map((row) => ({
+          ...row,
+          comparison_status: status,
+          declared_amount: status === 'MISSING_DECLARED' ? null : '100.00',
+          variance_amount: null,
+          change_amount: status === 'MISSING_CALCULATED' ? null : '10.00',
+        })),
+      };
+      await renderAs(<TotalHistoryPage />, ME('finance'), {
+        'GET /api/stores': ['S1'],
+        'GET /api/total-history': oneSourceMissing,
+      });
+
+      const row = within(await screen.findByRole('table')).getByRole('row', {
+        name: /POS Control Declared/,
+      });
+      expect(within(row).getByText('Missing')).toBeInTheDocument();
+      expect(within(row).getByText(expectedAmount)).toBeInTheDocument();
+      expect(within(row).getByText(expectedComparison)).toBeInTheDocument();
+      expect(within(row).getByText(expectedChange)).toBeInTheDocument();
+    }
+  );
 
   it('restores filters, compares a revision, and replaces stale rows while searching', async () => {
     window.history.replaceState(
@@ -339,8 +408,8 @@ describe('Total audit trail', () => {
     expect(await screen.findByText('CASH')).toBeInTheDocument();
     expect(screen.getByText('v2 · current')).toBeInTheDocument();
     expect(screen.getByText('$10.00')).toBeInTheDocument();
-    expect(screen.getByLabelText('From')).toHaveAttribute('max', '2026-10-02');
-    expect(screen.getByLabelText('To')).toHaveAttribute('min', '2026-10-01');
+    expect(screen.getByLabelText('Business date from')).toHaveAttribute('max', '2026-10-02');
+    expect(screen.getByLabelText('Business date to')).toHaveAttribute('min', '2026-10-01');
     expect(screen.getByText('Minimum version')).toBeInTheDocument();
     expect(calls('get', '/api/total-history')[0][1]).toMatchObject({
       params: {

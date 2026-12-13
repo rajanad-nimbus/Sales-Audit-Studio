@@ -259,7 +259,10 @@ export function Sidebar() {
                 </svg>
               </span>
               <span className="nav-callout-text">
-                <b>{pending > 999 ? `${Math.floor(pending / 1000)}k` : pending} waiting</b>
+                <b>
+                  {pending > 999 ? `${Math.floor(pending / 1000)}k` : pending}{' '}
+                  {pending === 1 ? 'decision needed' : 'decisions needed'}
+                </b>
                 <small>Open the Action Center</small>
               </span>
             </Link>
@@ -350,22 +353,6 @@ export function Sidebar() {
         </nav>
 
         <div className="sidebar-footer">
-          {me && (
-            <div className="sidebar-user" title={me.name ?? me.user ?? undefined}>
-              <span className="sidebar-avatar" aria-hidden="true">
-                {(me.name ?? me.user ?? '?')
-                  .split(/[\s@._-]+/)
-                  .filter(Boolean)
-                  .slice(0, 2)
-                  .map((w) => w[0]?.toUpperCase())
-                  .join('')}
-              </span>
-              <span className="sidebar-user-text">
-                <b>{me.name ?? me.user}</b>
-                <small>{me.role_label ?? me.role}</small>
-              </span>
-            </div>
-          )}
           <span className="sidebar-copy">© Nimbus Consulting</span>
         </div>
       </aside>

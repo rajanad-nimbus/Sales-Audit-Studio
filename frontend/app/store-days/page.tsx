@@ -91,6 +91,7 @@ interface FailedAuditJob {
   attempts: number;
   error: string | null;
   failed_at: string | null;
+  retry_blocker?: string | null;
 }
 type ListTab = 'days' | 'late' | 'stuck' | 'failed-audits' | 'status-history';
 const DATA_STATUSES = ['Ready for Import', 'Loading', 'Partially Loaded', 'Fully Loaded', 'Purged'];
@@ -805,7 +806,7 @@ export default function StoreDaysPage() {
             setTab(id as ListTab);
           }}
           items={[
-            { id: 'days', label: 'Store Days', count: summary?.total },
+            { id: 'days', label: 'Store Days' },
             { id: 'late', label: 'Late stores', count: attention?.late_total },
             {
               id: 'stuck',
@@ -970,6 +971,7 @@ export default function StoreDaysPage() {
                   key: 'store',
                   header: 'Store',
                   primary: true,
+                  nowrap: true,
                   stopRowClick: true,
                   render: (d: StuckDay) => <Link href={dayPath(d)}>{d.store_id}</Link>,
                   csvValue: (d: StuckDay) => d.store_id,
@@ -1029,8 +1031,10 @@ export default function StoreDaysPage() {
               </Alert>
             )}
             <p className="hint">
-              Audit jobs that failed after every attempt. Retry puts one back in the queue ahead of
-              ordinary jobs.
+              Audit jobs that failed after every attempt.{' '}
+              {failedJobs?.some((job) => job.retry_blocker)
+                ? 'Resolve the listed blocker before retrying the affected job.'
+                : 'Retry puts one back in the queue ahead of ordinary jobs.'}
             </p>
             <DataTable
               columns={[
@@ -1038,6 +1042,7 @@ export default function StoreDaysPage() {
                   key: 'store',
                   header: 'Store',
                   primary: true,
+                  nowrap: true,
                   stopRowClick: true,
                   render: (j: FailedAuditJob) => (
                     <Link href={dayPath({ store_id: j.store_id, business_date: j.business_date })}>
@@ -1076,16 +1081,25 @@ export default function StoreDaysPage() {
                   key: 'retry',
                   header: '',
                   stopRowClick: true,
-                  render: (j: FailedAuditJob) => (
-                    <Button
-                      size="sm"
-                      disabled={retryingJob === j.id}
-                      onClick={() => void retryJob(j)}
-                      aria-label={`Retry ${j.kind} job for ${j.store_id} on ${j.business_date}`}
-                    >
-                      {retryingJob === j.id ? 'Retrying…' : 'Retry'}
-                    </Button>
-                  ),
+                  render: (j: FailedAuditJob) =>
+                    j.retry_blocker ? (
+                      <div role="status">
+                        <Badge variant="warning">Waiting for approved rules</Badge>
+                        <small>
+                          {j.retry_blocker}{' '}
+                          <Link href="/diagnostics/health">View System Health</Link>
+                        </small>
+                      </div>
+                    ) : (
+                      <Button
+                        size="sm"
+                        disabled={retryingJob === j.id}
+                        onClick={() => void retryJob(j)}
+                        aria-label={`Retry ${j.kind} job for ${j.store_id} on ${j.business_date}`}
+                      >
+                        {retryingJob === j.id ? 'Retrying…' : 'Retry'}
+                      </Button>
+                    ),
                 },
               ]}
               rows={failedJobs ?? (failedJobsError ? [] : null)}
@@ -1358,19 +1372,19 @@ export default function StoreDaysPage() {
                   emptyLabel="All stores"
                 />
               </FilterField>
-              <FilterField label="From">
+              <FilterField label="Business date from">
                 <input
                   type="date"
-                  aria-label="From"
+                  aria-label="Business date from"
                   value={dateFrom}
                   max={dateTo || undefined}
                   onChange={(e) => refilter(() => setDateFrom(e.target.value))}
                 />
               </FilterField>
-              <FilterField label="To">
+              <FilterField label="Business date to">
                 <input
                   type="date"
-                  aria-label="To"
+                  aria-label="Business date to"
                   value={dateTo}
                   min={dateFrom || undefined}
                   onChange={(e) => refilter(() => setDateTo(e.target.value))}
@@ -1387,7 +1401,7 @@ export default function StoreDaysPage() {
                   value={statusFilter}
                   onChange={(v) => refilter(() => setStatusFilter(v))}
                   options={[
-                    { value: '', label: `All ${formatNumber(summary.total)}` },
+                    { value: '', label: 'All' },
                     ...statuses.map((status) => ({
                       value: status,
                       label: `${storeDayStatusLabel(status)} ${formatNumber(summary.by_status[status])}`,

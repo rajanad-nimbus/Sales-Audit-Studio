@@ -64,7 +64,7 @@ export function TenderTypes() {
           rows={data ? data.items : null}
           rowKey={(t) => t.id}
           emptyTitle="No tender types defined"
-          emptyHint="Every tender is accepted until you define the first one."
+          emptyHint="Tender-type reference checks are inactive until ERP tender data is synchronized. Missing tender detail checks still run."
           columns={[
             {
               key: 'code',

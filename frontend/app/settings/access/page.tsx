@@ -34,8 +34,9 @@ export default function AccessPage() {
         description="Who can open each screen. The API enforces the same map, so a role without a screen cannot call its data either. Administrators can open everything and can act as another role from the user menu. Your role is highlighted."
       >
         <Alert tone="info">
-          Sales Auditors have access to all stores. Store Manager and Store Staff roles are not
-          supported; assign business roles to verified employees below.
+          Assignable business roles are Finance, IT Admin, and Sales Auditor. Administrator access
+          comes from Ontology Studio; Viewer is the default when no business role is assigned. Sales
+          Auditors have access to all stores.
         </Alert>
         <Card flush>
           <div className="table-scroll">

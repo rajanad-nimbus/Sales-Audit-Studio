@@ -1,11 +1,22 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { api } from '@/lib/api';
 import { Sidebar } from './Sidebar';
 
-vi.mock('@/lib/sync', () => ({ useLive: () => {} }));
+vi.mock('@/lib/sync', () => ({ useLive: (refresh: () => void) => refresh() }));
 vi.mock('./UserMenu', () => {
   const me = {
+    name: 'UI Audit',
+    role_label: 'Finance',
     screens: [
+      {
+        key: 'actions',
+        path: '/actions',
+        label: 'Action Center',
+        group: 'Workspace',
+        allowed: true,
+        roles: [],
+      },
       {
         key: 'cases',
         path: '/cases',
@@ -17,6 +28,27 @@ vi.mock('./UserMenu', () => {
     ],
   };
   return { useMe: () => ({ me }) };
+});
+
+beforeEach(() => {
+  vi.mocked(api.get).mockResolvedValue({ data: { needs_decision: 0 } } as never);
+});
+
+it('labels the Action Center count as decisions needed', async () => {
+  vi.mocked(api.get).mockResolvedValue({ data: { needs_decision: 161 } } as never);
+  render(<Sidebar />);
+
+  const actionCenter = await screen.findByRole('link', { name: /161 decisions needed/ });
+  expect(actionCenter).toHaveAttribute('href', '/actions');
+  expect(screen.queryByText('161 waiting')).not.toBeInTheDocument();
+});
+
+it('keeps signed-in identity in the top bar instead of repeating it in the sidebar footer', () => {
+  render(<Sidebar />);
+
+  expect(document.querySelector('.sidebar-footer')).toHaveTextContent('© Nimbus Consulting');
+  expect(document.querySelector('.sidebar-footer')).not.toHaveTextContent('UI Audit');
+  expect(document.querySelector('.sidebar-footer')).not.toHaveTextContent('Finance');
 });
 
 it('clears a menu search before Escape dismisses the mobile menu and restores focus', () => {

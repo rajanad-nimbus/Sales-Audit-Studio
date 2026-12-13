@@ -58,6 +58,20 @@ type ImportRun = {
   finished_at: string | null;
 };
 type ImportRunPage = { items: ImportRun[]; total: number; offset: number; limit: number };
+type ImportApplyResult = {
+  created: number;
+  updated: number;
+  unchanged: number;
+  affected_store_days: number;
+  audit_handoff: {
+    enabled?: boolean;
+    pipeline?: string;
+    settle_jobs_enqueued?: number;
+    audit_jobs_enqueued?: number;
+    error?: string;
+    runs?: { error?: string }[];
+  } | null;
+};
 const IMPORT_RUN_PAGE_SIZE = 30;
 
 /** ERP-owned reference categories are reviewed here and updated through a sync batch upload. */
@@ -101,7 +115,7 @@ const GROUPS: { id: string; label: string; cats: string[]; blurb: string }[] = [
   },
   {
     id: 'partner-inventory-maps',
-    label: 'Partner & inventory mappings',
+    label: 'Source mappings',
     cats: [
       'Partner',
       'Supplier',
@@ -422,7 +436,7 @@ export function FoundationData({ view = 'data' }: { view?: 'data' | 'import' }) 
     setImporting(true);
     setError(null);
     try {
-      const { data } = await api.post('/api/foundation/import', {
+      const { data } = await api.post<ImportApplyResult>('/api/foundation/import', {
         csv_text: importPreview.csvText,
         categories: importCategories,
         template_name: null,
@@ -433,10 +447,31 @@ export function FoundationData({ view = 'data' }: { view?: 'data' | 'import' }) 
       });
       setImportPreview(null);
       void loadImportRuns();
-      toast(
-        `Sync batch applied: ${data.created} created, ${data.updated} updated, ${data.unchanged} unchanged.`,
-        'success'
-      );
+      const summary = `Sync batch applied: ${data.created} created, ${data.updated} updated, ${data.unchanged} unchanged.`;
+      if (data.audit_handoff?.error) {
+        setError(`Sync batch applied. ${data.audit_handoff.error}`);
+      } else if (data.affected_store_days > 0 && !data.audit_handoff?.enabled) {
+        toast(
+          `${summary} ${data.affected_store_days} affected Store Days need audit follow-up; automatic scheduling is off.`,
+          'info'
+        );
+      } else if (data.audit_handoff?.enabled && data.audit_handoff.pipeline === 'jobs') {
+        toast(
+          `${summary} ${data.audit_handoff.settle_jobs_enqueued ?? 0} open-day settles and ${data.audit_handoff.audit_jobs_enqueued ?? 0} closed-day audits queued. Closed-day totals still need Finance re-totaling.`,
+          'success'
+        );
+      } else if (data.audit_handoff?.enabled) {
+        const failedRuns = data.audit_handoff.runs?.filter((run) => run.error).length ?? 0;
+        if (failedRuns > 0) {
+          setError(
+            `${summary} Audit follow-up ran, but ${failedRuns} run(s) failed. Review the affected Store Days.`
+          );
+        } else {
+          toast(`${summary} Audit follow-up completed for affected Store Days.`, 'success');
+        }
+      } else {
+        toast(summary, 'success');
+      }
     } catch (e) {
       if ((e as { response?: { status?: number } })?.response?.status === 409) {
         setImportPreview(null);

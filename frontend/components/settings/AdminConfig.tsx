@@ -178,7 +178,9 @@ export function AdminConfig() {
                       <Badge variant={off ? 'secondary' : 'success'} size="sm">
                         {off ? 'Off' : 'On'}
                       </Badge>{' '}
-                      <small>{m.screens.length} pages</small>
+                      <small>
+                        {m.screens.length} {m.screens.length === 1 ? 'page' : 'pages'}
+                      </small>
                     </div>
                   </div>
                 );

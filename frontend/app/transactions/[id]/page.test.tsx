@@ -69,14 +69,46 @@ it('keeps the transaction ID visible in the header with a copy action', async ()
   expect(sourceNumber).toBeVisible();
   expect(sourceNumber).toHaveTextContent('Source transaction numberPOS-100');
   expect(sourceNumber?.querySelector('b')).toHaveTextContent('POS-100');
-  const reconciliationStatus = screen.getByLabelText('Source reconciliation: Matched');
-  expect(reconciliationStatus).toBeInTheDocument();
-  expect(reconciliationStatus).toHaveTextContent('Source reconciliation · Matched');
+  const transactionStatus = screen.getByLabelText('Transaction status: Matched');
+  expect(transactionStatus).toBeInTheDocument();
+  expect(transactionStatus).toHaveTextContent('Transaction status · Matched');
   expect(screen.queryByRole('button', { name: 'Export details' })).not.toBeInTheDocument();
+  expect(screen.getByText('Amount · USD')).toBeVisible();
   expect(screen.getByText('$100.00', { selector: '.tx-facts b' })).toBeInTheDocument();
   expect(
     screen.getByText('No item, tax, discount, or tender rows were received.')
   ).toBeInTheDocument();
+  const unavailableFields = screen.getByRole('region', {
+    name: 'Fields unavailable in transaction detail',
+  });
+  expect(within(unavailableFields).getByText('Quantity')).toBeInTheDocument();
+  expect(screen.queryByText('0', { selector: '.tx-dl dd' })).not.toBeInTheDocument();
+});
+
+it('labels a non-sale posting under Transaction rather than Sale and payment', async () => {
+  const value = { id: 't1' };
+  const params = Object.assign(Promise.resolve(value), { status: 'fulfilled' as const, value });
+  await renderAs(
+    <Suspense fallback="loading">
+      <TransactionPage params={params} />
+    </Suspense>,
+    undefined,
+    {
+      [`GET ${TX}`]: { ...detail, transaction_type: 'Posting', source_system: 'ERP' },
+      [`GET ${TX}/changes`]: { currency: 'USD', truncated: false, changes: [] },
+      [`GET ${TX}/comments`]: { items: [], has_more: false },
+      [`GET ${TX}/errors`]: { items: [] },
+      [`GET ${TX}/audit-trail`]: { items: [], total: 0, page: 1, page_size: 25, pages: 0 },
+    }
+  );
+
+  const transactionHeading = await screen.findByRole('heading', {
+    level: 3,
+    name: 'Transaction',
+  });
+  expect(transactionHeading).toBeVisible();
+  expect(screen.queryByRole('heading', { name: 'Sale and payment' })).not.toBeInTheDocument();
+  expect(within(transactionHeading.closest('section')!).getByText('Posting')).toBeVisible();
 });
 
 it('shows a source-reported cashier ID beside the transaction when cashier validation fails', async () => {
@@ -165,7 +197,7 @@ it('shows a source-reported cashier ID beside the transaction when cashier valid
   expect(screen.queryByText('Cashier CASHIER-UNKNOWN')).not.toBeInTheDocument();
 });
 
-it('explains that an unmatched reconciliation status differs from internal amount checks', async () => {
+it('explains that internal amount checks do not mean an unmatched transaction has a source match', async () => {
   const value = { id: 't1' };
   const params = Object.assign(Promise.resolve(value), { status: 'fulfilled' as const, value });
   await renderAs(
@@ -182,9 +214,9 @@ it('explains that an unmatched reconciliation status differs from internal amoun
     }
   );
 
-  expect(await screen.findByLabelText('Source reconciliation: Unmatched')).toBeInTheDocument();
+  expect(await screen.findByLabelText('Transaction status: Unmatched')).toBeInTheDocument();
   expect(screen.getByRole('note')).toHaveTextContent(
-    'Amount checks are internal; source reconciliation matches this record to its source counterpart.'
+    'Amount checks within this record are separate from source matching. This transaction has not been matched to a source counterpart.'
   );
 });
 
@@ -696,8 +728,8 @@ it('keeps an unrelated open finding visible after another transaction finding is
   expect(within(flagged).getByText('Case CASE-PRODUCT (resolved)')).toBeVisible();
   expect(within(flagged).getByText('Open case CASE-TENDER')).toBeVisible();
   expect(within(flagged).getAllByText(/Holds audit completion/)).toHaveLength(2);
-  expect(screen.getByLabelText('Source reconciliation: Exception')).toHaveTextContent(
-    'Source reconciliation · Exception'
+  expect(screen.getByLabelText('Transaction status: Exception')).toHaveTextContent(
+    'Transaction status · Exception'
   );
 });
 

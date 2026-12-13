@@ -111,6 +111,7 @@ describe('Product resolution paths', () => {
         caseId="123e4567-e89b-12d3-a456-426614174000"
         canUploadFoundationBatch
         canProposeCorrections
+        appliedSnapshotRevision={7}
       />,
       ME('finance')
     );
@@ -139,24 +140,25 @@ describe('Product resolution paths', () => {
     expect(screen.getByRole('row', { name: /Product may be missing/ })).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Have the Product steward create the approved Product in ERP with sale-date effective dates, then sync it here.'
+        'Create the approved Product in ERP with effective dates covering the sale, then sync it.'
       )
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/confirm ERP setup is approved, synced, and effective on the sale date/i)
+      screen.getByText('Confirm the approved Product is synced and valid on the sale date.')
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open Store Day' }).parentElement).toHaveTextContent(
-      /After the issue is corrected: rerun transaction audit.*re-total Store Day.*request Finance recheck/i
+      /Next: rerun transaction audit.*re-total Store Day.*submit for Finance recheck/i
+    );
+    expect(screen.queryByText(/After the issue is corrected:/i)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/all linked lines pass Product validation/).parentElement
+    ).toHaveTextContent(
+      'Close when: all linked lines pass Product validation, Store Day totals are current, Finance approves, and synced Products are valid on the sale date.'
     );
     expect(
       screen.queryByRole('row', { name: /POS may have omitted the code/ })
     ).not.toBeInTheDocument();
     expect(screen.queryByText(/POS may have omitted the code/i)).not.toBeInTheDocument();
-    expect(
-      screen.getByText(
-        /all linked lines pass Product validation, current Store Day totals exist, and Finance confirms closure.*effective dates covering the sale date/i
-      )
-    ).toBeInTheDocument();
   });
 
   it('offers Product setup when the applied lookup explicitly did not find the code', async () => {
@@ -199,6 +201,7 @@ describe('Product resolution paths', () => {
         caseId="123e4567-e89b-12d3-a456-426614174000"
         canUploadFoundationBatch
         canProposeCorrections
+        appliedSnapshotRevision={7}
       />,
       ME('finance')
     );
@@ -214,6 +217,7 @@ describe('Product resolution paths', () => {
     ).toHaveTextContent(
       /Do not propose Product setup or a correction until the codes are reconciled/
     );
+    expect(screen.queryByRole('row', { name: /Applied Product snapshot/ })).not.toBeInTheDocument();
     expect(
       screen.getByRole('link', { name: 'Review source and transaction evidence' })
     ).toHaveAttribute('href', '/transactions/T1#source-record');
@@ -237,6 +241,7 @@ describe('Product resolution paths', () => {
         canUploadFoundationBatch
         canProposeCorrections
         posCodeSuppressionConflict
+        appliedSnapshotRevision={7}
       />,
       ME('finance')
     );
@@ -249,6 +254,7 @@ describe('Product resolution paths', () => {
     ).toHaveTextContent('POS-CODE-17');
     expect(screen.getByText(/Transaction detail Product code/)).toHaveTextContent('POS-CODE-17');
     expect(screen.queryByText(/Reported POS code/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('row', { name: /Applied Product snapshot/ })).not.toBeInTheDocument();
     expect(
       screen.queryByRole('link', { name: 'Open Product batch upload' })
     ).not.toBeInTheDocument();
@@ -330,7 +336,7 @@ describe('Product resolution paths', () => {
     ).not.toBeInTheDocument();
     expect(
       screen.getByText(
-        'A Foundation data steward must create the Product in ERP and sync it through a reviewed batch.'
+        'Have the Product steward create it in ERP and sync it through a reviewed batch.'
       )
     ).toBeInTheDocument();
     expect(screen.getByRole('row', { name: /POS code may be wrong/ })).toBeInTheDocument();
@@ -371,6 +377,7 @@ describe('Product resolution paths', () => {
         caseId="123e4567-e89b-12d3-a456-426614174000"
         canUploadFoundationBatch
         posCodeSuppressionConfirmed
+        appliedSnapshotRevision={7}
       />,
       ME('finance')
     );
@@ -380,6 +387,7 @@ describe('Product resolution paths', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('row', { name: /POS status omitted the code/ })).toBeInTheDocument();
     expect(screen.queryByRole('row', { name: /Product may be missing/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('row', { name: /Applied Product snapshot/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('row', { name: /POS code may be wrong/ })).not.toBeInTheDocument();
     expect(
       screen.getByText(/sync the recovered code before changing the transaction or Product table/)
@@ -398,6 +406,7 @@ describe('Product resolution paths', () => {
         caseId="123e4567-e89b-12d3-a456-426614174000"
         canUploadFoundationBatch
         posCodeSuppressionIncomplete
+        appliedSnapshotRevision={7}
       />,
       ME('finance')
     );
@@ -410,6 +419,7 @@ describe('Product resolution paths', () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole('row', { name: /Product may be missing/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('row', { name: /POS code may be wrong/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('row', { name: /Applied Product snapshot/ })).not.toBeInTheDocument();
   });
 
   it('withholds Product remedies until a prior fallback checks the linked POS code', async () => {
@@ -424,6 +434,7 @@ describe('Product resolution paths', () => {
         canUploadFoundationBatch
         canProposeCorrections
         posSourceCodeUnverified
+        appliedSnapshotRevision={7}
       />,
       ME('finance')
     );
@@ -444,6 +455,7 @@ describe('Product resolution paths', () => {
     expect(
       screen.queryByRole('link', { name: 'Open Product batch upload' })
     ).not.toBeInTheDocument();
+    expect(screen.queryByRole('row', { name: /Applied Product snapshot/ })).not.toBeInTheDocument();
   });
 
   it('reviews a Product that exists now instead of inviting duplicate setup', async () => {

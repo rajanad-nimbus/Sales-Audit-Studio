@@ -71,7 +71,13 @@ describe('Nimbus Assistant', () => {
             element.textContent?.includes('grounded in CASE-1 · Missing tender') === true
         )
       ).toBeVisible();
+      expect(screen.getByRole('button', { name: 'What does the evidence show?' })).toBeVisible();
+      expect(screen.getByRole('button', { name: 'What remains unverified?' })).toBeVisible();
       expect(screen.getByRole('button', { name: 'What should I do next?' })).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Why did this happen?' })).toBeNull();
+      expect(
+        screen.getByText(/summarize the available evidence, explain what remains unverified/)
+      ).toBeVisible();
 
       await userEvent.type(
         screen.getByRole('textbox', { name: 'Message' }),

@@ -196,7 +196,9 @@ export default function CashOfficePage() {
     }
     let live = true;
     api
-      .get<Position>('/api/cash-controls/position', { params: { store_id: store, business_date: date } })
+      .get<Position>('/api/cash-controls/position', {
+        params: { store_id: store, business_date: date },
+      })
       .then((r) => live && setPosition(r.data))
       .catch(() => live && setPosition(null));
     return () => {
@@ -242,7 +244,8 @@ export default function CashOfficePage() {
     load();
   }, [load, historyReady, canManageCash]);
   const activeTab = canManageCash ? (tab ?? 'cash') : 'reports';
-  const needReview = (items: { status: string }[]) => items.filter((i) => i.status !== 'Balanced').length;
+  const needReview = (items: { status: string }[]) =>
+    items.filter((i) => i.status !== 'Balanced').length;
   const accounted = (Number(declared) || 0) + (Number(paidOut) || 0) + (Number(safeDrop) || 0);
   const historyFiltered = Boolean(historyStore || historyStart || historyEnd);
   const clearHistoryFilters = () => {
@@ -288,7 +291,9 @@ export default function CashOfficePage() {
         safe_drop: safeDrop,
       });
       await load();
-      setNotice(`${data.status}: drawer variance ${caseMoney(data.variance_amount, data.currency)}`);
+      setNotice(
+        `${data.status}: drawer variance ${caseMoney(data.variance_amount, data.currency)}`
+      );
     } catch (e: unknown) {
       setNotice(apiError(e, 'Cash declaration failed'));
     } finally {
@@ -308,7 +313,9 @@ export default function CashOfficePage() {
       });
       setDepositRef('');
       await load();
-      setNotice(`${data.status}: deposit variance ${caseMoney(data.variance_amount, data.currency)}`);
+      setNotice(
+        `${data.status}: deposit variance ${caseMoney(data.variance_amount, data.currency)}`
+      );
     } catch (e: unknown) {
       setNotice(apiError(e, 'Deposit recording failed'));
     } finally {
@@ -318,7 +325,14 @@ export default function CashOfficePage() {
   const range = (page: number, count: number, total: number, noun: string) =>
     `Showing ${count ? (page - 1) * 100 + 1 : 0}–${(page - 1) * 100 + count} of ${total} ${noun}.`;
   const amountInput = (value: string, set: (v: string) => void) => (
-    <input type="number" inputMode="decimal" min="0" step="0.01" value={value} onChange={(e) => set(e.target.value)} />
+    <input
+      type="number"
+      inputMode="decimal"
+      min="0"
+      step="0.01"
+      value={value}
+      onChange={(e) => set(e.target.value)}
+    />
   );
   const loadError = (message: string, kind: 'controls' | 'deposits') => (
     <Alert
@@ -333,57 +347,125 @@ export default function CashOfficePage() {
     </Alert>
   );
   const controlColumns: Column<Cash>[] = [
-    { key: 'store', header: 'Store / date', primary: true, render: (r) => `${r.store_id} · ${r.business_date}` },
+    {
+      key: 'store',
+      header: 'Store / date',
+      primary: true,
+      render: (r) => `${r.store_id} · ${r.business_date}`,
+    },
     { key: 'register', header: 'Register', render: (r) => r.register_id || '—' },
     { key: 'tender', header: 'Tender', render: (r) => r.tender_type },
-    { key: 'expected', header: 'Expected', numeric: true, render: (r) => (r.expected_amount === null ? '—' : caseMoney(r.expected_amount, r.currency)) },
+    {
+      key: 'expected',
+      header: 'Expected',
+      numeric: true,
+      render: (r) => (r.expected_amount === null ? '—' : caseMoney(r.expected_amount, r.currency)),
+    },
     {
       key: 'accounted',
       header: 'Accounted',
       numeric: true,
-      render: (r) => caseMoney(Number(r.declared_cash) + Number(r.paid_out) + Number(r.safe_drop), r.currency),
+      render: (r) =>
+        caseMoney(Number(r.declared_cash) + Number(r.paid_out) + Number(r.safe_drop), r.currency),
     },
-    { key: 'variance', header: 'Variance', numeric: true, render: (r) => (r.variance_amount === null ? '—' : caseMoney(r.variance_amount, r.currency)) },
-    { key: 'status', header: 'Status', render: (r) => <Badge size="sm" variant={r.status === 'Balanced' ? 'success' : 'warning'}>{r.status}</Badge> },
+    {
+      key: 'variance',
+      header: 'Variance',
+      numeric: true,
+      render: (r) => (r.variance_amount === null ? '—' : caseMoney(r.variance_amount, r.currency)),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (r) => (
+        <Badge size="sm" variant={r.status === 'Balanced' ? 'success' : 'warning'}>
+          {r.status}
+        </Badge>
+      ),
+    },
   ];
   const depositColumns: Column<Deposit>[] = [
-    { key: 'store', header: 'Store / date', primary: true, render: (d) => `${d.store_id} · ${d.business_date}` },
+    {
+      key: 'store',
+      header: 'Store / date',
+      primary: true,
+      render: (d) => `${d.store_id} · ${d.business_date}`,
+    },
     { key: 'ref', header: 'Deposit reference', render: (d) => d.deposit_reference },
-    { key: 'expected', header: 'Expected banked', numeric: true, render: (d) => (d.expected_amount === null ? '—' : caseMoney(d.expected_amount, d.currency)) },
-    { key: 'deposited', header: 'Deposited', numeric: true, render: (d) => caseMoney(d.deposited_amount, d.currency) },
-    { key: 'variance', header: 'Variance', numeric: true, render: (d) => (d.variance_amount === null ? '—' : caseMoney(d.variance_amount, d.currency)) },
-    { key: 'status', header: 'Status', render: (d) => <Badge size="sm" variant={d.status === 'Balanced' ? 'success' : 'warning'}>{d.status}</Badge> },
+    {
+      key: 'expected',
+      header: 'Expected banked',
+      numeric: true,
+      render: (d) => (d.expected_amount === null ? '—' : caseMoney(d.expected_amount, d.currency)),
+    },
+    {
+      key: 'deposited',
+      header: 'Deposited',
+      numeric: true,
+      render: (d) => caseMoney(d.deposited_amount, d.currency),
+    },
+    {
+      key: 'variance',
+      header: 'Variance',
+      numeric: true,
+      render: (d) => (d.variance_amount === null ? '—' : caseMoney(d.variance_amount, d.currency)),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (d) => (
+        <Badge size="sm" variant={d.status === 'Balanced' ? 'success' : 'warning'}>
+          {d.status}
+        </Badge>
+      ),
+    },
   ];
   const fmt = (value: string | number) =>
     position?.currency
       ? caseMoney(value, position.currency)
-      : Number(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      : Number(value).toLocaleString(undefined, {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        });
   const variance = position?.variance_amount == null ? null : Number(position.variance_amount);
   const positionPanel =
     store && position ? (
       <section
         aria-label="Store day cash position"
-        style={{ borderTop: '1px solid var(--border)', marginTop: 'var(--space-md)', paddingTop: 'var(--space-md)' }}
+        style={{
+          borderTop: '1px solid var(--border)',
+          marginTop: 'var(--space-md)',
+          paddingTop: 'var(--space-md)',
+        }}
       >
         <h3 style={{ margin: 0 }}>
           Cash position for {store} · {date}
         </h3>
         {position.declarations === 0 ? (
-          <p className="hint">No cash declared for this store day yet. Declare cash to see the position.</p>
+          <p className="hint">
+            No cash declared for this store day yet. Declare cash to see the position.
+          </p>
         ) : (
           <>
             <MetricGrid>
               <MetricTile label="POS cash (should have)" value={fmt(position.expected_amount)} />
               <MetricTile label="Accounted for" value={fmt(position.accounted_amount)} />
               <MetricTile
-                label={variance === null || variance === 0 ? 'Balanced' : variance > 0 ? 'Short by' : 'Over by'}
+                label={
+                  variance === null || variance === 0
+                    ? 'Balanced'
+                    : variance > 0
+                      ? 'Short by'
+                      : 'Over by'
+                }
                 value={fmt(Math.abs(variance ?? 0))}
               />
               <MetricTile label="Left to bank" value={fmt(position.left_to_bank_amount)} />
             </MetricGrid>
             <p className="hint">
-              Uses the latest count for each register or cashier, so a recount replaces the earlier one. Banked so
-              far: {fmt(position.banked_amount)} of {fmt(position.to_bank_amount)} (declared cash + safe drops).
+              Uses the latest count for each register or cashier, so a recount replaces the earlier
+              one. Banked so far: {fmt(position.banked_amount)} of {fmt(position.to_bank_amount)}{' '}
+              (declared cash + safe drops).
             </p>
           </>
         )}
@@ -419,7 +501,11 @@ export default function CashOfficePage() {
     <main className="page-container">
       <PageHeader
         title="Cash Office"
-        subtitle="Declare drawers, record banked deposits, and review over/short and vouchers."
+        subtitle={
+          canManageCash
+            ? 'Declare cash, record deposits, and review variances.'
+            : 'Review cash over/short and voucher balances.'
+        }
       />
       {notice && (
         <Alert tone="info" onDismiss={() => setNotice(null)}>
@@ -455,31 +541,51 @@ export default function CashOfficePage() {
           </Card>
           <div style={twoUp}>
             <Card>
-              <h3>
-                {stepChip(1)}Declare cash
-              </h3>
+              <h3>{stepChip(1)}Declare cash</h3>
               <p className="page-sub">
                 Compare POS cash tenders with declared cash + paid-outs + safe drops.
               </p>
               <div className="profile-form">
                 <FilterField label="Register">
-                  <LookupSelect kind="registers" value={register} onChange={setRegister} storeId={store} />
+                  <LookupSelect
+                    kind="registers"
+                    value={register}
+                    onChange={setRegister}
+                    storeId={store}
+                  />
                 </FilterField>
                 <FilterField label="Cashier">
-                  <LookupSelect kind="cashiers" value={cashier} onChange={setCashier} storeId={store} />
+                  <LookupSelect
+                    kind="cashiers"
+                    value={cashier}
+                    onChange={setCashier}
+                    storeId={store}
+                  />
                 </FilterField>
                 <FilterField label="Tender type">
-                  <select aria-label="Tender type" value={tender} onChange={(e) => setTender(e.target.value)}>
+                  <select
+                    aria-label="Tender type"
+                    value={tender}
+                    onChange={(e) => setTender(e.target.value)}
+                  >
                     <option>Cash</option>
                     <option>Card</option>
                     <option>GiftCard</option>
                   </select>
                 </FilterField>
-                <FilterField label="Declared cash">{amountInput(declared, setDeclared)}</FilterField>
+                <FilterField label="Declared cash">
+                  {amountInput(declared, setDeclared)}
+                </FilterField>
                 <FilterField label="Paid-out">{amountInput(paidOut, setPaidOut)}</FilterField>
                 <FilterField label="Safe drop">{amountInput(safeDrop, setSafeDrop)}</FilterField>
                 <p className="hint" aria-live="polite" style={{ gridColumn: '1 / -1', margin: 0 }}>
-                  Accounted for: <strong>{accounted.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>{' '}
+                  Accounted for:{' '}
+                  <strong>
+                    {accounted.toLocaleString(undefined, {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}
+                  </strong>{' '}
                   (declared cash + paid-outs + safe drops)
                 </p>
                 <Button variant="primary" disabled={!store || submittingCash} onClick={submit}>
@@ -488,17 +594,18 @@ export default function CashOfficePage() {
               </div>
             </Card>
             <Card>
-              <h3>
-                {stepChip(2)}Record banked deposit
-              </h3>
+              <h3>{stepChip(2)}Record banked deposit</h3>
               <p className="page-sub">
-                The deposit is reconciled against Cash declarations and safe drops for the same store day.
+                The deposit is reconciled against Cash declarations and safe drops for the same
+                store day.
               </p>
               <div className="profile-form">
                 <FilterField label="Deposit reference">
                   <input value={depositRef} onChange={(e) => setDepositRef(e.target.value)} />
                 </FilterField>
-                <FilterField label="Deposited amount">{amountInput(depositAmount, setDepositAmount)}</FilterField>
+                <FilterField label="Deposited amount">
+                  {amountInput(depositAmount, setDepositAmount)}
+                </FilterField>
                 <FilterField label="Bank account (optional)">
                   <input value={bankAccount} onChange={(e) => setBankAccount(e.target.value)} />
                 </FilterField>
@@ -573,7 +680,9 @@ export default function CashOfficePage() {
             <h2>Cash controls</h2>
             {controlLoadError && loadError(controlLoadError, 'controls')}
             {historyLoading && !controlLoadError ? (
-              <p className="page-sub" role="status">Loading cash controls…</p>
+              <p className="page-sub" role="status">
+                Loading cash controls…
+              </p>
             ) : (
               !controlLoadError && (
                 <DataTable
@@ -584,9 +693,15 @@ export default function CashOfficePage() {
                 />
               )
             )}
-            <p className="page-sub">{range(controlsPage, rows.length, controlTotal, 'cash controls')}</p>
+            <p className="page-sub">
+              {range(controlsPage, rows.length, controlTotal, 'cash controls')}
+            </p>
             {controlTotal > 100 && (
-              <PageNav page={controlsPage} hasMore={controlsPage * 100 < controlTotal} onPage={setControlsPage} />
+              <PageNav
+                page={controlsPage}
+                hasMore={controlsPage * 100 < controlTotal}
+                onPage={setControlsPage}
+              />
             )}
           </Card>
 
@@ -594,7 +709,9 @@ export default function CashOfficePage() {
             <h2>Banked deposits</h2>
             {depositLoadError && loadError(depositLoadError, 'deposits')}
             {historyLoading && !depositLoadError ? (
-              <p className="page-sub" role="status">Loading banked deposits…</p>
+              <p className="page-sub" role="status">
+                Loading banked deposits…
+              </p>
             ) : (
               !depositLoadError && (
                 <DataTable
@@ -605,9 +722,15 @@ export default function CashOfficePage() {
                 />
               )
             )}
-            <p className="page-sub">{range(depositsPage, deposits.length, depositTotal, 'deposits')}</p>
+            <p className="page-sub">
+              {range(depositsPage, deposits.length, depositTotal, 'deposits')}
+            </p>
             {depositTotal > 100 && (
-              <PageNav page={depositsPage} hasMore={depositsPage * 100 < depositTotal} onPage={setDepositsPage} />
+              <PageNav
+                page={depositsPage}
+                hasMore={depositsPage * 100 < depositTotal}
+                onPage={setDepositsPage}
+              />
             )}
           </Card>
         </>

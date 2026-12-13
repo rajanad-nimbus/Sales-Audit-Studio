@@ -94,7 +94,7 @@ export function caseReviewFocus(
     return {
       title: 'Compare total discounts with the transaction amount',
       detail:
-        'Add all recorded transaction discounts and compare them with the Sale amount. A strict excess is a review finding; equality passes. Confirm the POS journal and coupon detail before requesting corrected source data, then rerun audit and recalculate the Store Day. Do not change discount values or infer intent automatically.',
+        'Add all recorded transaction discounts and compare them with the Sale amount. A strict excess is a review finding; equality passes. Confirm the POS journal and coupon detail, then wait for corrected source data to synchronize before rerunning audit and recalculating the Store Day. Do not change discount values or infer intent automatically.',
       checks: [
         'Sale amount and transaction-level discount rows',
         'Sum of all discounts and strict greater-than result',

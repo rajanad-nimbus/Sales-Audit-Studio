@@ -131,6 +131,10 @@ interface ManualUploadResult {
 }
 interface AutomaticAuditResult {
   enabled: boolean;
+  pipeline?: string;
+  settle_jobs_enqueued?: number;
+  audit_jobs_enqueued?: number;
+  bank_settlement_jobs_enqueued?: number;
   runs: {
     business_date: string;
     stores: number;
@@ -1126,17 +1130,17 @@ export default function ImportsPage() {
     {
       label: 'Source records',
       value: sum(stats?.source_records),
-      sub: 'received from configured or simulated source systems',
+      sub: 'received from feeds',
       href: '',
     },
     {
       label: 'Normalized',
       value: stats?.source_records?.Processed ?? 0,
-      sub: 'archived as canonical transactions',
+      sub: 'converted to transactions',
       href: '',
     },
     { label: 'Matched', value: tx.Matched ?? 0, sub: 'reconciled with no exception', href: '' },
-    { label: 'Exceptions', value: tx.Exception ?? 0, sub: 'became cases', href: '/cases' },
+    { label: 'Exceptions', value: tx.Exception ?? 0, sub: 'raised as cases', href: '/cases' },
   ];
 
   // One line that answers "is my data OK?"
@@ -1175,8 +1179,8 @@ export default function ImportsPage() {
       tone: 'warning',
       title: 'Freshness not confirmed',
       body: canManage
-        ? 'No successful batch or business date is available to verify current data. Review Batch runs and run the nightly batch when ready.'
-        : 'No successful batch or business date is available to verify current data. Ask IT to review the batch history.',
+        ? 'No successful batch or business date is available. Review Batch runs, then run the nightly batch when ready.'
+        : 'No successful batch or business date is available. Ask IT to review the batch history.',
     };
   else
     health = {
@@ -1462,10 +1466,10 @@ export default function ImportsPage() {
             <div className="case-panel">
               <Card title="Sources">
                 <p className="hint">
-                  Choose which sources the system accepts and how data arrives. Changes take effect
-                  immediately and are recorded in the audit trail.
+                  Configure accepted source feeds and delivery schedules. Changes are recorded in
+                  the audit trail.
                   {!canManage && ' Only an IT administrator can change them.'} Requiring POS Day
-                  Close makes a store day incomplete until its close marker arrives.
+                  Close keeps a store day incomplete until its close event arrives.
                 </p>
                 <DataTable
                   columns={[
@@ -1473,6 +1477,7 @@ export default function ImportsPage() {
                       key: 'source',
                       header: 'Source',
                       primary: true,
+                      width: '11%',
                       render: (s) => (
                         <>
                           {sourceLabel(s.source_system)}
@@ -1481,11 +1486,11 @@ export default function ImportsPage() {
                           </small>
                         </>
                       ),
-                      csvValue: (s) => sourceLabel(s.source_system),
                     },
                     {
                       key: 'state',
                       header: 'Status',
+                      width: '9%',
                       render: (s) =>
                         !s.enabled ? (
                           <Badge variant="secondary" size="sm">
@@ -1500,8 +1505,6 @@ export default function ImportsPage() {
                             On
                           </Badge>
                         ),
-                      csvValue: (s) =>
-                        !s.enabled ? 'Off' : s.configured === false ? 'Not connected' : 'On',
                     },
                     ...(
                       [
@@ -1512,6 +1515,7 @@ export default function ImportsPage() {
                     ).map(([field, header]) => ({
                       key: field,
                       header,
+                      width: field === 'enabled' ? '7%' : field === 'in_daily_batch' ? '8%' : '9%',
                       render: (s: Source) => (
                         <input
                           type="checkbox"
@@ -1527,11 +1531,11 @@ export default function ImportsPage() {
                           onChange={(e) => setSwitch(s, field, e.target.checked)}
                         />
                       ),
-                      csvValue: (s: Source) => s[field],
                     })),
                     {
                       key: 'day-close',
                       header: 'Require Day Close',
+                      width: '10%',
                       render: (s: Source) =>
                         s.source_system === 'POS' ? (
                           <input
@@ -1545,14 +1549,14 @@ export default function ImportsPage() {
                         ) : (
                           '—'
                         ),
-                      csvValue: (s) => (s.source_system === 'POS' ? s.require_day_close : '—'),
                     },
                     {
                       key: 'expected-deliveries',
                       header: 'Expected POS deliveries',
+                      width: '13%',
                       render: (s) =>
                         s.source_system === 'POS' ? (
-                          <div className="toolbar">
+                          <div className="imports-source-delivery-count">
                             <input
                               aria-label="Expected POS delivery count"
                               type="number"
@@ -1585,14 +1589,13 @@ export default function ImportsPage() {
                         ) : (
                           '—'
                         ),
-                      csvValue: (s) =>
-                        s.source_system === 'POS' ? (s.expected_delivery_count ?? '—') : '—',
                     },
                     {
                       key: 'delivery',
                       header: 'Delivery',
+                      width: '14%',
                       render: (s: Source) => (
-                        <div className="toolbar">
+                        <div className="imports-source-delivery">
                           <select
                             aria-label={`${sourceLabel(s.source_system)} delivery mode`}
                             value={s.delivery_mode}
@@ -1607,7 +1610,7 @@ export default function ImportsPage() {
                             <option value="trickle">Trickle polling</option>
                           </select>
                           {s.pulled && s.delivery_mode === 'trickle' && (
-                            <>
+                            <div className="imports-source-polling">
                               <input
                                 aria-label={`${sourceLabel(s.source_system)} polling interval in minutes`}
                                 type="number"
@@ -1639,36 +1642,31 @@ export default function ImportsPage() {
                               >
                                 Save interval
                               </Button>
-                            </>
+                            </div>
                           )}
                         </div>
                       ),
-                      csvValue: (s: Source) =>
-                        s.delivery_mode === 'trickle'
-                          ? `Trickle polling${s.pulled ? ` every ${s.poll_interval_minutes} min` : ''}`
-                          : 'End of day',
                     },
                     {
                       key: 'last',
                       header: 'Last delivery',
-                      nowrap: true,
+                      width: '10%',
                       render: (s) => (s.last_received_at ? when(s.last_received_at) : 'Never'),
-                      csvValue: (s) => s.last_received_at || 'Never',
                     },
                     {
                       key: 'held',
                       header: 'Quarantined',
                       numeric: true,
+                      width: '9%',
                       render: (s) => n(s.quarantined),
-                      csvValue: (s) => s.quarantined,
                     },
                   ]}
                   rows={sources}
                   rowKey={(s) => s.source_system}
-                  csvFileName="ingest-sources-visible.csv"
+                  className="imports-source-table"
                 />
               </Card>
-              <PosCutoffCard canManage={me?.role === 'admin'} />
+              <PosCutoffCard canManage={canManage} />
               {sources
                 .filter((s) => s.source_system === 'Shopify')
                 .map((s) => (
@@ -1945,103 +1943,123 @@ export default function ImportsPage() {
                   {uploadResult.automatic_audit?.enabled && (
                     <div className="stack stack-sm">
                       <b>Automatic audit after import</b>
-                      <div className="table-scroll">
-                        <table className="data-table" aria-label="Automatic audit outcomes">
-                          <thead>
-                            <tr>
-                              <th scope="col">Date and stores</th>
-                              <th scope="col">Audit result</th>
-                              <th scope="col">Store Day</th>
-                              <th scope="col">Case investigation</th>
-                              <th scope="col">Next action</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {uploadResult.automatic_audit.runs.map((auditRun) => {
-                              const transactions =
-                                auditRun.transactions_examined ??
-                                auditRun.reconciliation?.transactions_examined ??
-                                0;
-                              const cases =
-                                auditRun.cases_created ??
-                                auditRun.reconciliation?.cases_created ??
-                                0;
-                              const reconciliationDeferred =
-                                auditRun.reconciliation_deferred ||
-                                auditRun.reconciliation?.deferred;
-                              const deferredStores =
-                                auditRun.deferred_stores ??
-                                auditRun.reconciliation_scope?.deferred_stores ??
-                                0;
-                              return (
-                                <tr
-                                  key={`${auditRun.business_date}:${auditRun.store_ids.join(',')}`}
-                                >
-                                  <td>
-                                    {formatBusinessDate(auditRun.business_date)} ·{' '}
-                                    {countLabel(auditRun.stores, 'store')}
-                                  </td>
-                                  <td>
-                                    {auditRun.error
-                                      ? auditRun.error
-                                      : reconciliationDeferred
-                                        ? `Deferred until close${deferredStores ? ` · ${countLabel(deferredStores, 'store')} still open` : ''}`
-                                        : `${countLabel(transactions, 'transaction')} checked · ${countLabel(cases, 'case')} raised`}
-                                  </td>
-                                  <td>
-                                    {auditRun.store_days
-                                      ? `${n(auditRun.store_days.opened)} opened · ${n(auditRun.store_days.totaled)} totaled · ${n(auditRun.store_days.closed)} closed · ${n(auditRun.store_days.needs_review)} needs review · ${n(auditRun.store_days.failed)} failed`
-                                      : '—'}
-                                  </td>
-                                  <td>
-                                    {auditRun.case_investigation
-                                      ? caseInvestigationLabel(auditRun.case_investigation)
-                                      : '—'}
-                                  </td>
-                                  <td>
-                                    <div className="stack stack-sm">
-                                      {runHasCasesToReview(auditRun) &&
-                                        auditRun.store_ids.length > 0 &&
-                                        (canReviewCases ? (
-                                          <Link
-                                            href={`/cases?${new URLSearchParams({
-                                              store: auditRun.store_ids.join(','),
-                                              date_from: auditRun.business_date,
-                                              date_to: auditRun.business_date,
-                                            }).toString()}`}
+                      {uploadResult.automatic_audit.pipeline === 'jobs' &&
+                      uploadResult.automatic_audit.runs.length === 0 ? (
+                        <p className="hint" role="status">
+                          {[
+                            uploadResult.automatic_audit.settle_jobs_enqueued
+                              ? `${n(uploadResult.automatic_audit.settle_jobs_enqueued)} Store Day ${uploadResult.automatic_audit.settle_jobs_enqueued === 1 ? 'job' : 'jobs'} queued`
+                              : null,
+                            uploadResult.automatic_audit.audit_jobs_enqueued
+                              ? `${n(uploadResult.automatic_audit.audit_jobs_enqueued)} audit ${uploadResult.automatic_audit.audit_jobs_enqueued === 1 ? 'job' : 'jobs'} queued`
+                              : null,
+                            uploadResult.automatic_audit.bank_settlement_jobs_enqueued
+                              ? `${n(uploadResult.automatic_audit.bank_settlement_jobs_enqueued)} bank settlement ${uploadResult.automatic_audit.bank_settlement_jobs_enqueued === 1 ? 'job' : 'jobs'} queued`
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ') || 'Audit work queued.'}{' '}
+                          Check <Link href="/diagnostics/health">System Health</Link> for progress.
+                        </p>
+                      ) : (
+                        <div className="table-scroll">
+                          <table className="data-table" aria-label="Automatic audit outcomes">
+                            <thead>
+                              <tr>
+                                <th scope="col">Date and stores</th>
+                                <th scope="col">Audit result</th>
+                                <th scope="col">Store Day</th>
+                                <th scope="col">Case investigation</th>
+                                <th scope="col">Next action</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {uploadResult.automatic_audit.runs.map((auditRun) => {
+                                const transactions =
+                                  auditRun.transactions_examined ??
+                                  auditRun.reconciliation?.transactions_examined ??
+                                  0;
+                                const cases =
+                                  auditRun.cases_created ??
+                                  auditRun.reconciliation?.cases_created ??
+                                  0;
+                                const reconciliationDeferred =
+                                  auditRun.reconciliation_deferred ||
+                                  auditRun.reconciliation?.deferred;
+                                const deferredStores =
+                                  auditRun.deferred_stores ??
+                                  auditRun.reconciliation_scope?.deferred_stores ??
+                                  0;
+                                return (
+                                  <tr
+                                    key={`${auditRun.business_date}:${auditRun.store_ids.join(',')}`}
+                                  >
+                                    <td>
+                                      {formatBusinessDate(auditRun.business_date)} ·{' '}
+                                      {countLabel(auditRun.stores, 'store')}
+                                    </td>
+                                    <td>
+                                      {auditRun.error
+                                        ? auditRun.error
+                                        : reconciliationDeferred
+                                          ? `Deferred until close${deferredStores ? ` · ${countLabel(deferredStores, 'store')} still open` : ''}`
+                                          : `${countLabel(transactions, 'transaction')} checked · ${countLabel(cases, 'case')} raised`}
+                                    </td>
+                                    <td>
+                                      {auditRun.store_days
+                                        ? `${n(auditRun.store_days.opened)} opened · ${n(auditRun.store_days.totaled)} totaled · ${n(auditRun.store_days.closed)} closed · ${n(auditRun.store_days.needs_review)} needs review · ${n(auditRun.store_days.failed)} failed`
+                                        : '—'}
+                                    </td>
+                                    <td>
+                                      {auditRun.case_investigation
+                                        ? caseInvestigationLabel(auditRun.case_investigation)
+                                        : '—'}
+                                    </td>
+                                    <td>
+                                      <div className="stack stack-sm">
+                                        {runHasCasesToReview(auditRun) &&
+                                          auditRun.store_ids.length > 0 &&
+                                          (canReviewCases ? (
+                                            <Link
+                                              href={`/cases?${new URLSearchParams({
+                                                store: auditRun.store_ids.join(','),
+                                                date_from: auditRun.business_date,
+                                                date_to: auditRun.business_date,
+                                              }).toString()}`}
+                                            >
+                                              Review cases
+                                            </Link>
+                                          ) : (
+                                            <span className="act-sub">
+                                              Sales Auditor or Finance must review these cases.
+                                            </span>
+                                          ))}
+                                        {auditRun.error && canReconcile && (
+                                          <Button
+                                            size="sm"
+                                            variant="secondary"
+                                            disabled={reconcileBusy}
+                                            onClick={() =>
+                                              void runManualReconciliation(
+                                                auditRun.business_date,
+                                                auditRun.store_ids
+                                              )
+                                            }
                                           >
-                                            Review cases
-                                          </Link>
-                                        ) : (
-                                          <span className="act-sub">
-                                            Sales Auditor or Finance must review these cases.
-                                          </span>
-                                        ))}
-                                      {auditRun.error && canReconcile && (
-                                        <Button
-                                          size="sm"
-                                          variant="secondary"
-                                          disabled={reconcileBusy}
-                                          onClick={() =>
-                                            void runManualReconciliation(
-                                              auditRun.business_date,
-                                              auditRun.store_ids
-                                            )
-                                          }
-                                        >
-                                          {reconcileBusy
-                                            ? 'Retrying reconciliation…'
-                                            : `Retry reconciliation for ${auditRun.business_date}`}
-                                        </Button>
-                                      )}
-                                    </div>
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
+                                            {reconcileBusy
+                                              ? 'Retrying reconciliation…'
+                                              : `Retry reconciliation for ${auditRun.business_date}`}
+                                          </Button>
+                                        )}
+                                      </div>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
                     </div>
                   )}
                 </Card>

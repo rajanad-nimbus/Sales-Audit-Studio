@@ -4,6 +4,7 @@ import {
   auditStatusLabel,
   auditImpactLabel,
   genericAuditTerms,
+  humanizeKey,
   humanizeCodesInText,
   codeLabel,
   datasetLabel,
@@ -67,6 +68,10 @@ describe('generic audit terminology', () => {
 
   it('humanizes camel-case reconciliation statuses', () => {
     expect(statusLabel('SettledNextCycle')).toBe('Settled next cycle');
+  });
+
+  it('preserves EOD as an acronym in case labels', () => {
+    expect(humanizeKey('Shopify eod total mismatch')).toBe('Shopify EOD total mismatch');
   });
 
   it('labels missing source data without implying an evidence request', () => {

@@ -137,6 +137,17 @@ describe('Case review focus for POS scenario errors', () => {
 });
 
 describe('Case review focus across audit error scenarios', () => {
+  it('waits for corrected source data to synchronize without asking the auditor to request it', () => {
+    const focus = caseReviewFocus('Discount exceeds transaction amount', [
+      'DISCOUNT_EXCEEDS_TRANSACTION',
+    ]);
+
+    expect(focus.detail).toContain('wait for corrected source data to synchronize');
+    expect(`${focus.title} ${focus.detail} ${focus.checks.join(' ')}`).not.toMatch(
+      /request evidence|request(?:ing)? corrected source data/i
+    );
+  });
+
   it('keeps an over-discount finding tied to its own item line and requires human review', () => {
     const focus = caseReviewFocus('Discount exceeds item price', ['DISCOUNT_EXCEEDS_ITEM_PRICE']);
 

@@ -80,10 +80,14 @@ const comparisonStatusLabel = (status?: string | null) =>
           ? 'Comparison unavailable'
           : '—';
 const changeLabel = (row: TotalHistoryRow) =>
-  row.version === 1 ? 'First version' : 'No prior value';
+  row.version === 1
+    ? 'First version'
+    : isCalculatedMissing(row)
+      ? 'Current amount unavailable'
+      : 'No prior value';
 const definitionRevisionLabel = (row: TotalHistoryRow) =>
   row.definition_revision === null
-    ? 'Definition unavailable'
+    ? 'Definition revision not recorded'
     : row.previous_definition_revision !== null &&
         row.previous_definition_revision !== row.definition_revision
       ? `Definition r${row.definition_revision} · previously r${row.previous_definition_revision}`
@@ -95,11 +99,9 @@ const provenanceLabel = (row: TotalHistoryRow) => {
   if (row.version === 1) return `Initial calculation · ${formatDateTime(row.created_at)}`;
   return 'Re-total event not linked';
 };
-const provenanceReason = (row: TotalHistoryRow) => {
+const provenanceReason = (row: TotalHistoryRow): string | null => {
   if (row.recalculation_reason) return `Reason: ${row.recalculation_reason}`;
-  return row.version === 1 && !row.recalculated_by
-    ? 'Reason: not applicable to initial version'
-    : 'Re-total reason unavailable';
+  return row.version === 1 && !row.recalculated_by ? null : 'Re-total reason unavailable';
 };
 
 function writeHistoryUrl(filters: HistoryFilters, page: number, embedded = false) {
@@ -125,7 +127,7 @@ const columns: Column<TotalHistoryRow>[] = [
     key: 'total',
     header: 'Total',
     primary: true,
-    width: '18%',
+    width: '17%',
     csvValue: (row) =>
       [
         totalLabel(row.total_name, row),
@@ -153,7 +155,7 @@ const columns: Column<TotalHistoryRow>[] = [
   {
     key: 'store_day',
     header: 'Store day',
-    width: '16%',
+    width: '19%',
     csvValue: (row) => `${row.store_id} · ${row.business_date}`,
     render: (row) => (
       <Link
@@ -170,7 +172,7 @@ const columns: Column<TotalHistoryRow>[] = [
   {
     key: 'version',
     header: 'Version',
-    width: '23%',
+    width: '22%',
     csvValue: (row) =>
       [
         `v${row.version}${row.version === row.current_version ? ' · current' : ''}`,
@@ -191,7 +193,9 @@ const columns: Column<TotalHistoryRow>[] = [
           {definitionRevisionLabel(row)}
         </small>
         <small className="misc-total-meta">{provenanceLabel(row)}</small>
-        <small className="misc-total-meta">{provenanceReason(row)}</small>
+        {provenanceReason(row) && (
+          <small className="misc-total-meta">{provenanceReason(row)}</small>
+        )}
       </>
     ),
   },
@@ -227,7 +231,7 @@ const columns: Column<TotalHistoryRow>[] = [
     key: 'variance',
     header: 'Variance',
     numeric: true,
-    width: '8%',
+    width: '14%',
     csvValue: (row) =>
       row.variance_amount === null
         ? comparisonStatusLabel(row.comparison_status)
@@ -241,10 +245,17 @@ const columns: Column<TotalHistoryRow>[] = [
     key: 'change',
     header: 'Change vs prior version',
     numeric: true,
-    width: '19%',
+    width: '12%',
     csvValue: (row) =>
       row.change_amount === null
-        ? changeLabel(row)
+        ? [
+            changeLabel(row),
+            row.previous_amount !== null
+              ? `prior amount ${row.previous_amount} ${row.currency}`
+              : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')
         : [
             `${row.change_amount} ${row.currency}`,
             row.previous_amount !== null
@@ -253,7 +264,14 @@ const columns: Column<TotalHistoryRow>[] = [
           ].join(' · '),
     render: (row) =>
       row.change_amount === null ? (
-        changeLabel(row)
+        <>
+          {changeLabel(row)}
+          {row.previous_amount !== null && (
+            <small className="misc-total-meta">
+              Prior: {money(row.previous_amount, row.currency)}
+            </small>
+          )}
+        </>
       ) : (
         <>
           {money(row.change_amount, row.currency)}
@@ -385,7 +403,6 @@ export function TotalHistoryView({ embedded = false }: { embedded?: boolean } = 
       ) : (
         <PageHeader
           title="Total audit trail"
-          subtitle="Prior declared and calculated values, re-total date and actor, and reason when recorded."
           actions={
             result && (
               <div className="row-actions">
@@ -408,7 +425,7 @@ export function TotalHistoryView({ embedded = false }: { embedded?: boolean } = 
             <StoreSelect value={store} onChange={setStore} emptyLabel="All stores" />
           </FilterField>
           <label className="field">
-            <span>From</span>
+            <span>Business date from</span>
             <input
               type="date"
               value={dateFrom}
@@ -417,7 +434,7 @@ export function TotalHistoryView({ embedded = false }: { embedded?: boolean } = 
             />
           </label>
           <label className="field">
-            <span>To</span>
+            <span>Business date to</span>
             <input
               type="date"
               value={dateTo}

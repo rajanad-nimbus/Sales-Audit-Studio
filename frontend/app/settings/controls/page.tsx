@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { describeValidationErrors } from '@/lib/humanize';
 import { formatNumber } from '@/lib/preferences';
 import { useCallback, useEffect, useState } from 'react';
@@ -90,6 +91,17 @@ type RetentionRun = {
 const tabs = ['Totals & rules', 'Transaction rules', 'Error codes'] as const;
 type Tab = (typeof tabs)[number];
 const RULE_AUTHORING_DISABLED = true;
+const RULES_UNAVAILABLE_MESSAGE =
+  'Sales Audit rules are unavailable. Check System Health for the approved-release status before retrying audit or re-total actions.';
+const controlLoadError = (error: unknown) => {
+  const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+  if (
+    typeof detail === 'string' &&
+    /Sales Audit configuration is unavailable|Ontology context refresh failed/i.test(detail)
+  )
+    return RULES_UNAVAILABLE_MESSAGE;
+  return typeof detail === 'string' ? detail : 'Unable to load control configuration.';
+};
 const comparisonLabels: Record<Rule['comparison'], string> = {
   ABS_GT: 'absolute value >',
   GT: '>',
@@ -155,7 +167,7 @@ export default function ControlsPage() {
       setRules(c.data);
       setError(null);
     } catch (e: any) {
-      setError(e?.response?.data?.detail ?? 'Unable to load control configuration.');
+      setError(controlLoadError(e));
     }
   }, []);
   useEffect(() => {
@@ -333,7 +345,15 @@ export default function ControlsPage() {
         items={tabs.map((t) => ({ id: t, label: t }))}
       />
       {error && (
-        <Alert tone="error" onDismiss={() => setError(null)}>
+        <Alert
+          tone="error"
+          onDismiss={() => setError(null)}
+          action={
+            error === RULES_UNAVAILABLE_MESSAGE ? (
+              <Link href="/diagnostics/health">Open System Health</Link>
+            ) : undefined
+          }
+        >
           {error}
         </Alert>
       )}

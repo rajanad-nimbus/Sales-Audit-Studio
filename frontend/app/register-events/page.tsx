@@ -306,7 +306,11 @@ export default function RegisterEventsPage() {
         ? { sort: k, dir: s.dir === 'asc' ? 'desc' : 'asc' }
         : { sort: k, dir: k === 'business_date' || k === 'time' || k === 'amount' ? 'desc' : 'asc' }
     );
-  const types = data ? Object.entries(data.by_type).sort((a, b) => b[1] - a[1]) : [];
+  const types: [string, number][] = data ? Object.entries(data.by_type) : [];
+  if (f.event_type && !types.some(([type]) => type === f.event_type)) {
+    types.push([f.event_type, 0]);
+  }
+  types.sort((a, b) => b[1] - a[1]);
   const typeTotal = types.reduce((n, [, c]) => n + c, 0);
 
   return (
@@ -357,10 +361,7 @@ export default function RegisterEventsPage() {
         ))}
       </div>
 
-      <Toolbar
-        label="Register event filters"
-        count={data ? `${formatNumber(data.total)} ${filtered ? 'matching' : 'total'}` : ''}
-      >
+      <Toolbar label="Register event filters">
         <FilterField label="Search">
           <input
             className="grow"
@@ -378,6 +379,9 @@ export default function RegisterEventsPage() {
             onChange={(e) => set({ store_id: e.target.value })}
           >
             <option value="">All stores</option>
+            {f.store_id && !facets?.stores.includes(f.store_id) && (
+              <option value={f.store_id}>{f.store_id}</option>
+            )}
             {facets?.stores.map((s) => (
               <option key={s}>{s}</option>
             ))}

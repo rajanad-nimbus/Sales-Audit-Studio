@@ -184,6 +184,8 @@ describe('Store Days page: showing a large list', () => {
     await userEvent.click(await screen.findByRole('tab', { name: /Failed audits/ }));
     expect(await screen.findByText('Audit job failed (RuntimeError)')).toBeVisible();
     expect(screen.getByText('2026-10-01')).toBeVisible();
+    const failedRow = screen.getByRole('row', { name: /S2.*2026-10-01/ });
+    expect(within(failedRow).getByRole('cell', { name: 'S2' })).toHaveClass('nowrap');
     expect(screen.queryByRole('button', { name: /skip|dismiss/i })).toBeNull();
 
     await userEvent.click(
@@ -192,6 +194,49 @@ describe('Store Days page: showing a large list', () => {
 
     await waitFor(() => expect(calls('post', '/api/audit-jobs/job-1/retry')).toHaveLength(1));
     expect(await screen.findByText('No audit has failed')).toBeVisible();
+  });
+
+  it('holds an audit retry until the approved rule release is restored', async () => {
+    await renderAs(
+      <StoreDaysPage />,
+      ME('it'),
+      routes({
+        'GET /api/audit-jobs/failed': {
+          items: [
+            {
+              id: 'job-policy-missing',
+              kind: 'audit',
+              store_id: 'S2',
+              business_date: '2026-10-01',
+              attempts: 1,
+              error: 'Audit job failed (AuditRulesUnavailable)',
+              failed_at: '2026-10-02T03:00:00Z',
+              retry_blocker:
+                'No approved Sales Audit rule release is loaded. Restore approved rules before retrying this audit.',
+            },
+          ],
+        },
+      })
+    );
+
+    await userEvent.click(await screen.findByRole('tab', { name: /Failed audits/ }));
+
+    expect(await screen.findByText('Audit job failed (AuditRulesUnavailable)')).toBeVisible();
+    const blocker = screen
+      .getByText('Waiting for approved rules')
+      .closest('[role="status"]') as HTMLElement;
+    expect(blocker).toHaveTextContent(/Waiting for approved rules/);
+    expect(blocker).toHaveTextContent(/Restore approved rules before retrying/);
+    expect(within(blocker!).getByRole('link', { name: 'View System Health' })).toHaveAttribute(
+      'href',
+      '/diagnostics/health'
+    );
+    expect(screen.getByText(/Resolve the listed blocker before retrying/)).toBeVisible();
+    expect(screen.queryByText(/Retry puts one back in the queue/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Retry audit job for S2 on 2026-10-01' })
+    ).not.toBeInTheDocument();
+    expect(calls('post', '/api/audit-jobs/job-policy-missing/retry')).toHaveLength(0);
   });
 
   it('does not show the failed audits queue to an analyst', async () => {
@@ -323,6 +368,8 @@ describe('Store Days page: showing a large list', () => {
     expect(tileValue('Not closed')).toHaveTextContent('900');
     expect(tileValue('Operationally closed')).toHaveTextContent('340');
     expect(tileValue('Totals out of date')).toHaveTextContent('17');
+    expect(screen.getByRole('tab', { name: 'Store Days' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^All$/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Auditing 900' })).toBeInTheDocument();
     expect(
       screen.getByText(
@@ -339,8 +386,10 @@ describe('Store Days page: showing a large list', () => {
     await waitFor(() => expect(listParams()).toMatchObject({ status: 'Closed', page: 1 }));
     await userEvent.selectOptions(screen.getByLabelText('All stores'), 'S2');
     await waitFor(() => expect(listParams()).toMatchObject({ status: 'Closed', store_id: 'S2' }));
-    await userEvent.clear(screen.getByLabelText('From'));
-    await userEvent.type(screen.getByLabelText('From'), '2026-01-01');
+    expect(screen.getByLabelText('Business date from')).toBeVisible();
+    expect(screen.getByLabelText('Business date to')).toBeVisible();
+    await userEvent.clear(screen.getByLabelText('Business date from'));
+    await userEvent.type(screen.getByLabelText('Business date from'), '2026-01-01');
     await waitFor(() => expect(listParams()).toMatchObject({ date_from: '2026-01-01' }));
     // Every filter change reloads the counts too.
     expect(calls('get', '/api/store-days/summary').at(-1)?.[1]?.params).toMatchObject({
@@ -448,12 +497,6 @@ describe('Store Days page: showing a large list', () => {
     await renderAs(<StoreDaysPage />, ME('finance'), routes());
     await screen.findByText('S2', { selector: 'a' });
     expect(screen.queryByRole('button', { name: 'Open Store Day' })).not.toBeInTheDocument();
-  });
-
-  it('lets a Sales Auditor open a store day', async () => {
-    await renderAs(<StoreDaysPage />, ME('analyst'), routes());
-    await screen.findByText('S2', { selector: 'a' });
-    expect(screen.getByRole('button', { name: 'Open Store Day' })).toBeInTheDocument();
   });
 
   it('lets a Sales Auditor open a store day', async () => {

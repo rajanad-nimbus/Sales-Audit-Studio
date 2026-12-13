@@ -24,7 +24,7 @@ export const describeCutoff = (
 ) => `${c.cutoff_time}, ${DAYS[c.cutoff_day].toLowerCase()} (${c.cutoff_timezone})`;
 
 /**
- * Most POS systems send a Day Close marker, and each store day waits for it. An administrator lists here the
+ * Most POS systems send a Day Close marker, and each store day waits for it. An IT Admin lists here the
  * stores whose POS cannot, with the cutoff that ends their store day. Each store day stays independent.
  */
 export function PosCutoffCard({ canManage }: { canManage: boolean }) {
@@ -99,10 +99,9 @@ export function PosCutoffCard({ canManage }: { canManage: boolean }) {
   return (
     <Card title="Stores whose POS does not send Day Close">
       <p className="hint">
-        A store day ends when the store&apos;s POS sends Day Close. Add a store here only if its POS
-        cannot send Day Close: its store day then ends at the cutoff instead. Data missing at the
-        cutoff is raised as a case. Each store day is handled on its own.
-        {!canManage && ' Only an administrator can change this list.'}
+        Use a cutoff only when a store&apos;s POS cannot send Day Close. Missing source data at the
+        cutoff becomes a case; each store day is reviewed separately.
+        {!canManage && ' Only an IT Admin can change this list.'}
       </p>
       {canManage && (
         <div className="cluster">

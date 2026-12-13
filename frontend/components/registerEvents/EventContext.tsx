@@ -307,6 +307,12 @@ export function EventContext({ id, typeLabel }: { id: string; typeLabel: (t: str
           <p className="hint">
             Check the register journal before proposing a change.
           </p>
+          {!canPropose && (
+            <p className="hint">
+              Finance or IT Admin must propose a source-event correction. The event stays unchanged
+              until a different Finance reviewer approves it.
+            </p>
+          )}
           {canPropose && !hasPendingCorrection && corrections.length > 0 && !showProposalForm && (
             <Button
               variant="secondary"

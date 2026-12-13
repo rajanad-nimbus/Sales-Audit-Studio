@@ -82,6 +82,45 @@ beforeEach(() => {
 });
 
 describe('Action Center: case queue', () => {
+  it('shows the currency beside amount and exposure in the mixed-currency worklist', async () => {
+    await renderAs(
+      <ActionCenterPage />,
+      ME('analyst', 'auditor@example.test'),
+      routes({
+        'GET /api/action-center/cases?stage=open&sort=sla&dir=asc&page=1&page_size=50': {
+          items: [
+            {
+              id: 'case-cad',
+              case_number: 'CASE-CAD',
+              case_type: 'Tax mismatch',
+              store_id: 'S1',
+              currency: 'CAD',
+              amount_needs_review: false,
+              business_date: '2026-10-01',
+              status: 'Open',
+              priority: 'Normal',
+              amount: '10.00',
+              exposure: '12.00',
+              evidence: 50,
+              investigation_status: 'In Investigation',
+              assigned_to: null,
+              sla_due_at: null,
+              sla_state: 'none',
+              snoozed_until: null,
+              age_hours: 1,
+            },
+          ],
+          total: 1,
+          pages: 1,
+        },
+      })
+    );
+
+    const caseButton = await screen.findByRole('button', { name: 'Open CASE-CAD' });
+    const row = caseButton.closest('tr') as HTMLElement;
+    expect(within(row).getAllByText('CAD', { exact: true })).toHaveLength(2);
+  });
+
   it('keeps a long owner identifier inside its cell and exposes the full value on hover', async () => {
     const owner = 'marcus.auditor@example.test';
     await renderAs(
@@ -193,7 +232,9 @@ describe('Action Center: case queue', () => {
     const row = openCase.closest('tr');
     expect(row).not.toBeNull();
     const columns = screen.getByRole('table').querySelectorAll('col');
-    expect(columns[2]).toHaveStyle({ width: '14%' });
+    expect(columns[2]).toHaveStyle({ width: '11%' });
+    expect(columns[6]).toHaveStyle({ width: '7%' });
+    expect(columns[8]).toHaveStyle({ width: '20%' });
     expect(row).toHaveTextContent('50%');
     expect(row).toHaveTextContent('Tax mismatch');
     expect(row?.querySelector('[data-label="Evidence"]')).toHaveTextContent('50%');
@@ -479,6 +520,14 @@ describe('Action Center: case queue', () => {
     await userEvent.keyboard('x');
     expect(screen.getByLabelText('Select CASE-1')).toBeChecked();
     await userEvent.click(screen.getByLabelText('Select CASE-2'));
+    const bulkActions = screen.getByText('2 selected').closest('.ac-bulk');
+    expect(bulkActions).not.toBeNull();
+    expect(
+      within(bulkActions as HTMLElement).getByRole('button', { name: 'Investigate' })
+    ).toBeVisible();
+    expect(
+      within(bulkActions as HTMLElement).queryByRole('button', { name: /approve|resolve|close/i })
+    ).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Investigate' }));
     expect(screen.getByRole('dialog')).toHaveTextContent('This applies to 2 cases');
     await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
@@ -677,6 +726,10 @@ describe('Action Center: case queue', () => {
   });
 
   it('confirms all matching cases using the current filters instead of page IDs', async () => {
+    let finishBulk!: (value: unknown) => void;
+    const pendingBulk = new Promise((resolve) => {
+      finishBulk = resolve;
+    });
     await renderAs(
       <ActionCenterPage />,
       ME('analyst'),
@@ -707,13 +760,7 @@ describe('Action Center: case queue', () => {
           total: 2,
           pages: 1,
         },
-        'POST /api/action-center/bulk': {
-          action: 'investigate',
-          ok: 2,
-          requested: 2,
-          skipped_count: 0,
-          skipped: [],
-        },
+        'POST /api/action-center/bulk': () => pendingBulk,
       })
     );
 
@@ -726,7 +773,22 @@ describe('Action Center: case queue', () => {
     expect(screen.getByRole('dialog')).toHaveTextContent(
       'This applies to 2 cases matching your current filters.'
     );
+    expect(screen.getByRole('dialog')).toHaveTextContent(
+      'Completed cases save independently; failed cases are listed for individual retry.'
+    );
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('$5,000');
     await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(screen.getByRole('button', { name: 'Investigating…' })).toBeDisabled();
+
+    await act(async () => {
+      finishBulk({
+        action: 'investigate',
+        ok: 2,
+        requested: 2,
+        skipped_count: 0,
+        skipped: [],
+      });
+    });
 
     await waitFor(() => expect(calls('post', '/api/action-center/bulk')).toHaveLength(1));
     expect(calls('post', '/api/action-center/bulk')[0][1]).toMatchObject({
@@ -886,6 +948,7 @@ describe('Action Center: case queue', () => {
               case_number: 'CASE-2',
               case_type: 'TIMING_DIFFERENCE',
               amount: '24.00',
+              exposure: '80.00',
               currency: 'USD',
               disposition: 'Timing',
               confidence: 'High',
@@ -923,16 +986,36 @@ describe('Action Center: case queue', () => {
     expect(within(proposalTable).getByText('Timing')).toBeVisible();
     expect(within(proposalTable).getByText('High')).toBeVisible();
     expect(
+      within(proposalTable).getByRole('columnheader', { name: 'Financial impact' })
+    ).toBeVisible();
+    expect(
       within(proposalTable).getByText('Processor refund settled after cutoff in the next cycle')
     ).toBeVisible();
-    const proposalEvidence = within(proposalTable).getAllByText(
-      /^(bd1f883b-c45a-406d-8434-e2f882374a1d|778697f1-9f19-4f94-9e21-66b806d81bf0)$/
+    const citedRecords = within(proposalTable).getByLabelText(
+      '2 cited records: bd1f883b-c45a-406d-8434-e2f882374a1d, 778697f1-9f19-4f94-9e21-66b806d81bf0'
     );
-    expect(proposalEvidence).toHaveLength(2);
-    expect(proposalEvidence[0]).toHaveTextContent('bd1f883b-c45a-406d-8434-e2f882374a1d');
-    expect(proposalEvidence[1]).toHaveTextContent('778697f1-9f19-4f94-9e21-66b806d81bf0');
+    expect(citedRecords).toHaveTextContent('2 cited records');
+    expect(citedRecords).toHaveAttribute(
+      'title',
+      'bd1f883b-c45a-406d-8434-e2f882374a1d\n778697f1-9f19-4f94-9e21-66b806d81bf0'
+    );
     expect(
-      within(proposalTable).getByRole('link', { name: 'CASE-2 · Review evidence' })
+      within(proposalTable).queryByText('bd1f883b-c45a-406d-8434-e2f882374a1d', {
+        exact: true,
+      })
+    ).not.toBeInTheDocument();
+    expect(
+      within(proposalTable).queryByText('778697f1-9f19-4f94-9e21-66b806d81bf0', {
+        exact: true,
+      })
+    ).not.toBeInTheDocument();
+    const proposalRow = within(proposalTable).getByRole('row', { name: /CASE-2/ });
+    expect(within(proposalRow).getByText('Exception amount')).toBeVisible();
+    expect(within(proposalRow).getByText('Exposure')).toBeVisible();
+    expect(within(proposalRow).getByText('$24.00')).toBeVisible();
+    expect(within(proposalRow).getByText('$80.00')).toBeVisible();
+    expect(
+      within(proposalTable).getByRole('link', { name: 'CASE-2 · Open case evidence' })
     ).toHaveAttribute('href', '/cases/case-2#records');
     expect(screen.getByText(/Showing 1 of 2 eligible cases/)).toHaveTextContent(
       'Approval applies only to the cases shown below.'
@@ -1004,6 +1087,7 @@ describe('Action Center: case queue', () => {
 
     const proposals = await screen.findByRole('region', { name: 'Agent-proposed cases' });
     expect(within(proposals).getByText('CASE-PROPOSED-1')).toBeVisible();
+    expect(within(proposals).getByText('Unavailable')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Approve 1 shown' }));
     await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
 
@@ -1076,6 +1160,29 @@ describe('Action Center: case queue', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('explains when proposal lookup is blocked by unavailable audit configuration', async () => {
+    await renderAs(
+      <ActionCenterPage />,
+      ME('finance'),
+      routes({
+        'GET /api/agent/eligible': apiFailure(
+          'Sales Audit configuration is unavailable: Ontology context refresh failed.',
+          503
+        ),
+      })
+    );
+
+    const failure = await screen.findByRole('alert');
+    expect(failure).toHaveTextContent(
+      'Agent approval proposals are unavailable because Sales Audit configuration could not be verified.'
+    );
+    expect(within(failure).getByRole('link', { name: 'Review System Health' })).toHaveAttribute(
+      'href',
+      '/diagnostics/health'
+    );
+    expect(within(failure).getByRole('button', { name: 'Retry proposals' })).toBeEnabled();
+  });
+
   it('closes the bulk confirmation with Escape', async () => {
     await renderAs(<ActionCenterPage />, ME('analyst'), routes());
     await screen.findByRole('button', { name: 'Open CASE-1' });
@@ -1122,7 +1229,7 @@ describe('Action Center: case queue', () => {
     expect(pushMock).toHaveBeenCalledTimes(1);
   });
 
-  it('shows a concise freshness warning with a direct path to Imports', async () => {
+  it('does not send a Sales Auditor to restricted Imports for a stale batch', async () => {
     await renderAs(
       <ActionCenterPage />,
       ME('analyst'),
@@ -1134,10 +1241,40 @@ describe('Action Center: case queue', () => {
         },
       })
     );
-    const warning = (await screen.findByText('Batch data may be out of date.')).closest('.alert');
+    const warning = (await screen.findByText(/Batch data may be out of date\./)).closest('.alert');
     expect(warning).not.toBeNull();
-    expect(warning).toHaveTextContent('Batch data may be out of date.');
-    expect(warning?.querySelector('a')).toHaveAttribute('href', '/imports');
+    expect(warning).toHaveTextContent(
+      'Batch data may be out of date. Ask Finance or IT to review this batch.'
+    );
+    expect(warning?.querySelector('a')).toBeNull();
+  });
+
+  it('routes Finance to System Health and administrators to Imports for stale batch recovery', async () => {
+    const batchStale = {
+      'GET /api/batch/status': {
+        freshness: 'stale',
+        data_as_of: '2026-10-01T10:00:00Z',
+        hours_since_success: 0,
+      },
+    };
+
+    const financeView = await renderAs(<ActionCenterPage />, ME('finance'), routes(batchStale));
+    const financeWarning = (await screen.findByText(/Batch data may be out of date\./)).closest(
+      '.alert'
+    ) as HTMLElement;
+    expect(
+      within(financeWarning!).getByRole('link', { name: 'Open System Health' })
+    ).toHaveAttribute('href', '/diagnostics/health');
+    financeView.unmount();
+
+    await renderAs(<ActionCenterPage />, ME('admin'), routes(batchStale));
+    const adminWarning = (await screen.findByText(/Batch data may be out of date\./)).closest(
+      '.alert'
+    ) as HTMLElement;
+    expect(within(adminWarning!).getByRole('link', { name: 'Open Imports' })).toHaveAttribute(
+      'href',
+      '/imports'
+    );
   });
 
   it('drills into cases from a grouped result', async () => {

@@ -235,6 +235,34 @@ describe('Audit Error page: the error itself', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('shows missing-tender cases as waiting for synchronized source detail', async () => {
+    const recommendation =
+      'Wait for synchronized POS tender detail or linked payment records. Keep the case open until source data is available. Add a tender only when synchronized source evidence verifies the row and an authorized review approves it; then re-audit.';
+    const overview = {
+      ...OVERVIEW,
+      items: [
+        errorType('TENDER_MISSING', {
+          label: 'Missing Tender',
+          description: 'A nonzero sale has no tender detail rows.',
+          recommended_solution: recommendation,
+        }),
+      ],
+    };
+    await open(
+      {
+        'GET /api/audit-errors': overview,
+        'GET /api/audit-errors/TENDER_MISSING/cases': casesPage([]),
+      },
+      'TENDER_MISSING',
+      ME('finance')
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Missing Tender' })).toBeVisible();
+    expect(screen.getByText(/A nonzero sale has no tender detail rows/)).toBeVisible();
+    expect(screen.getByText(recommendation)).toBeVisible();
+    expect(screen.queryByText(/request the source tender detail/i)).not.toBeInTheDocument();
+  });
+
   it('lets read-only case reviewers inspect Product-not-found cases without correction access', async () => {
     const overview = {
       ...OVERVIEW,

@@ -58,8 +58,8 @@ describe('Miscellaneous Totals dimension drill-down', () => {
     );
     expect(await screen.findByText('Showing register totals for R1.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Download CSV' })).not.toBeInTheDocument();
-    expect(screen.getByLabelText('From')).toHaveAttribute('max', '2026-10-01');
-    expect(screen.getByLabelText('To')).toHaveAttribute('min', '2026-10-01');
+    expect(screen.getByLabelText('Business date from')).toHaveAttribute('max', '2026-10-01');
+    expect(screen.getByLabelText('Business date to')).toHaveAttribute('min', '2026-10-01');
     expect(
       screen.getByRole('link', { name: 'Back to cashier / register summary' })
     ).toHaveAttribute(
@@ -140,6 +140,19 @@ describe('Miscellaneous Totals dimension drill-down', () => {
     expect(within(totals).getByRole('columnheader', { name: 'Reporting category' })).toBeVisible();
     expect(within(totals).getByRole('columnheader', { name: 'Total' })).toBeVisible();
     const cashRow = within(totals).getByRole('row', { name: /Cash declared/ });
+    const historyLink = within(cashRow).getByRole('link', {
+      name: 'View audit trail for Cash declared',
+    });
+    expect(
+      Object.fromEntries(new URLSearchParams(historyLink.getAttribute('href')!.split('?')[1]))
+    ).toMatchObject({
+      tab: 'trail',
+      store_id: 'S1',
+      date_from: '2026-10-01',
+      date_to: '2026-10-01',
+      total_name: 'Cash declared',
+      level: 'Store',
+    });
     expect(within(cashRow).getByText('Store')).toHaveClass('misc-total-meta');
     expect(cashRow).toHaveTextContent('Operationally closed · v2 · stale');
     expect(cashRow).toHaveTextContent('$95.00');

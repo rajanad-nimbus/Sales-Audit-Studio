@@ -21,12 +21,16 @@ describe('stores whose POS does not send Day Close', () => {
     expect(
       await screen.findByText('06:00, the day after the business date (America/New_York)')
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Use a cutoff only when a store's POS cannot send Day Close/)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/A store day ends when the store's POS sends Day Close/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add store' })).toBeNull();
-    expect(screen.getByText(/Only an administrator can change this list/)).toBeInTheDocument();
+    expect(screen.getByText(/Only an IT Admin can change this list/)).toBeInTheDocument();
   });
 
-  it('opens the add form in a pop-up', async () => {
-    await renderAs(<PosCutoffCard canManage />, ME('admin'), {
+  it('opens the add form for IT Admin in a pop-up', async () => {
+    await renderAs(<PosCutoffCard canManage />, ME('it'), {
       'GET /api/ingest/pos-cutoffs': [],
       'GET /api/stores': ['9753'],
     });
@@ -40,8 +44,8 @@ describe('stores whose POS does not send Day Close', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('lets an administrator edit and remove a store cutoff', async () => {
-    await renderAs(<PosCutoffCard canManage />, ME('admin'), {
+  it('lets IT Admin edit and remove a store cutoff', async () => {
+    await renderAs(<PosCutoffCard canManage />, ME('it'), {
       'GET /api/ingest/pos-cutoffs': [ROW],
       'GET /api/stores': ['9753'],
       'PUT /api/ingest/pos-cutoffs/9753': { ...ROW, cutoff_time: '05:30' },

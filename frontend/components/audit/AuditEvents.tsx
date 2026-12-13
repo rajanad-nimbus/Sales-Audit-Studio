@@ -20,13 +20,28 @@ interface Verify {
   head_seq: number;
 }
 
+const eventFiltersFromUrl = () => {
+  const search = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search);
+  return {
+    event_type: search?.get('event_type') ?? '',
+    actor: search?.get('event_actor') ?? '',
+    q: search?.get('event_q') ?? '',
+    date_from: search?.get('event_from') ?? '',
+    date_to: search?.get('event_to') ?? '',
+  };
+};
+
 export function AuditEventsView({ embedded = false }: { embedded?: boolean } = {}) {
   const [rows, setRows] = useState<AuditRow[]>([]);
   const [types, setTypes] = useState<string[]>([]);
   const [total, setTotal] = useState(0);
   const [pages, setPages] = useState(1);
-  const [page, setPage] = useState(1);
-  const [f, setF] = useState({ event_type: '', actor: '', q: '', date_from: '', date_to: '' });
+  const [page, setPage] = useState(() => {
+    if (typeof window === 'undefined') return 1;
+    const requested = Number(new URLSearchParams(window.location.search).get('event_page'));
+    return Number.isInteger(requested) && requested > 0 ? requested : 1;
+  });
+  const [f, setF] = useState(eventFiltersFromUrl);
   const [v, setV] = useState<Verify | null>(null);
   const [checking, setChecking] = useState(false);
   const [verifyError, setVerifyError] = useState(false);
@@ -87,6 +102,28 @@ export function AuditEventsView({ embedded = false }: { embedded?: boolean } = {
   useEffect(() => {
     verify();
   }, [verify]);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const query = {
+      event_type: f.event_type,
+      event_actor: f.actor,
+      event_q: f.q,
+      event_from: f.date_from,
+      event_to: f.date_to,
+    };
+    Object.entries(query).forEach(([key, value]) => {
+      if (value) url.searchParams.set(key, value);
+      else url.searchParams.delete(key);
+    });
+    if (page > 1) url.searchParams.set('event_page', String(page));
+    else url.searchParams.delete('event_page');
+    const search = url.searchParams.toString();
+    window.history.replaceState(
+      null,
+      '',
+      `${url.pathname}${search ? `?${search}` : ''}${url.hash}`
+    );
+  }, [f, page]);
   const download = async (format: 'csv' | 'json') => {
     try {
       const { data } = await api.get(`/api/audit/export?${params({ format })}`, {
@@ -179,8 +216,7 @@ export function AuditEventsView({ embedded = false }: { embedded?: boolean } = {
           )
         ) : v.checked === 0 ? (
           <>
-            <b>No audit events to verify.</b> The trail is empty; integrity status is not
-            established until an event is recorded.
+            <b>Integrity not established.</b> The trail has no events to check.
           </>
         ) : v.intact ? (
           <>
@@ -351,7 +387,7 @@ export function AuditEventsView({ embedded = false }: { embedded?: boolean } = {
               </div>
             </>
           )}
-          emptyTitle="No events match."
+          emptyTitle={hasFilter ? 'No events match the filters.' : 'No events recorded.'}
           footer={
             <div className="ac-pager pager-sticky">
               <span>{formatNumber(total)} event(s)</span>

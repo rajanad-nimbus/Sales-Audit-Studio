@@ -3,6 +3,7 @@ import { genericAuditTerms, humanizeCodesInText, humanizeKey } from '@/lib/human
 
 export function caseTimelineEventTitle(event: TimelineItem) {
   if (event.event_type === 'AGENT_EVIDENCE_FALLBACK') return 'Source data recheck';
+  if (event.event_type === 'AI_REVIEW_DEFERRED') return 'AI review deferred';
   if (event.event_type === 'INVESTIGATION_COMPLETED') return 'Recommendation recorded';
   return genericAuditTerms(humanizeKey(event.event_type));
 }
@@ -19,13 +20,13 @@ export function caseTimelineDescription(description: string) {
       text
     )
   )
-    return 'The specialist returned no tool steps. Read-only fallback checks ran; human review is required.';
+    return 'No specialist checks returned; fallback review ran.';
   if (
     /^Read-only evidence validation fallback ran because the agent returned no structured finding$/i.test(
       text
     )
   )
-    return 'No structured finding was returned. The read-only evidence fallback ran; human review is still required.';
+    return 'No structured finding returned; fallback review ran.';
   const recommendation = text.match(
     /^Investigation [\w-]+ produced (.+?) recommendation \(ontology-[^)]+\)$/i
   );
@@ -42,9 +43,15 @@ export function isVisibleCaseTimelineEvent(event: TimelineItem) {
 }
 
 export function caseTimelineEventDescription(event: TimelineItem) {
+  if (event.action_detail?.kind === 'assignment_change') {
+    return `Case assignment changed from ${event.action_detail.previous_owner || 'Unassigned'} to ${event.action_detail.new_owner || 'Unassigned'}.`;
+  }
   if (event.action_detail?.kind === 'duplicate_exclusion') {
     const checks = event.action_detail.match_basis.length;
     return `The Store Day Agent confirmed an exact match across ${checks} fingerprint checks, excluded the copy from Store Day totals, and closed the case.`;
+  }
+  if (event.event_type === 'AI_REVIEW_DEFERRED') {
+    return 'The automatic batch hit a provider rate limit, so AI investigation was deferred for this case. Deterministic checks remained active. Review the case and rerun its investigation after provider recovery.';
   }
   const activity = event.specialist_activity;
   if (
@@ -52,7 +59,7 @@ export function caseTimelineEventDescription(event: TimelineItem) {
     /no result returned/i.test(activity.status) &&
     !activity.summary.trim()
   ) {
-    return 'No structured finding was returned. The existing recommendation remains in effect.';
+    return 'No conclusion was returned. The existing recommendation remains in effect.';
   }
   return caseTimelineDescription(event.description);
 }

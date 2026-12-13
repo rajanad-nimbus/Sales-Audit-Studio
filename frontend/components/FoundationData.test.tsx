@@ -42,7 +42,7 @@ describe('ERP-owned Foundation data', () => {
       ['Tenders', 'tenders'],
       ['Registers & cashiers', 'registers'],
       ['Bank accounts & tax', 'accounts'],
-      ['Partner & inventory mappings', 'partner-inventory-maps'],
+      ['Source mappings', 'partner-inventory-maps'],
       ['Reference fields', 'reference-fields'],
     ];
     for (const [label, tab] of groups) {
@@ -420,7 +420,18 @@ describe('ERP-owned Foundation data', () => {
         ],
         counts: { create: 1, update: 0, unchanged: 0 },
       },
-      'POST /api/foundation/import': { created: 1, updated: 0, unchanged: 0 },
+      'POST /api/foundation/import': {
+        created: 1,
+        updated: 0,
+        unchanged: 0,
+        affected_store_days: 2,
+        audit_handoff: {
+          enabled: true,
+          pipeline: 'jobs',
+          settle_jobs_enqueued: 1,
+          audit_jobs_enqueued: 1,
+        },
+      },
     });
     await userEvent.click(await screen.findByRole('tab', { name: /Products/ }));
     const fileInput = view.container.querySelector<HTMLInputElement>('input[type="file"]');
@@ -442,7 +453,11 @@ describe('ERP-owned Foundation data', () => {
       categories: ['Product', 'Item'],
       csv_text: csvText,
     });
-    expect(screen.getByText(/Sync batch applied: 1 created/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Sync batch applied: 1 created.*1 open-day settles and 1 closed-day audits queued\. Closed-day totals still need Finance re-totaling/
+      )
+    ).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Batch name' })).toBeEnabled();
   });
 

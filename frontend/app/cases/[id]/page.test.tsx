@@ -12,7 +12,7 @@ import CaseDetailPage, {
   recommendationTimelineEvidence,
   groupRepeatedFindings,
   groupAgentHypotheses,
-  conciseFindingRationale,
+  fullFindingRationale,
   conciseAgentObservation,
   agentRunSummary,
   agentObservationEvidenceTypes,
@@ -26,6 +26,7 @@ import CaseDetailPage, {
   canReviewClearedRule,
   exceptionFamilyLabel,
   findingVariant,
+  isEvidenceCoverageSummary,
   isConfiguredRuleCleared,
   hasPriorInvestigation,
   hasMissingAgentRecordCounts,
@@ -40,6 +41,9 @@ import CaseDetailPage, {
   specialistDisplayName,
   specialistPlanGuidance,
   agentStepOutcome,
+  agentStepLabel,
+  agentLookupInputDetail,
+  sharedAgentLookupScope,
   storeReferenceLookupSummary,
   registerCashierLookupSummary,
   tenderReferenceLookupSummary,
@@ -249,13 +253,23 @@ describe('agent evidence observations', () => {
   });
 });
 
-describe('finding rationale summaries', () => {
-  it('keeps the first two sentences within the overview length limit', () => {
+describe('finding rationale display', () => {
+  it('preserves the complete rationale while normalizing whitespace', () => {
     const rationale = `${'A grounded summary with relevant evidence, '.repeat(8)}which remains in one sentence. Additional detailed hypothesis analysis. ${'More agent detail. '.repeat(20)}`;
-    const summary = conciseFindingRationale(rationale);
-    expect(summary.length).toBeLessThanOrEqual(280);
-    expect(summary).toMatch(/…$/);
-    expect(conciseFindingRationale('  ')).toBe('');
+    const full = fullFindingRationale(rationale);
+    expect(full).toContain('Additional detailed hypothesis analysis.');
+    expect(full).toContain('More agent detail. More agent detail.');
+    expect(full).not.toMatch(/…$/);
+    expect(fullFindingRationale('  ')).toBe('');
+  });
+
+  it('keeps structured finding and missing-evidence lines separate', () => {
+    const full = fullFindingRationale(
+      'Summary.\n- Register reference: supported (2 cited)\nMissing: sale-date reference history'
+    );
+    expect(full).toBe(
+      'Summary.\n- Register reference: supported (2 cited)\nMissing: sale-date reference history'
+    );
   });
 });
 
@@ -437,6 +451,12 @@ describe('case header titles', () => {
 
   it('preserves established titles for other case types', () => {
     expect(caseHeaderTitle('Product not found', ['SKU_NOT_FOUND'])).toBe('Product not found');
+  });
+
+  it('preserves EOD capitalization in source-provided case titles', () => {
+    expect(caseHeaderTitle('Shopify eod total mismatch', ['SHOPIFY_EOD_TOTAL_MISMATCH'])).toBe(
+      'Shopify EOD total mismatch'
+    );
   });
 
   it('uses the single configured finding label in the rendered case heading', async () => {
@@ -2096,7 +2116,7 @@ describe('Case evidence permissions', () => {
     await userEvent.click(screen.getByRole('button', { name: /Activity & notes/ }));
     expect(screen.queryByLabelText('Note')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Evidence requirement')).not.toBeInTheDocument();
-    expect(screen.getByText('Evidence gaps')).toBeVisible();
+    expect(screen.getByText('Source data gaps')).toBeVisible();
     expect(screen.getByText('Source transaction record')).toBeVisible();
     expect(
       screen.queryByRole('button', { name: 'Prepare evidence request: Source transaction record' })
@@ -2156,6 +2176,7 @@ describe('Case evidence permissions', () => {
       next_cursor: { exceptions: null, findings: null, recommendations: null, decisions: null },
     };
     const rationale = 'Current source evidence supports the recommendation.';
+    let decisionPostAttempts = 0;
     const routes: Routes = {
       'GET /api/agent/config': { settings: { investigator_enabled: false } },
       [`GET /api/cases/${caseId}`]: () => currentDetail,
@@ -2175,6 +2196,13 @@ describe('Case evidence permissions', () => {
       },
       'GET /api/reconciliation/matches?status=Proposed': [],
       [`POST /api/decisions`]: (config) => {
+        decisionPostAttempts += 1;
+        if (decisionPostAttempts === 1) {
+          return apiFailure(
+            'Sales Audit configuration is unavailable: Ontology context refresh failed: HTTPStatusError',
+            503
+          );
+        }
         currentDetail = {
           ...currentDetail,
           case: { ...currentDetail.case, status: 'Resolving', investigation_status: 'Resolving' },
@@ -2224,9 +2252,25 @@ describe('Case evidence permissions', () => {
     await userEvent.type(rationaleField, rationale);
     await userEvent.click(screen.getByRole('button', { name: 'Approve manual review' }));
 
+    expect(
+      await screen.findByText(
+        'Decision was not recorded because Sales Audit configuration could not be verified. Resolve the configuration issue, then try again.'
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Review System Health' })).toHaveAttribute(
+      'href',
+      '/diagnostics/health'
+    );
+    expect(rationaleField).toHaveValue(rationale);
+    expect(screen.getByRole('button', { name: 'Approve manual review' })).toBeEnabled();
+    expect(screen.queryByText('Authority: Passed')).not.toBeInTheDocument();
+    expect(calls('post', '/api/decisions')).toHaveLength(1);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Approve manual review' }));
+
     await screen.findByText('Recommendation approved.');
     expect(document.querySelector('.toast-stack .toast')).toBeNull();
-    expect(calls('post', '/api/decisions')).toHaveLength(1);
+    expect(calls('post', '/api/decisions')).toHaveLength(2);
     expect(calls('post', '/api/decisions')[0][1]).toEqual({
       case_id: caseId,
       recommendation_id: recommendation.id,
@@ -2267,6 +2311,39 @@ describe('Case detail: specialist conflict decision gate', () => {
     ).toBe('Source data recheck');
   });
 
+  it('shows the previous and new owner in case assignment activity', () => {
+    expect(
+      caseTimelineEventDescription({
+        id: 'assignment-event',
+        seq: 1,
+        event_type: 'CASE_UPDATED',
+        actor: 'manager@example.test',
+        description: 'Assign case CASE-1',
+        created_at: '2026-10-01T10:00:00Z',
+        action_detail: {
+          kind: 'assignment_change',
+          previous_owner: 'alice@example.test',
+          new_owner: 'marcus@example.test',
+        },
+      })
+    ).toBe('Case assignment changed from alice@example.test to marcus@example.test.');
+  });
+
+  it('explains deferred AI review while keeping deterministic checks visible', () => {
+    const event = {
+      id: 'ai-review-deferred',
+      seq: 4,
+      event_type: 'AI_REVIEW_DEFERRED',
+      actor: 'investigation-agent',
+      description: 'AI review deferred after a provider rate limit',
+      created_at: '2026-10-01T10:02:00Z',
+    };
+    expect(caseTimelineEventTitle(event)).toBe('AI review deferred');
+    expect(caseTimelineEventDescription(event)).toBe(
+      'The automatic batch hit a provider rate limit, so AI investigation was deferred for this case. Deterministic checks remained active. Review the case and rerun its investigation after provider recovery.'
+    );
+  });
+
   it('does not treat not-applicable evidence checks as missing record counts', () => {
     expect(
       hasMissingAgentRecordCounts([
@@ -2292,6 +2369,39 @@ describe('Case detail: specialist conflict decision gate', () => {
       label: 'Failed',
       variant: 'error',
     });
+    expect(agentStepLabel('lookup_ontology')).toBe('Check audit rule definitions');
+    expect(agentStepLabel('list_transactions')).toBe('List transactions');
+    expect(
+      sharedAgentLookupScope([
+        {
+          status: 'completed',
+          input_summary: 'Case store and business date; no additional filters',
+        },
+        { status: 'not_applicable', input_summary: 'Skipped: no scoped transactions' },
+        {
+          status: 'completed',
+          input_summary: 'Case store and business date; Term: SKU_NOT_FOUND',
+        },
+      ])
+    ).toBe('Case store and business date');
+    expect(
+      agentLookupInputDetail(
+        'Case store and business date; Term: SKU_NOT_FOUND',
+        'Case store and business date'
+      )
+    ).toBe('Term: SKU_NOT_FOUND');
+    expect(
+      agentLookupInputDetail(
+        'Case store and business date; no additional filters',
+        'Case store and business date'
+      )
+    ).toBeNull();
+    expect(
+      sharedAgentLookupScope([
+        { status: 'completed', input_summary: 'Store S1 and business date' },
+        { status: 'completed', input_summary: 'Store S2 and business date' },
+      ])
+    ).toBeNull();
   });
 
   it('shows the exact POS Store lookup result and keeps catalog gaps distinct', () => {
@@ -2472,7 +2582,7 @@ describe('Case detail: specialist conflict decision gate', () => {
       },
     };
     expect(agentRunNoResultMessage([event, deterministicEvidenceReview], false)).toBe(
-      'The agent returned no structured finding, but evidence checks recorded cited findings. Review them below before deciding.'
+      'The agent returned no conclusion. Evidence checks found cited records; review the findings below before deciding.'
     );
     const providerFailure = {
       ...event,
@@ -2497,7 +2607,10 @@ describe('Case detail: specialist conflict decision gate', () => {
     };
     expect(latestAgentRunHasNoResult([unavailableSpecialist])).toBe(true);
     expect(agentRunNoResultMessage([unavailableSpecialist], false)).toBe(
-      'Product catalog specialist unavailable. Deterministic review remains active; no cause was confirmed.'
+      'Agent review unavailable. Automated checks found no cause.'
+    );
+    expect(agentRunNoResultMessage([unavailableSpecialist], false, true)).toBe(
+      'AI specialist unavailable. Required source data is missing, so the cause remains unconfirmed. Review source checks under Activity & notes.'
     );
     const specialistNoFinding = {
       ...unavailableSpecialist,
@@ -2535,10 +2648,10 @@ describe('Case detail: specialist conflict decision gate', () => {
       },
     };
     expect(agentRunNoResultMessage([unavailableSpecialist, fallbackFinding], false)).toBe(
-      'Product catalog specialist unavailable. Deterministic review recorded cited findings; review them before deciding.'
+      'Agent review unavailable. Product catalog specialist checks recorded findings; review them before deciding.'
     );
     expect(agentRunNoResultMessage([specialistNoFinding, fallbackFinding], false)).toBe(
-      'The agent returned no structured finding, but evidence checks recorded cited findings. Review them below before deciding.'
+      'The agent returned no conclusion. Evidence checks found cited records; review the findings below before deciding.'
     );
     expect(agentRunNoResultMessage([event], true)).toBe(
       'The latest agent run returned no result. Existing findings remain below; review their cited evidence before relying on them.'
@@ -2701,6 +2814,7 @@ describe('Case detail: specialist conflict decision gate', () => {
       expect(canApproveRecommendation(status, [])).toBe(false);
     }
     expect(canApproveRecommendation('Ready for Decision', [])).toBe(true);
+    expect(canApproveRecommendation('Ready for Decision', [], 0, true)).toBe(false);
     expect(
       canApproveRecommendation('Ready for Decision', [
         { cause: 'Payment missing', specialists: [['bank_treasury', 'supported']] },
@@ -3341,9 +3455,9 @@ describe('Case detail: scenario review guidance', () => {
       .closest('table');
     expect(sourceTable).not.toBeNull();
     expect(
-      within(sourceTable!).getByRole('columnheader', { name: 'Reference · settlement' })
+      within(sourceTable!).getByRole('columnheader', { name: 'References' })
     ).toBeInTheDocument();
-    expect(within(sourceTable!).getByText('ORDER-101')).toBeVisible();
+    expect(within(sourceTable!).getByText('Payment ORDER-101')).toBeVisible();
     expect(within(sourceTable!).getByText('source-record-101')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: /^Overview/ }));
     const currentInvestigationFindings = screen.getByRole('region', {
@@ -3711,16 +3825,13 @@ describe('Case detail: POS-supplied unknown item evidence', () => {
     expect(
       within(paths).getByRole('link', { name: 'Open Store Day' }).parentElement
     ).toHaveTextContent(
-      /After the issue is corrected: rerun transaction audit.*re-total Store Day.*request Finance recheck/i
+      /Next: rerun transaction audit.*re-total Store Day.*submit for Finance recheck/i
     );
     expect(
-      within(paths).getByText(
-        /all linked lines pass Product validation, current Store Day totals exist, and Finance confirms closure/
-      )
-    ).toBeVisible();
-    expect(
-      within(paths).getByText(/ERP-synced Products need effective dates covering the sale date/)
-    ).toBeVisible();
+      within(paths).getByText(/all linked lines pass Product validation/).parentElement
+    ).toHaveTextContent(
+      'Close when: all linked lines pass Product validation, Store Day totals are current, Finance approves, and synced Products are valid on the sale date.'
+    );
     expect(within(paths).getByRole('link', { name: 'Open Store Day' })).toHaveAttribute(
       'href',
       '/store-days/S1/2026-10-01'
@@ -3734,14 +3845,16 @@ describe('Case detail: POS-supplied unknown item evidence', () => {
     expect(screen.getByRole('heading', { name: 'Recheck linked transactions' })).toBeVisible();
     expect(
       screen.getByText(
-        'Requires a fresh audit and Store Day re-total. Finance can close only when every linked transaction passes.'
+        'Recheck is unavailable until complete linked transaction records are loaded. Context-only records cannot support case closure.'
       )
     ).toBeVisible();
+    expect(screen.queryByLabelText('Finance review rationale')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Recheck and close case' })).toBeNull();
     expect(screen.getAllByRole('button', { name: 'Run investigation' })).toHaveLength(1);
     const investigationButton = screen.getByRole('button', { name: 'Run investigation' });
     const investigationControls = investigationButton.closest('.case-hero-side') as HTMLElement;
-    expect(await within(investigationControls).findByText('No LLM · rules active')).toBeVisible();
-    expect(screen.getAllByText('No LLM · rules active')).toHaveLength(1);
+    expect(await within(investigationControls).findByText('Rules-only review')).toBeVisible();
+    expect(screen.getAllByText('Rules-only review')).toHaveLength(1);
     expect(screen.getByText('No agent findings yet.')).toBeInTheDocument();
     expect(screen.queryByText('No findings linked')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Approve manual review' })).toBeDisabled();
@@ -3966,6 +4079,15 @@ describe('Case detail: POS-supplied unknown item evidence', () => {
           product_codes_checked: ['SKU-NEW'],
         },
       },
+      {
+        id: 'product-history-unavailable',
+        evidence_type: 'Product effective date history',
+        status: 'Unavailable',
+        source_system: 'Unavailable',
+        retrieved_at: '2026-10-02T10:00:00Z',
+        source_record_ids: [],
+        next_action: 'After Product data sync, recheck.',
+      },
     ];
     const firstAuditorView = await renderAs(
       <Suspense fallback="Loading case">
@@ -3992,6 +4114,124 @@ describe('Case detail: POS-supplied unknown item evidence', () => {
       'Finance review rationale: Finance verified the corrected Product against the source receipt.'
     );
     expect(screen.getByText('source-product-1')).toBeInTheDocument();
+    const productHistory = screen.getByRole('row', { name: /Product effective date history/ });
+    expect(productHistory).toHaveTextContent('Unavailable');
+    expect(productHistory).toHaveTextContent(
+      'Product issue resolved by the approved correction and audit recheck.'
+    );
+    expect(productHistory).not.toHaveTextContent('After Product data sync, recheck.');
+  });
+
+  it('keeps the original tender source gap distinct from a resolved correction', async () => {
+    const caseId = 'case-resolved-tender-recheck';
+    const value = { id: caseId };
+    const params = Object.assign(Promise.resolve(value), { status: 'fulfilled' as const, value });
+    const routes = pendingValidationScenario(caseId, 'generic', ['TENDER_MISSING']);
+    const casePath = `GET /api/cases/${caseId}`;
+    const baseCase = (routes[casePath] as () => Record<string, any>)();
+    routes[casePath] = {
+      ...baseCase,
+      case: {
+        ...baseCase.case,
+        case_type: 'Tender missing',
+        status: 'Closed',
+        investigation_status: 'Resolved',
+        evidence_completeness: 67,
+      },
+      required_evidence: ['POS journal', 'Tender/payment evidence'],
+      exceptions: baseCase.exceptions.map((item: Record<string, any>) => ({
+        ...item,
+        status: 'Resolved',
+      })),
+    };
+    routes[`GET /api/cases/${caseId}/reconciliation`] = {
+      linked: true,
+      sources: ['POS'],
+      records: [
+        {
+          transaction_id: 'transaction-closed-tender',
+          source_system: 'POS',
+          source_record_id: 'source-tender-1',
+          transaction_type: 'Sale',
+          business_date: '2026-10-01',
+          event_timestamp: '2026-10-01T10:00:00Z',
+          amount: '10.00',
+          currency: 'USD',
+          reconciliation_status: 'Exception',
+          lines: [],
+          tenders: [],
+        },
+      ],
+      next_cursor: null,
+    };
+    routes[`GET /api/cases/${caseId}/evidence`] = [
+      {
+        id: 'tender-recheck-result',
+        evidence_type: 'Corrected detail recheck',
+        status: 'Complete',
+        source_system: 'Transaction Audit',
+        retrieved_at: '2026-10-02T10:00:00Z',
+        source_record_ids: ['source-tender-1'],
+        reviewer_rationale: 'Finance approved the receipt-supported tender correction.',
+        recheck_summary: {
+          all_linked_transactions_passed: true,
+          transactions_checked: 1,
+          error_code: 'TENDER_MISSING',
+          store_day_audit_version: 4,
+        },
+      },
+      {
+        id: 'pos-journal-evidence',
+        evidence_type: 'POS journal',
+        status: 'Complete',
+        source_system: 'POS',
+        retrieved_at: '2026-10-01T10:00:00Z',
+        source_record_ids: ['source-tender-1'],
+        source_details: [],
+      },
+      {
+        id: 'tender-payment-evidence',
+        evidence_type: 'Tender/payment evidence',
+        status: 'Unavailable',
+        source_system: 'Unavailable',
+        retrieved_at: '2026-10-01T10:00:00Z',
+        source_record_ids: [],
+        reason: 'No tender rows or independent payment record were returned for this sale.',
+        next_action: 'Await matching source data and revalidate the transaction.',
+      },
+    ];
+
+    await renderAs(
+      <Suspense fallback="Loading case">
+        <CaseDetailPage params={params} />
+      </Suspense>,
+      ME('finance'),
+      routes
+    );
+
+    expect(
+      await screen.findByText('Remaining gaps reflect source records on file at closure.')
+    ).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: /Records & evidence/ }));
+    const evidenceTable = screen
+      .getByRole('columnheader', { name: 'Requirement' })
+      .closest('table');
+    expect(evidenceTable).not.toBeNull();
+    const tenderEvidence = within(evidenceTable!)
+      .getAllByRole('row')
+      .find((row) => row.textContent?.includes('Tender/payment evidence'));
+    expect(tenderEvidence).toBeDefined();
+    expect(
+      screen.getByRole('link', { name: 'Open source transaction source-tender-1' })
+    ).toBeVisible();
+    expect(
+      screen.queryByRole('link', { name: 'Propose correction for source-tender-1' })
+    ).not.toBeInTheDocument();
+    expect(tenderEvidence).toHaveTextContent('Unavailable');
+    expect(tenderEvidence).toHaveTextContent(
+      'Tender issue resolved by the approved correction and audit recheck; original source evidence remains unavailable.'
+    );
+    expect(tenderEvidence).not.toHaveTextContent('Await matching source data and revalidate');
   });
 
   it('lets a Sales Auditor request an override for separate Finance approval', async () => {
@@ -4244,7 +4484,7 @@ describe('Case detail: exact duplicate reopen UI', () => {
 });
 
 describe('Case detail: stale recommendation recovery', () => {
-  it('holds a stale recommendation until Finance reruns the investigation on current evidence', async () => {
+  it('resumes a source-wait recommendation after matching data is synchronized', async () => {
     const caseId = 'case-stale-recommendation';
     const caseDetail = {
       case: {
@@ -4295,11 +4535,11 @@ describe('Case detail: stale recommendation recovery', () => {
       recommendations: [
         {
           id: 'recommendation-stale-42',
-          disposition_type: 'Correction',
-          action_class: 'Manual Review',
-          expected_workflow: 'Review current source and declared totals.',
-          financial_impact: '25.00',
-          confidence: 'Medium',
+          disposition_type: 'Awaiting Source Data',
+          action_class: 'Source Sync Recheck',
+          expected_workflow: 'Matching source data was synchronized; recheck before disposition.',
+          financial_impact: '0.00',
+          confidence: 'Low',
           status: 'Needs Review',
         },
       ],
@@ -4339,11 +4579,21 @@ describe('Case detail: stale recommendation recovery', () => {
                 {
                   id: 'finding-current-42',
                   finding_type: 'Inconclusive',
-                  confidence: 'Low',
+                  confidence: 'Medium',
                   conclusion: 'The current source snapshot has been reviewed.',
                 },
               ],
-              recommendations: [{ ...caseDetail.recommendations[0], status: 'Proposed' }],
+              recommendations: [
+                {
+                  ...caseDetail.recommendations[0],
+                  disposition_type: 'Correction',
+                  action_class: 'Manual Review',
+                  expected_workflow: 'Review current source and declared totals.',
+                  financial_impact: '25.00',
+                  confidence: 'Medium',
+                  status: 'Proposed',
+                },
+              ],
             };
             resolve({});
           };
@@ -4603,6 +4853,24 @@ const pendingValidationScenario = (
     [`GET /api/cases/${caseId}/evidence`]: [],
     [`GET /api/cases/${caseId}/timeline`]: [],
     [`GET /api/cases/${caseId}/collaboration`]: { notes: [], evidence_requests: [] },
+    [`GET /api/cases/${caseId}/related`]: {
+      items: [],
+      total: 0,
+      next_cursor: null,
+    },
+    [`GET /api/store-days/S1/2026-10-01/sequence-gaps`]: {
+      summary: {
+        active_gaps: 0,
+        dismissed_gaps: 0,
+        total_gaps: 0,
+        observed_registers: 1,
+        observed_numbers: 2,
+        checked_registers: 1,
+        uncheckable_registers: 0,
+      },
+      registers: [],
+      pagination: { page: 1, page_size: 1, total: 0, pages: 1 },
+    },
     [`GET /api/cases/${caseId}/reconciliation`]: {
       linked: true,
       message: 'The exact duplicate was excluded; the original remains in the store day.',
@@ -4642,6 +4910,83 @@ const pendingValidationScenario = (
   };
 };
 
+describe('Case detail: source-data override boundary', () => {
+  const sourceWaitingOverrideCase = (caseId: string, pendingOverride = false): Routes => {
+    const routes = pendingValidationScenario(caseId, 'generic', ['SKU_NOT_FOUND']);
+    const casePath = `GET /api/cases/${caseId}`;
+    const detail = (routes[casePath] as () => Record<string, any>)();
+    routes[casePath] = {
+      ...detail,
+      exceptions: detail.exceptions.map((exception: Record<string, any>) => ({
+        ...exception,
+        status: 'Open',
+        override_authority: 'HQ',
+        override_requested_by: pendingOverride ? 'sales.auditor' : null,
+        override_reason: pendingOverride ? 'Request entered before source gap was found.' : null,
+      })),
+      recommendations: [
+        {
+          id: `recommendation-${caseId}`,
+          disposition_type: 'Awaiting Source Data',
+          action_class: 'Source Sync Recheck',
+          expected_workflow: 'Wait for matching source data and recheck the case.',
+          financial_impact: '12.00',
+          confidence: 'Low',
+          status: 'Proposed',
+        },
+      ],
+    };
+    return routes;
+  };
+
+  const pageParams = (id: string) =>
+    Object.assign(Promise.resolve({ id }), { status: 'fulfilled' as const, value: { id } });
+
+  it('does not offer a new exception override while source data is awaited', async () => {
+    const caseId = 'case-source-wait-override-request';
+    await renderAs(
+      <Suspense fallback="Loading case">
+        <CaseDetailPage params={pageParams(caseId)} />
+      </Suspense>,
+      ME('analyst', 'store.auditor'),
+      sourceWaitingOverrideCase(caseId)
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Override review' })).toBeVisible();
+    expect(
+      screen.getByText(
+        'New override requests and approvals are blocked until source data are synchronized and the case is rechecked.'
+      )
+    ).toBeVisible();
+    expect(screen.queryByLabelText('Override rationale')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Request override' })).not.toBeInTheDocument();
+  });
+
+  it('blocks Finance approval but allows rejection of a pending override while source data is awaited', async () => {
+    const caseId = 'case-source-wait-override-approval';
+    await renderAs(
+      <Suspense fallback="Loading case">
+        <CaseDetailPage params={pageParams(caseId)} />
+      </Suspense>,
+      ME('finance', 'finance.reviewer'),
+      sourceWaitingOverrideCase(caseId, true)
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Override review' })).toBeVisible();
+    expect(
+      screen.getByText(
+        'New override requests and approvals are blocked until source data are synchronized and the case is rechecked.'
+      )
+    ).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Approve override' })).not.toBeInTheDocument();
+    await userEvent.type(
+      screen.getByLabelText('Reason for rejection'),
+      'Keep the case open until source data arrive.'
+    );
+    expect(screen.getByRole('button', { name: 'Reject with reason' })).toBeEnabled();
+  });
+});
+
 describe('Case detail: validation agent UI', () => {
   const mount = async (
     caseId: string,
@@ -4662,6 +5007,44 @@ describe('Case detail: validation agent UI', () => {
       { ...pendingValidationScenario(caseId, validationRoute, exceptionTypes), ...overrides }
     );
   };
+
+  it('shows when a missing-transaction gap fills and keeps the case open for source review', async () => {
+    const caseId = 'case-filled-register-gap';
+    let summary = {
+      active_gaps: 1,
+      dismissed_gaps: 0,
+      total_gaps: 1,
+      observed_registers: 1,
+      observed_numbers: 2,
+      checked_registers: 1,
+      uncheckable_registers: 0,
+    };
+    const routes: Routes = {
+      ...pendingValidationScenario(caseId),
+      [`GET /api/store-days/S1/2026-10-01/sequence-gaps`]: () => ({
+        summary,
+        registers: [],
+        pagination: { page: 1, page_size: 1, total: summary.total_gaps, pages: 1 },
+      }),
+    };
+    await mount(caseId, 'finance', 'generic', ['MISSING_TRAN'], routes);
+
+    expect(await screen.findByText(/1 transaction-number gap remains/)).toBeVisible();
+    summary = { ...summary, active_gaps: 0, total_gaps: 0, observed_numbers: 3 };
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh sequence status' }));
+    expect(await screen.findByText(/No transaction-number gaps remain/)).toBeVisible();
+    expect(screen.getByText(/then revalidate; the case stays open/)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Review case records' }));
+    expect(screen.getByRole('button', { name: /^Records & evidence/ })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(
+      within(screen.getByRole('heading', { name: /Missing transaction number/i })).getByText(
+        'Pending validation'
+      )
+    ).toBeVisible();
+  });
 
   it('records a user-reported action and states that ZeTSA did not execute it', async () => {
     const caseId = 'case-action-completion-report';
@@ -5188,6 +5571,30 @@ describe('Case detail: validation agent UI', () => {
   it('lets Finance run the corrected-detail recheck from the case validation step', async () => {
     const caseId = 'case-operator-reference-recheck';
     const routes = pendingValidationScenario(caseId, 'corrected_detail', ['REGISTER_NOT_FOUND']);
+    routes[`GET /api/cases/${caseId}/reconciliation`] = {
+      linked: true,
+      message: 'Records recorded by the reconciliation run that created this case.',
+      sources: ['POS'],
+      records: [
+        {
+          transaction_id: 'txn-operator-reference-recheck',
+          source_system: 'POS',
+          source_record_id: 'pos-operator-reference-recheck',
+          transaction_type: 'SALE',
+          business_date: '2026-10-01',
+          event_timestamp: '2026-10-01T10:00:00Z',
+          amount: '10.00',
+          currency: 'USD',
+          payment_reference: null,
+          settlement_reference: null,
+          settlement_date: '2026-10-01',
+          reconciliation_status: 'Matched',
+          source_lineage: 'POS',
+        },
+      ],
+      has_more: false,
+      next_cursor: null,
+    };
     const caseRoute = routes[`GET /api/cases/${caseId}`];
     if (typeof caseRoute !== 'function') throw new Error('Case fixture must be mutable');
     const casePayload = caseRoute() as {
@@ -5218,6 +5625,81 @@ describe('Case detail: validation agent UI', () => {
 });
 
 describe('Case detail: ready investigation without recommendation', () => {
+  it('keeps a missing currency note separate from case amounts', async () => {
+    const caseId = 'case-amount-with-unknown-currency';
+    const casePath = `GET /api/cases/${caseId}`;
+    const routes = pendingValidationScenario(caseId, 'generic', ['MISSING_TRAN']);
+    const existing = (routes[casePath] as () => Record<string, any>)();
+    routes[casePath] = () => ({
+      ...existing,
+      case: {
+        ...existing.case,
+        currency: null,
+        status: 'Pending',
+        investigation_status: 'Open',
+        total_exception_amount: '3420',
+        total_exposure: '3420',
+      },
+      findings: [],
+      recommendations: [],
+    });
+    routes[`GET /api/validations?case_id=${caseId}`] = [];
+    const params = Object.assign(Promise.resolve({ id: caseId }), {
+      status: 'fulfilled' as const,
+      value: { id: caseId },
+    });
+
+    await renderAs(
+      <Suspense fallback="Loading case">
+        <CaseDetailPage params={params} />
+      </Suspense>,
+      ME('finance', 'finance.one'),
+      routes
+    );
+
+    const amountCard = screen.getByText('Exception amount').parentElement;
+    expect(amountCard).not.toBeNull();
+    expect(within(amountCard!).getByText('3,420', { exact: true })).toBeVisible();
+    expect(within(amountCard!).getByText('Currency unknown')).toBeVisible();
+  });
+
+  it('offers the investigation action in Next step when no findings are recorded', async () => {
+    const caseId = 'case-open-without-investigation-findings';
+    const casePath = `GET /api/cases/${caseId}`;
+    const routes = pendingValidationScenario(caseId, 'generic', ['MISSING_TRAN']);
+    const existing = (routes[casePath] as () => Record<string, any>)();
+    routes[casePath] = () => ({
+      ...existing,
+      case: { ...existing.case, status: 'Pending', investigation_status: 'Open' },
+      findings: [],
+      recommendations: [],
+    });
+    routes[`GET /api/validations?case_id=${caseId}`] = [];
+    routes[`POST /api/cases/${caseId}/investigate`] = {};
+    const params = Object.assign(Promise.resolve({ id: caseId }), {
+      status: 'fulfilled' as const,
+      value: { id: caseId },
+    });
+
+    await renderAs(
+      <Suspense fallback="Loading case">
+        <CaseDetailPage params={params} />
+      </Suspense>,
+      ME('finance', 'finance.one'),
+      routes
+    );
+
+    const nextStep = await screen.findByRole('region', { name: 'Next step' });
+    expect(within(nextStep).getByText('No investigation findings yet')).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Agent findings' })).not.toBeInTheDocument();
+    await userEvent.click(within(nextStep).getByRole('button', { name: 'Run investigation' }));
+    await waitFor(() => expect(calls('post', `/api/cases/${caseId}/investigate`)).toHaveLength(1));
+    expect(await screen.findByText('Investigation run recorded.')).toBeVisible();
+    expect(
+      within(nextStep).queryByText(/Evidence is checked for supported, contradicted/)
+    ).not.toBeInTheDocument();
+  });
+
   const mountWithoutRecommendation = async (caseId: string, investigationStatus: string) => {
     const casePath = `GET /api/cases/${caseId}`;
     const routes = pendingValidationScenario(caseId, 'generic', ['MISSING_TRAN']);
@@ -5829,6 +6311,13 @@ describe('Case detail: finding evidence state', () => {
     expect(findingVariant('Operational Note')).toBe('secondary');
   });
 
+  it('recognizes evidence coverage summaries without treating them as supported causes', () => {
+    expect(
+      isEvidenceCoverageSummary('Product not found has 2 linked evidence items covering 50.00.')
+    ).toBe(true);
+    expect(isEvidenceCoverageSummary('Product missing from the Product table')).toBe(false);
+  });
+
   it('shows additional agent findings as a visible table with their cited records', async () => {
     const caseId = 'case-finding-rationale';
     const routes: Routes = {
@@ -6024,6 +6513,9 @@ describe('Case detail: finding evidence state', () => {
       )
     ).toBeInTheDocument();
     expect(
+      within(findingsTable).getByText(/in the same currency and business-day scope\./)
+    ).toBeInTheDocument();
+    expect(
       within(findingsTable).getByRole('link', { name: 'Open cited evidence POS-101' })
     ).toHaveAttribute('href', '#records');
     expect(
@@ -6053,6 +6545,7 @@ describe('Case detail: finding evidence state', () => {
 describe('Case detail: incomplete evidence decision gate', () => {
   it('withholds Product remedies when the latest fallback skipped linked source verification', async () => {
     const caseId = 'case-product-source-unverified';
+    const historicalRationale = `${'The linked source Product code and receipt line remain unverified because the Product snapshot does not establish sale-date validity, '.repeat(4)}so the cause cannot be confirmed.`;
     const routes = pendingValidationScenario(caseId, 'generic', ['SKU_NOT_FOUND']);
     const casePath = `GET /api/cases/${caseId}`;
     const caseDetail = (routes[casePath] as () => Record<string, any>)();
@@ -6065,8 +6558,7 @@ describe('Case detail: incomplete evidence decision gate', () => {
           conclusion: 'Product code absent from applied Product snapshot',
           finding_type: 'Supported Finding',
           confidence: 'High',
-          supporting_rationale:
-            'The transaction Product code was not found in the applied snapshot.',
+          supporting_rationale: historicalRationale,
         },
       ],
       recommendations: [
@@ -6174,8 +6666,12 @@ describe('Case detail: incomplete evidence decision gate', () => {
     const investigationFindings = await screen.findByRole('region', {
       name: 'Investigation findings',
     });
-    expect(within(investigationFindings).getByText(/Historical · supported/)).toBeVisible();
+    expect(within(investigationFindings).getByText(/Historical · unverified/)).toBeVisible();
     expect(within(investigationFindings).getByText('Historical rationale:')).toBeVisible();
+    const rationale = within(investigationFindings).getByText('Historical rationale:').closest('p');
+    expect(rationale?.textContent).toContain(historicalRationale);
+    expect(rationale?.textContent?.length).toBeGreaterThan(302);
+    expect(rationale).not.toHaveTextContent(/…$/);
     expect(within(investigationFindings).getByRole('status')).toHaveTextContent(
       /Current status: unverified.*latest review did not compare the linked POS Product code/i
     );
@@ -6373,7 +6869,11 @@ describe('Case detail: incomplete evidence decision gate', () => {
       routes
     );
 
+    expect(screen.queryByRole('heading', { name: 'Recheck linked transactions' })).toBeNull();
+    expect(screen.queryByLabelText('Finance review rationale')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Recheck and close case' })).toBeNull();
     expect(screen.getByText('Evidence completeness').nextElementSibling).toHaveTextContent('100%');
+    expect(screen.getByText('Findings may still be inconclusive.')).toBeVisible();
     expect(screen.queryByLabelText('Required evidence gaps')).not.toBeInTheDocument();
     await userEvent.click(await screen.findByRole('button', { name: /Records & evidence/ }));
     const evidenceTable = screen
@@ -6398,8 +6898,8 @@ describe('Case detail: incomplete evidence decision gate', () => {
       recommendations: [
         {
           id: `recommendation-${caseId}`,
-          disposition_type: 'Request Evidence',
-          action_class: 'Evidence Retrieval',
+          disposition_type: 'Awaiting Source Data',
+          action_class: 'Source Sync Recheck',
           financial_impact: '0',
           confidence: 'Low',
           status: 'Proposed',
@@ -6432,7 +6932,7 @@ describe('Case detail: incomplete evidence decision gate', () => {
     );
 
     const blocker = (
-      await screen.findByText(/Approval is blocked until required source data is available/)
+      await screen.findByText(/Recommendation awaits source data; approval is blocked/)
     ).closest('.alert') as HTMLElement;
     expect(blocker).not.toHaveTextContent('Transaction detail');
     expect(blocker).not.toHaveTextContent('Source record');
@@ -6443,8 +6943,8 @@ describe('Case detail: incomplete evidence decision gate', () => {
     expect(evidenceGaps).toHaveTextContent('Missing: Product table');
     expect(evidenceGaps).not.toHaveTextContent('Source record');
     expect(within(evidenceGaps).queryByRole('button', { name: 'Review evidence' })).toBeNull();
-    expect(screen.getAllByRole('button', { name: 'Review evidence' })).toHaveLength(1);
-    await userEvent.click(within(blocker).getByRole('button', { name: 'Review evidence' }));
+    expect(within(blocker).queryByRole('button', { name: 'Review evidence' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: /Records & evidence/ }));
     const evidenceTable = screen
       .getByRole('columnheader', { name: 'Requirement' })
       .closest('table') as HTMLElement;
@@ -6459,7 +6959,7 @@ describe('Case detail: incomplete evidence decision gate', () => {
     );
   });
 
-  it('lists each required evidence gap when no evidence record exists yet', async () => {
+  it('waits for source sync before rerunning a proposed evidence-gap investigation', async () => {
     const caseId = 'case-missing-evidence-request';
     const routes = pendingValidationScenario(caseId, 'generic', ['SKU_NOT_FOUND']);
     const casePath = `GET /api/cases/${caseId}`;
@@ -6481,7 +6981,7 @@ describe('Case detail: incomplete evidence decision gate', () => {
           action_class: 'Evidence Retrieval',
           financial_impact: '0',
           confidence: 'Low',
-          status: 'Needs Review',
+          status: 'Proposed',
         },
       ],
     };
@@ -6504,12 +7004,118 @@ describe('Case detail: incomplete evidence decision gate', () => {
     expect(screen.getByText('Awaiting source data')).toBeVisible();
     expect(screen.queryByText('Request Evidence')).not.toBeInTheDocument();
     expect(screen.queryByText('Evidence Retrieval')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Re-run investigation/ })).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Request missing evidence' })
     ).not.toBeInTheDocument();
   });
 
-  it('keeps Finance from approving an awaiting-evidence recommendation', async () => {
+  it('preserves exact source identifiers in the visible evidence gap', async () => {
+    const caseId = 'case-return-sale-reference-gap';
+    const routes = pendingValidationScenario(caseId, 'generic', ['RETURN_LINK_UNRESOLVED']);
+    const casePath = `GET /api/cases/${caseId}`;
+    const base = (routes[casePath] as () => Record<string, any>)();
+    routes[casePath] = {
+      ...base,
+      case: {
+        ...base.case,
+        case_type: 'Return sale link unresolved',
+        status: 'Open',
+        investigation_status: 'Awaiting Source Data',
+        evidence_completeness: 0,
+      },
+      required_evidence: ['POS Sale record with exact reference SALE-MISSING'],
+      recommendations: [
+        {
+          id: 'recommendation-return-sale-reference-gap',
+          disposition_type: 'Awaiting Source Data',
+          action_class: 'Source Sync Recheck',
+          financial_impact: '0',
+          confidence: 'Low',
+          status: 'Proposed',
+        },
+      ],
+    };
+    routes[`GET /api/cases/${caseId}/reconciliation`] = {
+      linked: false,
+      message: 'The referenced Sale is not available in the current source records.',
+      sources: ['POS'],
+      records: [
+        {
+          transaction_id: 'tx-return-reference-gap',
+          source_system: 'POS',
+          source_record_id: 'POS-RETURN-RECEIPT-DEMO-001',
+          source_record_key: 'source-return-reference-gap',
+          source_store_id: 'STORE-1',
+          source_register_id: 'R1',
+          source_cashier_id: null,
+          transaction_type: 'Return',
+          transaction_number: 'RET-1001',
+          register_id: 'R1',
+          cashier_id: null,
+          business_date: '2026-10-01',
+          event_timestamp: '2026-10-01T14:00:00Z',
+          amount: '-12.50',
+          currency: 'USD',
+          payment_reference: null,
+          original_reference: 'SALE-MISSING',
+          settlement_reference: null,
+          settlement_date: '',
+          reconciliation_status: 'Exception',
+          source_lineage: 'pos-map-v1',
+          lines: [],
+          tenders: [],
+        },
+      ],
+      next_cursor: null,
+    };
+    routes[`GET /api/cases/${caseId}/evidence`] = [
+      {
+        id: 'evidence-sale-reference-gap',
+        evidence_type: 'POS Sale record with exact reference SALE-MISSING',
+        status: 'Unavailable',
+        source_system: 'Unavailable',
+        retrieved_at: '2026-10-01T14:00:00Z',
+        source_record_ids: [],
+        source_details: [],
+        next_action: 'Recheck once source data is available.',
+      },
+    ];
+    const params = Object.assign(Promise.resolve({ id: caseId }), {
+      status: 'fulfilled' as const,
+      value: { id: caseId },
+    });
+
+    await renderAs(
+      <Suspense fallback="Loading case">
+        <CaseDetailPage params={params} />
+      </Suspense>,
+      ME('analyst'),
+      routes
+    );
+
+    const evidenceGaps = await screen.findByLabelText('Required evidence gaps');
+    expect(evidenceGaps).toHaveTextContent(
+      'Missing: POS Sale record with exact reference SALE-MISSING'
+    );
+    await userEvent.click(screen.getByRole('button', { name: /Records & evidence/ }));
+    const sourceRow = screen
+      .getAllByRole('row')
+      .find((row) => row.textContent?.includes('POS-RETURN-RECEIPT-DEMO-001'));
+    expect(sourceRow).toBeDefined();
+    expect(within(sourceRow!).getByText('Original Sale SALE-MISSING')).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'POS source Product details' })).toBeNull();
+    const evidenceSection = screen.getByRole('heading', { name: /^Evidence$/ }).closest('section');
+    expect(evidenceSection).not.toBeNull();
+    expect(
+      within(evidenceSection!).getByText('POS Sale record with exact reference SALE-MISSING')
+    ).toBeVisible();
+    expect(
+      within(evidenceSection!).queryByText('POS sale record with exact reference sale missing')
+    ).toBeNull();
+  });
+
+  it('keeps Finance from approving a source-wait recommendation even when the case status is stale', async () => {
     const caseId = 'case-evidence-pending';
     const caseDetail = {
       case: {
@@ -6523,7 +7129,7 @@ describe('Case detail: incomplete evidence decision gate', () => {
         amount_needs_review: false,
         total_exception_amount: '50.00',
         total_exposure: '50.00',
-        investigation_status: 'Awaiting Evidence',
+        investigation_status: 'Ready for Decision',
         evidence_completeness: 33,
         assigned_to: 'finance.one',
         priority: 'High',
@@ -6625,6 +7231,7 @@ describe('Case detail: incomplete evidence decision gate', () => {
             id: 'specialist-duplicate',
             seq: 300,
             event_type: 'SPECIALIST_AGENT_RUN',
+            agent_run_id: 'audit-run-100',
             actor: 'specialist:duplicate_identity',
             description: 'Duplicate Identity completed a scoped investigation',
             created_at: '2026-10-01T10:20:00Z',
@@ -6699,6 +7306,7 @@ describe('Case detail: incomplete evidence decision gate', () => {
             id: 'specialist-completeness',
             seq: 200,
             event_type: 'SPECIALIST_AGENT_RUN',
+            agent_run_id: 'audit-run-100',
             actor: 'specialist:source_completeness',
             description: 'Source Completeness completed a scoped investigation',
             created_at: '2026-10-01T10:19:00Z',
@@ -6725,6 +7333,7 @@ describe('Case detail: incomplete evidence decision gate', () => {
             id: 'lead-co-review',
             seq: 250,
             event_type: 'AGENT_RUN',
+            agent_run_id: 'audit-run-100',
             actor: 'investigation-agent',
             description: 'Lead investigation completed the deferred Shopify duplicate review',
             created_at: '2026-10-01T10:19:30Z',
@@ -6778,6 +7387,7 @@ describe('Case detail: incomplete evidence decision gate', () => {
             id: 'specialist-plan',
             seq: 100,
             event_type: 'SPECIALIST_ROUTING_PLAN',
+            agent_run_id: 'audit-run-100',
             actor: 'specialist-orchestrator',
             description: 'Domain specialists selected for this case investigation',
             created_at: '2026-10-01T10:18:00Z',
@@ -6856,10 +7466,11 @@ describe('Case detail: incomplete evidence decision gate', () => {
     );
 
     expect(
-      await screen.findByText(/Approval is blocked until required source data is available/)
+      await screen.findByText(/Recommendation awaits source data; approval is blocked/)
     ).toBeInTheDocument();
+    expect(screen.getByTitle('Investigation status: Awaiting source data')).toBeVisible();
     const blocker = screen
-      .getByText(/Approval is blocked until required source data is available/)
+      .getByText(/Recommendation awaits source data; approval is blocked/)
       .closest('.alert');
     expect(blocker).not.toHaveTextContent('Bank settlement');
     const evidenceGaps = screen.getByLabelText('Required evidence gaps');
@@ -6879,11 +7490,10 @@ describe('Case detail: incomplete evidence decision gate', () => {
     expect(screen.queryByLabelText('Requested from')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /^Overview/ }));
     const nextBlocker = screen
-      .getByText(/Approval is blocked until required source data is available/)
+      .getByText(/Recommendation awaits source data; approval is blocked/)
       .closest('.alert') as HTMLElement;
-    expect(within(nextBlocker).getAllByRole('button', { name: 'Review evidence' })).toHaveLength(1);
-    expect(screen.getAllByRole('button', { name: 'Review evidence' })).toHaveLength(1);
-    await userEvent.click(within(nextBlocker).getByRole('button', { name: 'Review evidence' }));
+    expect(within(nextBlocker).queryByRole('button', { name: 'Review evidence' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: /Records & evidence/ }));
     const evidenceTable = screen
       .getByRole('columnheader', { name: 'Requirement' })
       .closest('table');
@@ -6930,6 +7540,11 @@ describe('Case detail: incomplete evidence decision gate', () => {
       '33'
     );
     expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
+    expect(
+      screen.getByText(
+        'Matching source data and a fresh investigation are required before approval.'
+      )
+    ).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Escalate' })).not.toBeInTheDocument();
     expect(calls('post', '/api/decisions')).toHaveLength(0);
     expect(
@@ -6986,6 +7601,7 @@ describe('Case detail: incomplete evidence decision gate', () => {
     ).toBeVisible();
     const reviewPlan = await screen.findByText('Review plan · 3 assigned');
     expect(reviewPlan).toBeVisible();
+    expect(screen.getAllByText('Investigation run 1')).toHaveLength(4);
     expect(screen.getByText(/Lead investigator: Bank variance/i)).toBeInTheDocument();
     expect(
       screen.getByText(
@@ -7034,7 +7650,7 @@ describe('Case detail: incomplete evidence decision gate', () => {
     expect(
       screen.getAllByText('Result details were not recorded for this run.').length
     ).toBeGreaterThan(0);
-    expect(screen.getAllByText('Evidence gaps')).toHaveLength(3);
+    expect(screen.getAllByText('Source data gaps')).toHaveLength(3);
     expect(screen.getByText('Complete Shopify candidate revision history')).toBeInTheDocument();
     expect(screen.getAllByText(/Some findings are inconclusive/)).toHaveLength(1);
     await userEvent.click(screen.getByRole('button', { name: 'Load older activity' }));
@@ -7088,16 +7704,12 @@ describe('Case detail: incomplete evidence decision gate', () => {
       caseTimelineDescription(
         'Read-only evidence validation fallback ran because no agent tool steps were returned'
       )
-    ).toBe(
-      'The specialist returned no tool steps. Read-only fallback checks ran; human review is required.'
-    );
+    ).toBe('No specialist checks returned; fallback review ran.');
     expect(
       caseTimelineDescription(
         'Read-only evidence validation fallback ran because the agent returned no structured finding'
       )
-    ).toBe(
-      'No structured finding was returned. The read-only evidence fallback ran; human review is still required.'
-    );
+    ).toBe('No structured finding returned; fallback review ran.');
   });
 
   it('describes an agent no-result run without labeling it as a failed investigation', () => {
@@ -7120,7 +7732,7 @@ describe('Case detail: incomplete evidence decision gate', () => {
           missing_evidence: [],
         },
       })
-    ).toBe('No structured finding was returned. The existing recommendation remains in effect.');
+    ).toBe('No conclusion was returned. The existing recommendation remains in effect.');
   });
 
   it('turns seeded duplicate-action metadata into a clear agent action summary', () => {
@@ -7152,7 +7764,7 @@ describe('Case detail: incomplete evidence decision gate', () => {
         'Completed'
       )
     ).toBe(
-      'No cause was found. The system ran read-only evidence checks; the existing recommendation still requires human review.'
+      'No cause was found. The system checked available records; a human still needs to review the recommendation.'
     );
   });
 
@@ -7418,13 +8030,29 @@ describe('Case detail: Register and Cashier agent lookup trace', () => {
           hypotheses: [],
           contradictions: [],
           missing_evidence: [],
-          steps: ['list_transactions', 'lookup_register_cashier_references'],
+          steps: [
+            'list_transactions',
+            'list_transaction_details',
+            'lookup_register_cashier_references',
+          ],
           step_statuses: [
-            { tool: 'list_transactions', status: 'completed', records_returned: 1 },
+            {
+              tool: 'list_transactions',
+              status: 'completed',
+              records_returned: 1,
+              input_summary: 'Case store and business date; no additional filters',
+            },
+            {
+              tool: 'list_transaction_details',
+              status: 'not_applicable',
+              records_returned: null,
+              input_summary: 'Skipped: no scoped transaction records were returned.',
+            },
             {
               tool: 'lookup_register_cashier_references',
               status: 'completed',
               records_returned: 1,
+              input_summary: 'Case store and business date; no additional filters',
               observation: {
                 reference_scope: 'Current Register and Cashier references',
                 transactions: [
@@ -7472,6 +8100,16 @@ describe('Case detail: Register and Cashier agent lookup trace', () => {
     expect(lookupRow).toHaveTextContent(/Cashier CASH-4 · no exact match/);
     expect(screen.queryByRole('button', { name: /request evidence/i })).not.toBeInTheDocument();
     expect(lookupRow).toHaveTextContent(/Lookup register cashier references/);
+    expect(
+      screen.getByText('Lookup scope: Case store and business date; no additional filters')
+    ).toBeVisible();
+    const skippedDetailRow = within(lookupTable as HTMLElement)
+      .getAllByRole('row')
+      .find((row) => row.textContent?.includes('List transaction details'));
+    expect(skippedDetailRow).toHaveTextContent(
+      'Skipped: no scoped transaction records were returned.'
+    );
+    expect(within(skippedDetailRow as HTMLElement).getAllByRole('cell')[3]).toHaveTextContent('0');
   });
 });
 

@@ -35,6 +35,7 @@ const minutes = (seconds: number) => `${Math.floor(seconds / 60)} min`;
 const REASON: Record<string, string> = {
   audit_queue_stalled: 'The queue is not being worked: the oldest job has waited over 30 minutes.',
   audit_workers_silent: 'Jobs are running but no worker has renewed its lease in 5 minutes.',
+  audit_workers_missing: 'Jobs are waiting, but no audit worker is active to process them.',
   audit_jobs_failed: 'At least one audit job has failed and needs a retry.',
   partition_default_rows:
     'Rows landed in a default partition: their month has no partition yet. Create it before more data arrives.',
@@ -65,7 +66,7 @@ export function AuditJobsPanel() {
     : '';
 
   return (
-    <div className="page-container">
+    <div className="page-container" id="audit-jobs">
       <h2>Audit jobs</h2>
       {error && <Alert tone="error">{error}</Alert>}
       {panel?.degraded_reasons.map((reason) => (

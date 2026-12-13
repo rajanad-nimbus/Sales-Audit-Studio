@@ -38,6 +38,26 @@ const baseRoutes: Routes = {
 };
 
 describe('Imports manual upload', () => {
+  it('lets IT Admin configure POS close cutoffs and keeps them read-only for Sales Auditors', async () => {
+    const routes = {
+      ...baseRoutes,
+      'GET /api/ingest/pos-cutoffs': [],
+      'GET /api/stores': ['S1'],
+    };
+    const itView = await renderAs(<ImportsPage />, ME('it'), routes);
+
+    expect(await screen.findByText('Stores whose POS does not send Day Close')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Add store' }));
+    expect(screen.getByRole('dialog', { name: 'Add a store without POS Day Close' })).toBeVisible();
+    itView.unmount();
+
+    await renderAs(<ImportsPage />, ME('analyst'), routes);
+    expect(await screen.findByText('Stores whose POS does not send Day Close')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Add store' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Only an IT Admin can change this list/)).toBeVisible();
+    expect(calls('put', '/api/ingest/pos-cutoffs/S1')).toHaveLength(0);
+  });
+
   it('does not claim current data when batch status has no successful run or business date', async () => {
     await renderAs(<ImportsPage />, ME('it'), {
       ...baseRoutes,
@@ -51,10 +71,33 @@ describe('Imports manual upload', () => {
 
     expect(await screen.findByText('Freshness not confirmed')).toBeVisible();
     expect(
-      screen.getByText(/No successful batch or business date is available to verify current data/)
+      screen.getByText(
+        'No successful batch or business date is available. Review Batch runs, then run the nightly batch when ready.'
+      )
     ).toBeVisible();
     expect(screen.queryByText('Data is current')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Run nightly batch' })).toBeVisible();
+  });
+
+  it('reports a partial nightly batch as a failure after loading source records', async () => {
+    await renderAs(<ImportsPage />, ME('it'), {
+      ...baseRoutes,
+      'POST /api/batch/run': {
+        id: 'partial-import-run',
+        business_date: '2026-10-01',
+        status: 'Partial',
+        transactions_loaded: 12,
+        cases_created: 0,
+      },
+    });
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Run nightly batch' }));
+
+    expect(calls('post', '/api/batch/run')).toHaveLength(1);
+    const outcome = await screen.findByText(
+      'Batch for 2026-10-01: Partial. 12 transactions loaded, 0 cases raised. Ingest succeeded; at least one store-day audit failed.'
+    );
+    expect(outcome.closest('.toast')).toHaveClass('error');
   });
 
   it('offers a retry instead of an empty-history message when batch history fails', async () => {
@@ -493,11 +536,14 @@ describe('Imports manual upload', () => {
     expect(screen.queryByRole('tab', { name: 'Promotions' })).not.toBeInTheDocument();
   });
 
-  it('uses generic import names and keeps every section on one tab row', async () => {
+  it('uses generic import names and exposes every IT import section', async () => {
     await renderAs(<ImportsPage />, ME('it'), baseRoutes);
     const tabs = await screen.findByRole('tablist', { name: 'Import sections' });
     expect(tabs).toHaveClass('imports-tabs');
     expect(screen.queryByText(/Oracle|RMS|SAIMPADJ|SAVO|RTLOG|RPM/i)).not.toBeInTheDocument();
+    for (const label of ['Voucher lifecycle', 'Promotions', 'Demo tools']) {
+      expect(within(tabs).getByRole('tab', { name: label })).toBeVisible();
+    }
 
     await userEvent.click(screen.getByRole('tab', { name: 'Store Day total updates' }));
     expect(
@@ -683,6 +729,78 @@ describe('Imports manual upload', () => {
       csv_data: file instanceof File ? await file.text() : '',
       profile_id: null,
     });
+  });
+
+  it('shows queued automatic audit work when the import pipeline is asynchronous', async () => {
+    const routes: Routes = {
+      ...baseRoutes,
+      'GET /api/ingest/profiles': [],
+      'GET /api/ingest/contracts': {
+        transaction_columns: [
+          'record_type',
+          'source_record_id',
+          'event_time',
+          'amount',
+          'store_id',
+        ],
+        pos_control_columns: ['store_id', 'business_date', 'register_id'],
+      },
+      'GET /api/ingest/quarantine': { deliveries: [], total: 0, offset: 0, limit: 25 },
+      'POST /api/ingest/csv/preview': {
+        source_system: 'POS',
+        records_received: 1,
+        valid: 1,
+        quarantined: 0,
+        errors: [],
+        errors_truncated: false,
+        stores: ['S1'],
+        business_dates: ['2026-10-01'],
+      },
+      'POST /api/ingest/csv': {
+        source_system: 'POS',
+        delivery_id: 'MANUAL-QUEUED-1',
+        received: 1,
+        archived: 1,
+        duplicates_skipped: 0,
+        quarantined: 0,
+        canonical_created: 1,
+        automatic_audit: {
+          enabled: true,
+          pipeline: 'jobs',
+          settle_jobs_enqueued: 2,
+          audit_jobs_enqueued: 0,
+          bank_settlement_jobs_enqueued: 1,
+          runs: [],
+        },
+      },
+    };
+    await renderAs(<ImportsPage />, ME('it'), routes);
+    await userEvent.click(await screen.findByRole('tab', { name: /Manual upload/ }));
+    const file = new File(
+      [
+        'record_type,source_record_id,event_time,amount,store_id\nSale,POS-1,2026-10-01T10:00:00Z,12.00,S1',
+      ],
+      'queued.csv',
+      { type: 'text/csv' }
+    );
+    fireEvent.change(screen.getByLabelText('CSV file'), { target: { files: [file] } });
+    fireEvent.submit(screen.getByLabelText('CSV file').closest('form')!);
+    await screen.findByText('Review before ingesting');
+    fireEvent.submit(screen.getByRole('button', { name: 'Confirm and ingest' }).closest('form')!);
+
+    const queuedStatus = (await screen.findByText(/2 Store Day jobs queued/)).closest<HTMLElement>(
+      '[role="status"]'
+    );
+    if (!queuedStatus) throw new Error('Queued audit status was not rendered.');
+    expect(queuedStatus).toHaveTextContent('2 Store Day jobs queued');
+    expect(queuedStatus).toHaveTextContent('1 bank settlement job queued');
+    expect(within(queuedStatus).getByRole('link', { name: 'System Health' })).toHaveAttribute(
+      'href',
+      '/diagnostics/health'
+    );
+    expect(
+      screen.queryByRole('table', { name: 'Automatic audit outcomes' })
+    ).not.toBeInTheDocument();
   });
 
   it('groups same-date multi-store audit outcomes and scopes case review to both stores', async () => {

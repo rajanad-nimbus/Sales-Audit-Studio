@@ -49,6 +49,19 @@ interface Result {
   pages: number;
 }
 
+function totalHistoryHref(row: MiscTotalRow) {
+  const params = new URLSearchParams({
+    tab: 'trail',
+    store_id: row.store_id,
+    date_from: row.business_date,
+    date_to: row.business_date,
+    total_name: row.total_name,
+    level: row.level,
+  });
+  if (row.dimension) params.set('dimension', row.dimension);
+  return `/totals?${params.toString()}`;
+}
+
 const columns: Column<MiscTotalRow>[] = [
   {
     key: 'category',
@@ -72,7 +85,12 @@ const columns: Column<MiscTotalRow>[] = [
         .join(' · '),
     render: (row) => (
       <>
-        {totalLabel(row.total_name, row)}
+        <Link
+          href={totalHistoryHref(row)}
+          aria-label={`View audit trail for ${totalLabel(row.total_name, row)}`}
+        >
+          {totalLabel(row.total_name, row)}
+        </Link>
         {totalReference(row.total_name, row) && (
           <small className="misc-total-meta">{totalReference(row.total_name, row)}</small>
         )}
@@ -308,7 +326,7 @@ export function MiscTotalsView({ embedded = false }: { embedded?: boolean } = {}
               <StoreSelect value={store} onChange={setStore} emptyLabel="All stores" />
             </FilterField>
             <label className="field">
-              <span>From</span>
+              <span>Business date from</span>
               <input
                 type="date"
                 value={dateFrom}
@@ -317,7 +335,7 @@ export function MiscTotalsView({ embedded = false }: { embedded?: boolean } = {}
               />
             </label>
             <label className="field">
-              <span>To</span>
+              <span>Business date to</span>
               <input
                 type="date"
                 value={dateTo}

@@ -23,6 +23,8 @@ describe('readinessVariant', () => {
     expect(readinessVariant('Incomplete')).toBe('error');
     expect(readinessVariant('Needs attention')).toBe('error');
     expect(readinessVariant('Control variance')).toBe('error');
+    expect(readinessVariant('Audit Failed')).toBe('error');
+    expect(readinessVariant('Audit failed')).toBe('error');
   });
   it('treats not-yet states as neutral and anything else as a warning', () => {
     expect(readinessVariant('Not exported')).toBe('secondary');

@@ -116,6 +116,24 @@ describe('EventContext', () => {
     expect(screen.getByLabelText('Payment reference number')).toBeInTheDocument();
   });
 
+  it('explains the correction owner to Sales Auditors who can review but not propose it', async () => {
+    const paidOut = context({
+      events: [item('e2', '09:05', 'paid_out', { audit_code: 'PAIDOUT_REASON_REQ' })],
+    });
+    await renderAs(<EventContext id="e2" typeLabel={label} />, ME('analyst'), {
+      [`GET ${PATH}`]: paidOut,
+      [`GET /api/register-events/e2/detail-corrections`]: { items: [] },
+    });
+
+    expect(
+      await screen.findByText(
+        'Finance or IT Admin must propose a source-event correction. The event stays unchanged until a different Finance reviewer approves it.'
+      )
+    ).toBeVisible();
+    expect(screen.queryByLabelText('Reason code')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Propose correction' })).not.toBeInTheDocument();
+  });
+
   it('names a day with no register recorded', async () => {
     mockApi({ [`GET ${PATH}`]: context({ register_id: null }) });
     render(<EventContext id="e2" typeLabel={label} />);

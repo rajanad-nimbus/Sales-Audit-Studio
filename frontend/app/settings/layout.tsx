@@ -11,7 +11,7 @@ const HINTS: Record<string, string> = {
   'settings-integrations': 'Shopify, source feeds, matching tolerance, go-live checks',
   'settings-controls': 'Store totals and sales-audit rules',
   'settings-close': 'Variance tolerances, store-day order and period close',
-  'settings-tenders': 'Accepted payment types, references and limits',
+  'settings-tenders': 'Synced tender types, references and limits',
   'settings-retention': 'How long each dataset is kept',
   'settings-agents': 'The AI investigator and what each agent may do',
   'settings-destinations': 'Where exports are delivered',
@@ -30,11 +30,11 @@ export default function ConfigurationLayout({ children }: { children: React.Reac
   return (
     <div className="page-container">
       <PageHeader
-        title="Admin"
-        subtitle="Everything that sets how Nimbus behaves. You see the sections your role may open."
+        title="Settings"
+        subtitle="Configuration available to your role."
       />
       <div className="cfg-layout">
-        <nav className="cfg-nav" aria-label="Admin sections">
+        <nav className="cfg-nav" aria-label="Settings sections">
           {items.map((s) => (
             <Link
               key={s.key}

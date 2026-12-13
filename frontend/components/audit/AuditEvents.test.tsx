@@ -48,12 +48,36 @@ it('does not report an empty audit trail as an intact hash chain', async () => {
     },
   });
 
-  expect(await screen.findByText('No audit events to verify.')).toBeInTheDocument();
+  expect(await screen.findByText('Integrity not established.')).toBeInTheDocument();
+  expect(await screen.findByText('No events recorded.')).toBeInTheDocument();
   expect(screen.queryByText('Chain intact.')).not.toBeInTheDocument();
   expect(container.querySelector('.ex-integrity')).not.toHaveClass('ok');
   expect(container.querySelector('.ex-integrity')).toHaveTextContent(
-    'integrity status is not established until an event is recorded'
+    'The trail has no events to check.'
   );
+});
+
+it('explains when the selected audit filters match no events', async () => {
+  await renderAs(<AuditPage />, undefined, {
+    [`GET ${auditPage}`]: {
+      items: [],
+      total: 0,
+      pages: 1,
+      event_types: ['CASE_CREATED'],
+    },
+    [`GET ${createdPage}`]: {
+      items: [],
+      total: 0,
+      pages: 1,
+      event_types: ['CASE_CREATED'],
+    },
+    'GET /api/audit/verify': intact,
+  });
+
+  expect(await screen.findByText('No events recorded.')).toBeInTheDocument();
+  await userEvent.selectOptions(screen.getByLabelText('Event type'), 'CASE_CREATED');
+  expect(await screen.findByText('No events match the filters.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Clear filters' })).toBeVisible();
 });
 
 it('clears prior events and ignores a late result after the audit filter changes', async () => {

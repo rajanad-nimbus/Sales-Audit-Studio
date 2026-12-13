@@ -970,6 +970,10 @@ export default function StoreDayDetailPage({
   const closed = day?.status === 'Closed';
   const canRetotal = ['analyst', 'finance', 'it', 'admin'].includes(me?.role ?? '');
   const canRefreshAudit = ['analyst', 'finance', 'it', 'admin'].includes(me?.role ?? '');
+  const auditJobFailed = readiness?.audit.audit_status === 'Audit Failed';
+  const retotalBlocker = readiness?.audit.retotal_blocker ?? null;
+  const awaitingSourceData =
+    readiness?.ingest.transactions === 0 && readiness.ingest.state !== 'Complete';
   const canReconcileBank = ['finance', 'it', 'admin'].includes(me?.role ?? '');
   const canRequestClosure = ['analyst', 'finance', 'it', 'admin'].includes(me?.role ?? '');
   const canApproveClosure = ['finance', 'admin'].includes(me?.role ?? '');
@@ -978,10 +982,47 @@ export default function StoreDayDetailPage({
   const canDecideSequenceGap = ['analyst', 'finance', 'it', 'admin'].includes(me?.role ?? '');
   const canAddMissingTransaction = ['analyst', 'finance', 'it', 'admin'].includes(me?.role ?? '');
   const audited = readiness?.ingest.state === 'Complete' && readiness.audit.state === 'Clean';
+  const ruleChecksProvisional =
+    readiness?.ingest.state !== 'Complete' && readiness?.audit.state === 'Clean';
   const operationalCloseReady =
     readiness?.operational_close_ready ?? readiness?.ready_to_close ?? false;
+  const operationalCloseBlockers = readiness?.operational_close_blockers?.length
+    ? readiness.operational_close_blockers
+    : [
+        ...(readiness?.source_boundary && !readiness.source_boundary.ready
+          ? [`Source boundary: ${readiness.source_boundary.detail}`]
+          : []),
+        ...(day?.audit_version === 0
+          ? ['Current Store Day totals have not been generated']
+          : day?.totals_stale
+            ? ['Current Store Day totals are stale']
+            : []),
+      ];
+  const displayedOperationalCloseBlockers = operationalCloseBlockers.length
+    ? operationalCloseBlockers
+    : ['Wait for the source boundary and current Store Day totals.'];
   const viewingOld = !!day && version !== null && version !== day.audit_version;
   const base = day ? dayApi(day) : '';
+  const reviewRegisterEventsHref = () => {
+    const params = new URLSearchParams({
+      store_id: storeId,
+      date_from: date,
+      date_to: date,
+      event_type: 'day_close',
+    });
+    const missingRegisters = readiness?.ingest.day_close?.missing_register_ids ?? [];
+    const registerFromBoundary = readiness?.source_boundary?.detail.match(
+      /\bregister\s+([A-Za-z0-9._-]+)/i
+    )?.[1];
+    const registerId =
+      missingRegisters.length === 1
+        ? missingRegisters[0]
+        : missingRegisters.length === 0
+          ? registerFromBoundary
+          : null;
+    if (registerId) params.set('register_id', registerId);
+    return `/register-events?${params.toString()}`;
+  };
 
   // Totals revision view
   const outOfBalance = totals.filter(hasVariance);
@@ -1264,12 +1305,20 @@ export default function StoreDayDetailPage({
           label: 'Audit',
           note: audited
             ? `Audited · v${day.audit_version}`
-            : !readiness
-              ? 'Waiting for readiness checks'
-              : readiness.ingest.state !== 'Complete'
-                ? 'Waiting for complete source controls'
-                : 'Waiting for clean audit',
-          state: audited ? 'done' : totals.length > 0 || closed ? 'warn' : 'todo',
+            : auditJobFailed
+              ? 'Audit failed'
+              : !readiness
+                ? 'Waiting for readiness checks'
+                : readiness.ingest.state !== 'Complete'
+                  ? 'Waiting for complete source controls'
+                  : 'Waiting for clean audit',
+          state: audited
+            ? 'done'
+            : auditJobFailed
+              ? 'error'
+              : totals.length > 0 || closed
+                ? 'warn'
+                : 'todo',
         },
         {
           label: 'Operational close approval',
@@ -1325,10 +1374,16 @@ export default function StoreDayDetailPage({
         tone: 'warning',
         content: (
           <>
-            New data arrived after these totals were calculated.{' '}
-            {closed
-              ? 'Reopen the store day, then re-total it.'
-              : 'Re-total the store day before closure.'}
+            {retotalBlocker
+              ? `New data arrived after these totals were calculated. ${retotalBlocker} ` +
+                (closed
+                  ? 'Restore approved rules first. Then reopen the Store Day and re-total it.'
+                  : 'Restore approved rules before re-totaling the Store Day.')
+              : `New data arrived after these totals were calculated. ${
+                  closed
+                    ? 'Reopen the store day, then re-total it.'
+                    : 'Re-total the store day before closure.'
+                }`}
           </>
         ),
       });
@@ -1361,18 +1416,15 @@ export default function StoreDayDetailPage({
         content: (
           <div className="stack stack-sm">
             <b>
-              {overrides.length} evidence gap{overrides.length > 1 ? 's' : ''}{' '}
-              {overrides.some((o) => o.status === 'Override Pending')
-                ? 'overridden or awaiting approval'
-                : 'overridden'}{' '}
-              on this day
+              {overrides.length} historical evidence override record
+              {overrides.length > 1 ? 's' : ''} on this day
             </b>
             {overrides.map((o) => (
               <span key={`${o.case_id}-${o.requirement}`}>
                 <CaseLink id={o.case_id}>{o.case_number}</CaseLink> · {o.requirement} ·{' '}
                 {o.status === 'Override Pending'
-                  ? `awaiting a second approver (requested by ${o.requested_by})`
-                  : `approved by ${o.approved_by}`}{' '}
+                  ? `legacy approval pending; no longer actionable (${o.requested_by})`
+                  : `historically approved by ${o.approved_by}`}{' '}
                 · impact {caseMoney(o.financial_impact, o.currency)}
                 {o.reason ? ` · ${o.reason}` : ''}
               </span>
@@ -1413,7 +1465,14 @@ export default function StoreDayDetailPage({
                 </Button>
               )}
               {canRetotal && !viewingOld && (
-                <Button disabled={busy || closed} onClick={() => setRetotalOpen(true)}>
+                <Button
+                  disabled={busy || closed || Boolean(retotalBlocker) || awaitingSourceData}
+                  title={
+                    retotalBlocker ??
+                    (awaitingSourceData ? 'Waiting for source data before totaling.' : undefined)
+                  }
+                  onClick={() => setRetotalOpen(true)}
+                >
                   Re-total
                 </Button>
               )}
@@ -1437,12 +1496,14 @@ export default function StoreDayDetailPage({
               {canRefreshAudit && !viewingOld && (
                 <Button
                   variant="secondary"
-                  disabled={auditRefreshBusy || busy || !closed}
+                  disabled={auditRefreshBusy || busy || !closed || auditJobFailed}
                   onClick={() => void runStoreDayReconciliation()}
                   title={
-                    closed
-                      ? 'Runs transaction and source reconciliation after close. Findings create follow-up cases without changing close status. Audited totals are exported for Finance to post to the ledger.'
-                      : 'Available after the Store Day is operationally closed.'
+                    auditJobFailed
+                      ? 'Unavailable because the last audit job failed. Review Rule checks before retrying.'
+                      : closed
+                        ? 'Checks source matches after close and creates cases. Does not change close status.'
+                        : 'Available after the Store Day is operationally closed.'
                   }
                 >
                   {auditRefreshBusy ? 'Reconciling…' : 'Run sales & source reconciliation'}
@@ -1498,43 +1559,24 @@ export default function StoreDayDetailPage({
       {canRefreshAudit && !closed && (
         <p className="hint">Sales and source reconciliation runs after operational close.</p>
       )}
-      {day && canReconcileBank && !viewingOld && (
-        <Card title="Bank settlement reconciliation">
-          <p className="hint" id="bank-settlement-date-help">
-            Processor settlement date can differ from Store Day date (
-            {formatBusinessDate(day.business_date, { dateStyle: 'long' })}).
-          </p>
-          <div className="form-row">
-            <div className="field">
-              <label htmlFor="bank-settlement-date">Settlement date</label>
-              <input
-                id="bank-settlement-date"
-                type="date"
-                value={bankSettlementDate}
-                aria-describedby="bank-settlement-date-help bank-settlement-date-selected"
-                onChange={(event) => setBankSettlementDate(event.target.value)}
-                disabled={bankReconcileBusy}
-              />
-              <span id="bank-settlement-date-selected" className="hint" aria-live="polite">
-                {bankSettlementDate
-                  ? `Selected date: ${formatBusinessDate(bankSettlementDate, { dateStyle: 'long' })}`
-                  : 'Select a settlement date.'}
-              </span>
-            </div>
-            <Button
-              variant="secondary"
-              disabled={bankReconcileBusy || !bankSettlementDate}
-              onClick={() => void runBankSettlementReconciliation()}
-            >
-              {bankReconcileBusy ? 'Reconciling bank…' : 'Run bank reconciliation'}
-            </Button>
-          </div>
-          {bankReconcileSummary && (
-            <p className="hint" role="status">
-              {bankReconcileSummary}
-            </p>
-          )}
-        </Card>
+      {canRefreshAudit && closed && auditJobFailed && !viewingOld && (
+        <p className="hint" role="note">
+          Sales and source reconciliation is unavailable because the last audit job failed. Review
+          the Rule checks status below before retrying.{' '}
+          <Link href="/diagnostics/health">Open System Health</Link>
+        </p>
+      )}
+      {canRetotal && retotalBlocker && !viewingOld && (
+        <p className="hint" role="note">
+          Re-total unavailable. {retotalBlocker}{' '}
+          <Link href="/diagnostics/health">Open System Health</Link>
+        </p>
+      )}
+      {canRetotal && awaitingSourceData && !viewingOld && !closed && !retotalBlocker && (
+        <p className="hint" role="note">
+          Re-total unavailable. Source transactions or a completed zero-sales control must arrive
+          first.
+        </p>
       )}
       {error && (
         <Alert
@@ -1584,11 +1626,14 @@ export default function StoreDayDetailPage({
                       [
                         [
                           'Audit completion',
-                          readiness.audit.overall_status ??
-                            (readiness.audit.state === 'Clean' &&
-                            readiness.ingest.state === 'Complete'
-                              ? 'Sales Audit Complete'
-                              : 'Sales Audit In Progress'),
+                          readiness.ingest.transactions === 0 &&
+                          readiness.ingest.state !== 'Complete'
+                            ? 'Awaiting source data'
+                            : (readiness.audit.overall_status ??
+                              (readiness.audit.state === 'Clean' &&
+                              readiness.ingest.state === 'Complete'
+                                ? 'Sales Audit Complete'
+                                : 'Sales Audit In Progress')),
                           '',
                         ],
                         ['Source controls', readiness.ingest.state, readiness.ingest.detail],
@@ -1632,8 +1677,14 @@ export default function StoreDayDetailPage({
                           : []),
                         [
                           'Rule checks',
-                          auditStatusLabel(readiness.audit.audit_status ?? readiness.audit.state),
-                          readiness.audit.detail,
+                          ruleChecksProvisional
+                            ? 'Provisional'
+                            : auditStatusLabel(
+                                readiness.audit.audit_status ?? readiness.audit.state
+                              ),
+                          ruleChecksProvisional
+                            ? 'Results are provisional until complete source controls arrive.'
+                            : readiness.audit.detail,
                         ],
                         [
                           'Export',
@@ -1644,35 +1695,43 @@ export default function StoreDayDetailPage({
                         ],
                       ] as const
                     ).map(([label, state, note]) => {
-                      const action =
+                      const action: { text: string; run?: () => void; href?: string } | null =
                         label === 'Store-level POS close'
                           ? { text: 'Review POS events', run: () => selectTab('analysis') }
                           : label === 'Source controls'
                             ? { text: 'Review source controls', run: () => selectTab('io') }
-                            : label === 'Rule checks'
-                              ? (readiness.audit.missing_transactions ?? 0) > 0
-                                ? {
-                                    text: 'Review missing transactions',
-                                    run: () => selectTab('missing'),
-                                  }
-                                : ['Not totaled', 'Out of date'].includes(readiness.audit.state)
-                                  ? readiness.ingest.state === 'Complete'
-                                    ? { text: 'Review totals', run: () => selectTab('totals') }
-                                    : {
-                                        text: 'Review source controls',
-                                        run: () => selectTab('io'),
+                            : label === 'Operational close boundary' &&
+                                readiness.source_boundary?.ready === false
+                              ? {
+                                  text: 'Review register events',
+                                  href: reviewRegisterEventsHref(),
+                                }
+                              : label === 'Rule checks'
+                                ? ruleChecksProvisional
+                                  ? { text: 'Review source controls', run: () => selectTab('io') }
+                                  : (readiness.audit.missing_transactions ?? 0) > 0
+                                    ? {
+                                        text: 'Review missing transactions',
+                                        run: () => selectTab('missing'),
                                       }
-                                  : readiness.audit.unexplained_variances > 0
-                                    ? { text: 'Review totals', run: () => selectTab('totals') }
-                                    : openCases > 0
-                                      ? {
-                                          text: 'Review audit cases',
-                                          run: () => selectTab('cases'),
-                                        }
-                                      : null
-                              : label === 'Export'
-                                ? { text: 'View delivery log', run: () => selectTab('io') }
-                                : null;
+                                    : ['Not totaled', 'Out of date'].includes(readiness.audit.state)
+                                      ? readiness.ingest.state === 'Complete'
+                                        ? { text: 'Review totals', run: () => selectTab('totals') }
+                                        : {
+                                            text: 'Review source controls',
+                                            run: () => selectTab('io'),
+                                          }
+                                      : readiness.audit.unexplained_variances > 0
+                                        ? { text: 'Review totals', run: () => selectTab('totals') }
+                                        : openCases > 0
+                                          ? {
+                                              text: 'Review audit cases',
+                                              run: () => selectTab('cases'),
+                                            }
+                                          : null
+                                : label === 'Export'
+                                  ? { text: 'View delivery log', run: () => selectTab('io') }
+                                  : null;
                       return (
                         <tr key={label}>
                           <th scope="row">{label}</th>
@@ -1682,12 +1741,16 @@ export default function StoreDayDetailPage({
                             </Badge>
                           </td>
                           <td>{note ? tidyPlurals(note) : '—'}</td>
-                          <td>
-                            {action && (
+                          <td className="sd-ready-action">
+                            {action?.href ? (
+                              <Link className="link-button" href={action.href}>
+                                {action.text}
+                              </Link>
+                            ) : action ? (
                               <button type="button" className="link-button" onClick={action.run}>
                                 {action.text}
                               </button>
-                            )}
+                            ) : null}
                           </td>
                         </tr>
                       );
@@ -1702,7 +1765,7 @@ export default function StoreDayDetailPage({
                       <td>
                         {openCases} open of {cases.length}
                       </td>
-                      <td>
+                      <td className="sd-ready-action">
                         <button
                           type="button"
                           className="link-button"
@@ -1723,6 +1786,45 @@ export default function StoreDayDetailPage({
               )}
             </div>
           </Card>
+
+          {canReconcileBank && !viewingOld && (
+            <Card title="Bank settlement reconciliation">
+              <p className="hint" id="bank-settlement-date-help">
+                Processor settlement date can differ from Store Day date (
+                {formatBusinessDate(day.business_date, { dateStyle: 'long' })}).
+              </p>
+              <div className="form-row">
+                <div className="field">
+                  <label htmlFor="bank-settlement-date">Settlement date</label>
+                  <input
+                    id="bank-settlement-date"
+                    type="date"
+                    value={bankSettlementDate}
+                    aria-describedby="bank-settlement-date-help bank-settlement-date-selected"
+                    onChange={(event) => setBankSettlementDate(event.target.value)}
+                    disabled={bankReconcileBusy}
+                  />
+                  <span id="bank-settlement-date-selected" className="hint" aria-live="polite">
+                    {bankSettlementDate
+                      ? `Selected date: ${formatBusinessDate(bankSettlementDate, { dateStyle: 'long' })}`
+                      : 'Select a settlement date.'}
+                  </span>
+                </div>
+                <Button
+                  variant="secondary"
+                  disabled={bankReconcileBusy || !bankSettlementDate}
+                  onClick={() => void runBankSettlementReconciliation()}
+                >
+                  {bankReconcileBusy ? 'Reconciling bank…' : 'Run bank reconciliation'}
+                </Button>
+              </div>
+              {bankReconcileSummary && (
+                <p className="hint" role="status">
+                  {bankReconcileSummary}
+                </p>
+              )}
+            </Card>
+          )}
 
           {attention.length > 0 && (
             <Card title={`Needs attention (${attention.length})`}>
@@ -1906,7 +2008,6 @@ export default function StoreDayDetailPage({
                   </Alert>
                 )}
                 <MetricGrid>
-                  <MetricTile label="Totals" value={totals.length} />
                   <MetricTile label="Need an explanation" value={unexplained} />
                   <MetricTile
                     label="Out of balance"
@@ -1922,7 +2023,7 @@ export default function StoreDayDetailPage({
                                 `${total.currency} ${money(total.variance_amount ?? 0, total.currency)}`
                             )
                             .join(' · ')
-                        : 'None'
+                        : 'No variance'
                     }
                   />
                 </MetricGrid>
@@ -1942,8 +2043,8 @@ export default function StoreDayDetailPage({
                     value={onlyVariance ? 'variance' : 'all'}
                     onChange={(v) => setOnlyVariance(v === 'variance')}
                     options={[
-                      { value: 'all', label: `All ${totals.length}` },
-                      { value: 'variance', label: `Out of balance ${outOfBalance.length}` },
+                      { value: 'all', label: 'All totals' },
+                      { value: 'variance', label: 'Out of balance only' },
                     ]}
                   />
                 </Toolbar>
@@ -2113,12 +2214,16 @@ export default function StoreDayDetailPage({
                   </div>
                 ) : (
                   <div className="sd-section">
-                    <h3>Request operational close</h3>
-                    <p className="hint">
-                      A second Finance user approves this request. Findings remain open for
-                      follow-up.
-                    </p>
-                    {canRequestClosure && !viewingOld ? (
+                    <h3>
+                      {pending
+                        ? 'Closure request'
+                        : operationalCloseReady && canRequestClosure && !viewingOld
+                          ? 'Request operational close'
+                          : operationalCloseReady
+                            ? 'Operational close'
+                            : 'Close readiness'}
+                    </h3>
+                    {canRequestClosure && !viewingOld && operationalCloseReady && !pending ? (
                       <div className="form-row">
                         <div className="grow">
                           <Field label="Evidence basis">
@@ -2142,16 +2247,25 @@ export default function StoreDayDetailPage({
                         </Button>
                       </div>
                     ) : (
-                      <p className="hint">
-                        Sales Auditors, Finance or IT can request operational close after the source
-                        boundary is reached and current totals exist. A second Finance user approves
-                        it.
-                      </p>
-                    )}
-                    {!operationalCloseReady && (
-                      <p className="hint">
-                        Waiting for the configured source boundary and current totals.
-                      </p>
+                      <>
+                        {!operationalCloseReady && (
+                          <Alert tone="warning">
+                            <b>Operational close is not ready.</b>
+                            <ul className="summary-list">
+                              {displayedOperationalCloseBlockers.map((blocker) => (
+                                <li key={blocker}>{tidyPlurals(blocker)}</li>
+                              ))}
+                            </ul>
+                          </Alert>
+                        )}
+                        {pending && <p className="hint">A closure request is awaiting approval.</p>}
+                        {!canRequestClosure && !pending && (
+                          <p className="hint">
+                            Sales Auditors, Finance or IT can request operational close; a second
+                            Finance user approves it.
+                          </p>
+                        )}
+                      </>
                     )}
                   </div>
                 )}

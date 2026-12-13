@@ -32,9 +32,15 @@ describe('AccessPage', () => {
       },
     });
     expect(await screen.findByText(/Sales Auditors have access to all stores/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Assignable business roles are Finance, IT Admin, and Sales Auditor/)
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Administrator access comes from Ontology Studio/)).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Sales Auditor' })).toBeInTheDocument();
     expect(
-      screen.queryByRole('columnheader', { name: /Sales Audit Manager|Internal Audit/ })
+      screen.queryByRole('columnheader', {
+        name: /Sales Audit Manager|Internal Auditor|Internal Audit/,
+      })
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('columnheader', { name: /Store Manager|Store Staff/ })

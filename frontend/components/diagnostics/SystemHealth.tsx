@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useCallback, useState } from 'react';
 import { SummaryIntro } from '@/components/summaries/SummaryIntro';
 import { api } from '@/lib/api';
@@ -15,6 +16,7 @@ import {
 import type { BadgeVariant } from '@/components/ui';
 import { apiError } from '@/lib/storeDays';
 import { formatDateTime } from '@/lib/preferences';
+import { useCanOpen, useMe } from '@/components/MeProvider';
 
 type Status = 'ok' | 'warning' | 'critical';
 interface Check {
@@ -36,9 +38,54 @@ const VARIANT: Record<Status, BadgeVariant> = {
   warning: 'warning',
   critical: 'error',
 };
+const RECOVERY_LINKS: Record<string, { href: string; label: string }> = {
+  'Reconciliation backlog': { href: '/transactions', label: 'Review transactions' },
+  'Out-of-date totals': { href: '/store-days', label: 'Review Store Days' },
+  'Cases past their due time': { href: '/actions', label: 'Review cases' },
+  'Failed exports': { href: '/exports', label: 'Review exports' },
+  'Unacknowledged exports': { href: '/exports', label: 'Review exports' },
+};
+
+function recoveryLinkFor(name: string, canOpen: (path: string) => boolean, role?: string | null) {
+  if (name === 'Approved audit rules') {
+    if (!canOpen('/settings/integrations')) return null;
+    return {
+      href: '/settings/integrations',
+      label: role === 'it' || role === 'admin' ? 'Refresh approved policy' : 'View policy status',
+    };
+  }
+  if (name === 'Data feeds') {
+    return canOpen('/imports')
+      ? { href: '/imports#feeds', label: 'Review imports' }
+      : { href: '/diagnostics/health?tab=feeds', label: 'Review feeds' };
+  }
+  if (name === 'Daily batch') {
+    return canOpen('/imports')
+      ? { href: '/imports#runs', label: 'View batch runs' }
+      : { href: '/store-days', label: 'Review Store Days' };
+  }
+  if (name === 'Agent investigations') {
+    return canOpen('/agents')
+      ? { href: '/agents#observability', label: 'Review agent runs' }
+      : null;
+  }
+  if (['Audit job queue', 'Audit workers', 'Failed audit jobs'].includes(name)) {
+    return { href: '/diagnostics/health#audit-jobs', label: 'View audit jobs' };
+  }
+  if (name === 'Cases past their due time') {
+    if (canOpen('/actions')) return { href: '/actions', label: 'Review cases' };
+    if (canOpen('/cases')) return { href: '/cases', label: 'Review cases' };
+    return null;
+  }
+  const link = RECOVERY_LINKS[name];
+  if (!link) return null;
+  return canOpen(link.href) ? link : null;
+}
 
 /** One list of checks on the database, the daily batch, the data feeds and the work waiting. */
 export function SystemHealth({ embedded = false }: { embedded?: boolean } = {}) {
+  const canOpen = useCanOpen();
+  const { me } = useMe();
   const [health, setHealth] = useState<Health | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -106,7 +153,25 @@ export function SystemHealth({ embedded = false }: { embedded?: boolean } = {}) 
               </Badge>
             ),
           },
-          { key: 'detail', header: 'What was found', render: (c) => c.detail },
+          {
+            key: 'detail',
+            header: 'What was found',
+            render: (c) => {
+              const recoveryLink =
+                c.status !== 'ok' ? recoveryLinkFor(c.name, canOpen, me?.role) : null;
+              return (
+                <>
+                  {c.detail}
+                  {recoveryLink && (
+                    <>
+                      {' '}
+                      <Link href={recoveryLink.href}>{recoveryLink.label}</Link>
+                    </>
+                  )}
+                </>
+              );
+            },
+          },
         ]}
       />
     </div>

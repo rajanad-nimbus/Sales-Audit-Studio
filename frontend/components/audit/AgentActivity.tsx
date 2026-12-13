@@ -6,6 +6,7 @@ import { SummaryIntro } from '@/components/summaries/SummaryIntro';
 import Link from 'next/link';
 import { api, AuditEvent } from '@/lib/api';
 import { caseTimelineDescription } from '@/lib/caseTimeline';
+import { hypothesisStatusLabel } from '@/lib/agentHypotheses';
 import { formatDateTime, formatNumber } from '@/lib/preferences';
 import {
   Alert,
@@ -642,8 +643,7 @@ export function AgentActivityView({ embedded = false }: { embedded?: boolean } =
                           <ul>
                             {e.after.result.hypotheses.map((h: any, i: number) => (
                               <li key={i}>
-                                <b>{h.cause}</b>: {humanizeKey(String(h.verdict ?? ''))}.{' '}
-                                {h.reasoning}
+                                <b>{hypothesisStatusLabel(h.verdict, h.cause)}</b>. {h.reasoning}
                                 {Array.isArray(h.cited_ids) && h.cited_ids.length > 0 ? (
                                   <div className="act-citations">
                                     <span>Evidence IDs: </span>
@@ -683,9 +683,21 @@ export function AgentActivityView({ embedded = false }: { embedded?: boolean } =
                                 </thead>
                                 <tbody>
                                   {e.after.tool_calls.map((call: any, index: number) => {
-                                    const status = call.status?.toLowerCase();
+                                    const status = String(call.status ?? '')
+                                      .trim()
+                                      .toLowerCase();
                                     const failed = status === 'failed' || Boolean(call.error);
                                     const skipped = status === 'not_applicable';
+                                    const completed = status === 'completed' && !failed;
+                                    const statusText = failed
+                                      ? 'Failed'
+                                      : skipped
+                                        ? 'Skipped'
+                                        : completed
+                                          ? 'Completed'
+                                          : status && status !== 'unknown'
+                                            ? humanizeKey(status)
+                                            : 'Status not recorded';
                                     const recordsReturned = Number(call.records_returned);
                                     return (
                                       <tr key={`${call.tool ?? 'tool'}-${index}`}>
@@ -695,10 +707,9 @@ export function AgentActivityView({ embedded = false }: { embedded?: boolean } =
                                         <td>{toolInputSummary(call.args, call.input_summary)}</td>
                                         <td>
                                           <span
-                                            className={`badge badge-sm ${failed ? 'badge-error' : skipped ? 'badge-secondary' : 'badge-success'}`}
-                                            title={call.error ? String(call.error) : undefined}
+                                            className={`badge badge-sm ${failed ? 'badge-error' : skipped ? 'badge-secondary' : completed ? 'badge-success' : 'badge-warning'}`}
                                           >
-                                            {failed ? 'Failed' : skipped ? 'Skipped' : 'Completed'}
+                                            {statusText}
                                           </span>
                                           {call.records_returned != null &&
                                             ` · ${formatNumber(recordsReturned)} ${recordsReturned === 1 ? 'record' : 'records'}`}
@@ -718,17 +729,24 @@ export function AgentActivityView({ embedded = false }: { embedded?: boolean } =
                                 </tbody>
                               </table>
                             </div>
-                            {e.after.tool_calls.some(
-                              (call: any) =>
+                            {e.after.tool_calls.some((call: any) => {
+                              const status = String(call.status ?? '')
+                                .trim()
+                                .toLowerCase();
+                              const failed = status === 'failed' || Boolean(call.error);
+                              const skipped = status === 'not_applicable';
+                              const statusRecorded =
+                                ['completed', 'failed', 'not_applicable'].includes(status) ||
+                                failed;
+                              return (
                                 (!call.args && !call.input_summary) ||
-                                (!['failed', 'not_applicable'].includes(
-                                  call.status?.toLowerCase()
-                                ) &&
-                                  call.records_returned == null)
-                            ) && (
+                                !statusRecorded ||
+                                (!failed && !skipped && call.records_returned == null)
+                              );
+                            }) && (
                               <p className="act-tool-warning" role="note">
-                                This saved run is missing lookup inputs or result counts, so a
-                                reviewer cannot fully verify its checks.{' '}
+                                This saved run is missing lookup inputs, status, or result counts,
+                                so a reviewer cannot fully verify its checks.{' '}
                                 {e.case_id && (
                                   <CaseLink id={e.case_id}>Open case to rerun</CaseLink>
                                 )}

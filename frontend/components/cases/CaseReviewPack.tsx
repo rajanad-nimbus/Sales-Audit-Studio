@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { codeLabel, plural } from '@/lib/humanize';
-import { Badge } from '@/components/ui';
+import { Badge, Button } from '@/components/ui';
 
 export interface Pack {
   rule_checks: { rule_id: string; rule_name: string | null; amount: string; severity: string }[];
@@ -23,26 +23,89 @@ const EFFECT: Record<string, string> = {
   no_effect: 'No effect',
 };
 
-export function useCasePack(caseId: string, refreshKey?: unknown) {
-  const [pack, setPack] = useState<Pack | null>(null);
+type CasePackState =
+  | { status: 'loading'; pack: null; retry: () => void }
+  | { status: 'unavailable'; pack: null; retry: () => void }
+  | { status: 'ready'; pack: Pack | null; retry: () => void };
+
+export function useCasePackState(caseId: string, refreshKey?: unknown): CasePackState {
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{
+    caseId: string;
+    refreshKey?: unknown;
+    attempt: number;
+    status: 'loading' | 'unavailable' | 'ready';
+    pack: Pack | null;
+  }>({ caseId: '', attempt: -1, status: 'loading', pack: null });
 
   useEffect(() => {
     let live = true;
+    setResult({ caseId, refreshKey, attempt, status: 'loading', pack: null });
     api
       .get(`/api/agent/case-pack/${caseId}`)
-      .then((r) => live && setPack(r.data))
-      .catch(() => live && setPack(null));
+      .then((r) => {
+        if (!live) return;
+        setResult({ caseId, refreshKey, attempt, status: 'ready', pack: r.data });
+      })
+      .catch(() => {
+        if (!live) return;
+        setResult({ caseId, refreshKey, attempt, status: 'unavailable', pack: null });
+      });
     return () => {
       live = false;
     };
-  }, [caseId, refreshKey]);
-  return pack;
+  }, [attempt, caseId, refreshKey]);
+  const retry = () => setAttempt((current) => current + 1);
+  const isCurrent =
+    result.caseId === caseId &&
+    Object.is(result.refreshKey, refreshKey) &&
+    result.attempt === attempt;
+  const status = isCurrent ? result.status : 'loading';
+  const pack = status === 'ready' ? result.pack : null;
+  if (status === 'loading') return { status, pack: null, retry };
+  if (status === 'unavailable') return { status, pack: null, retry };
+  return { status, pack, retry };
+}
+
+export function useCasePack(caseId: string, refreshKey?: unknown) {
+  return useCasePackState(caseId, refreshKey).pack;
 }
 
 export function CaseReviewPack({ caseId }: { caseId: string }) {
-  const pack = useCasePack(caseId);
+  const { pack, status, retry } = useCasePackState(caseId);
+  if (status === 'loading') {
+    return (
+      <section className="review-pack" aria-label="Review pack" role="status">
+        Loading agent review summary…
+      </section>
+    );
+  }
+  if (status === 'unavailable') {
+    return (
+      <section className="review-pack" aria-label="Review pack" role="alert">
+        <span>Agent review summary unavailable.</span>{' '}
+        <Button size="sm" variant="secondary" onClick={retry}>
+          Retry
+        </Button>
+      </section>
+    );
+  }
   if (!pack || !pack.recommendation) return null;
   const { approval } = pack;
+  const approvalLabel = !approval
+    ? 'Policy result unavailable'
+    : pack.handled_automatically
+      ? 'Handled automatically'
+      : approval.mode === 'auto'
+        ? 'Eligible for automatic handling'
+        : 'Finance approval required';
+  const approvalDetail = !approval
+    ? 'No decision authority recorded'
+    : pack.handled_automatically
+      ? 'Policy applied'
+      : approval.mode === 'auto'
+        ? 'Policy allows automatic handling'
+        : 'A Finance user must decide';
   return (
     <section className="review-pack" aria-label="Review pack">
       <div className="ac-tiles">
@@ -67,16 +130,13 @@ export function CaseReviewPack({ caseId }: { caseId: string }) {
           <b>{pack.learned_rules.length}</b>
           <em>applied</em>
         </div>
-        <div className={`ac-tile${approval?.mode === 'auto' ? '' : ' warn'}`}>
-          <small>Approval</small>
-          <b>
-            {pack.handled_automatically
-              ? 'Automatic'
-              : approval?.mode === 'auto'
-                ? 'Can run automatically'
-                : 'Your approval'}
-          </b>
-          <em />
+        <div
+          className={`ac-tile${approval?.mode === 'auto' && approval ? '' : ' warn'}`}
+          aria-label="Decision authority"
+        >
+          <small>Decision authority</small>
+          <b>{approvalLabel}</b>
+          <em>{approvalDetail}</em>
         </div>
       </div>
       {pack.learned_rules.length > 0 && (
@@ -89,7 +149,9 @@ export function CaseReviewPack({ caseId }: { caseId: string }) {
         </ul>
       )}
       {approval && approval.mode !== 'auto' && approval.reasons.length > 0 && (
-        <p className="review-pack-why">Needs you because: {approval.reasons.join('; ')}.</p>
+        <p className="review-pack-why">
+          Finance approval is required because: {approval.reasons.join('; ')}.
+        </p>
       )}
     </section>
   );
