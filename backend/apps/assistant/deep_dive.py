@@ -11,6 +11,7 @@ import re
 from sqlalchemy import select
 
 from apps.agents import llm
+from apps.assistant.responses import split_followups
 from apps.cases.models import Case
 from apps.security import scope
 
@@ -27,7 +28,7 @@ BROAD = re.compile(
 )
 READER_TASK = (
     "You are one of several readers. Using ONLY the context slice provided, list the facts that bear on "
-    "this question, as short bullets with case numbers and exact figures. If the slice has nothing "
+    "this question, as short bullets with case numbers and exact figures. Do not suggest follow-up questions. If the slice has nothing "
     "relevant, say 'Nothing relevant in this slice.' Do not answer the whole question.\n\nQuestion: {question}"
 )
 
@@ -145,7 +146,7 @@ async def run(
         name, text, meta = result
         metas.append(meta)
         if text:
-            notes.append({"slice": name, "notes": text[:NOTE_LIMIT]})
+            notes.append({"slice": name, "notes": split_followups(text)[0][:NOTE_LIMIT]})
     if not notes:
         return None, _merge(metas) if metas else {}, len(slices)
     final = {

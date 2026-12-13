@@ -27,6 +27,9 @@ template: |
 
   <output_format>
   Markdown. Start with a one-sentence direct answer in bold. Then short bullets of supporting facts. End with "**Next:**" and the control the user should use. Under {answer_word_limit} words.
+
+  After the answer, add one final line: [[followups]] question | question | question
+  Give two or three short questions (under 10 words each) this user would plausibly ask next about THIS answer. Make them specific to what you just said. Never repeat a question already asked in the conversation, never ask the user to obtain evidence, and never put anything after that line.
   </output_format>
 
   <limitations>

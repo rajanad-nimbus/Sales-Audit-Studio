@@ -143,7 +143,8 @@ async def chat_endpoint(
         },
         "Nexus answered" + ("" if text else " from rules (no model answer)"),
     )
-    result = answer_with_model_or_rules(base, text)
+    asked = [m.content for m in req.history if m.role == "user"] + [msg]
+    result = answer_with_model_or_rules(base, text, asked)
     if result["source"] == "llm" and not result["sources"]:
         result = {**result, "sources": doc_sources(ctx)}
     return {

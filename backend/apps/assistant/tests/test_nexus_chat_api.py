@@ -712,3 +712,56 @@ def test_a_greeting_never_starts_a_deep_dive(monkeypatch):
         assert h.llm_calls == []
 
     run(monkeypatch, seed_two_stores(), s)
+
+
+# ---- dynamic follow-ups --------------------------------------------------------------------------
+
+
+def test_followups_come_from_the_model_and_the_tag_never_reaches_the_user(monkeypatch):
+    async def s(h):
+        h.model_reply = (
+            "**Direct.**\n\n- a\n\n[[followups]] Which store is worst? | Is the SLA at risk?",
+            {"model": "m", "via": "x"},
+        )
+        body = (await h.post({"message": "what needs my decision?"})).json()
+        assert body["followups"][:2] == ["Which store is worst?", "Is the SLA at risk?"]
+        assert "[[" not in body["answer"] and "followups" not in body["answer"].lower()
+
+    run(monkeypatch, seed_two_stores(), s)
+
+
+def test_followups_skip_questions_already_asked_in_the_conversation(monkeypatch):
+    async def s(h):
+        h.model_reply = (
+            "Answer.\n[[followups]] What is the exposure? | Who owns it?",
+            {"model": "m", "via": "x"},
+        )
+        history = [
+            {"role": "user", "content": "What is the exposure?"},
+            {"role": "assistant", "content": "x"},
+        ]
+        body = (await h.post({"message": "next", "history": history})).json()
+        assert "What is the exposure?" not in body["followups"]
+        assert "Who owns it?" in body["followups"]
+
+    run(monkeypatch, seed_two_stores(), s)
+
+
+def test_rule_answers_also_avoid_repeating_suggestions(monkeypatch):
+    async def s(h):
+        body = (await h.post({"message": "what needs my decision?"})).json()
+        assert "What needs my decision?" not in body["followups"]
+        assert len(body["followups"]) == 3
+
+    run(monkeypatch, seed_two_stores(), s)
+
+
+def test_deep_dive_notes_do_not_carry_followup_tags_into_the_final_call(monkeypatch):
+    async def s(h):
+        h.model_reply = ("- fact\n[[followups]] Why? | Who?", {"model": "m", "via": "x"})
+        body = (await h.post({"message": "deep dive on all open cases"})).json()
+        notes = h.llm_calls[-1][0]["reader_notes"]
+        assert all("[[" not in n["notes"] for n in notes)
+        assert body["followups"][:2] == ["Why?", "Who?"]
+
+    run(monkeypatch, seed_two_stores(), s)

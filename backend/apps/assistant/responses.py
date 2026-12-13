@@ -15,11 +15,69 @@ EVIDENCE_REQUEST = re.compile(
 )
 
 
-def answer_with_model_or_rules(base: dict, model_text: str | None) -> dict:
-    """Reject model copy that delegates evidence retrieval to a user."""
-    if model_text and not EVIDENCE_REQUEST.search(model_text):
-        return {**base, "answer": model_text, "source": "llm"}
-    return base
+FOLLOWUP_TAG = re.compile(r"\s*\[\[follow-?ups?(?:\]\]|\]|$)(.*)$", re.I | re.S)
+MAX_FOLLOWUPS = 3
+# Used only to fill up to three when the user has already asked the others.
+EXTRA_FOLLOWUPS = [
+    "What is the biggest exposure?",
+    "What happened in the latest batch?",
+    "What was the recent activity?",
+]
+FOLLOWUP_MAX_CHARS = 90
+
+
+def split_followups(text: str) -> tuple[str, list[str]]:
+    """Separate the answer from the model's suggested next questions.
+
+    The model ends its reply with ``[[followups]] question | question | question``. The tag is always
+    removed from the answer, even when what follows it is unusable."""
+    match = FOLLOWUP_TAG.search(text)
+    if not match:
+        return text.strip(), []
+    questions: list[str] = []
+    for raw in re.split(r"\||\n", match.group(1)):
+        q = re.sub(r"^[\s\-*•\d.)]+", "", raw).strip().strip("\"'")
+        if (
+            2 < len(q) <= FOLLOWUP_MAX_CHARS
+            and q.lower() not in {x.lower() for x in questions}
+            and "[[" not in q
+        ):
+            questions.append(q)
+    return text[: match.start()].strip(), questions
+
+
+def pick_followups(candidates: list[str], asked: list[str], fallback: list[str]) -> list[str]:
+    """Up to three next questions, never one the user has already asked in this conversation."""
+    seen = {a.strip().lower().rstrip("?") for a in asked}
+    picked: list[str] = []
+    for q in [*candidates, *fallback, *EXTRA_FOLLOWUPS]:
+        key = q.strip().lower().rstrip("?")
+        if key in seen or any(key == p.lower().rstrip("?") for p in picked):
+            continue
+        picked.append(q)
+        if len(picked) == MAX_FOLLOWUPS:
+            break
+    return picked
+
+
+def answer_with_model_or_rules(
+    base: dict, model_text: str | None, asked: list[str] | None = None
+) -> dict:
+    """Prefer the model's answer and its own next questions; reject copy that delegates evidence retrieval.
+
+    ``asked`` is what the user has already said in this conversation, so it is never suggested again."""
+    asked = asked or []
+    fallback = base.get("followups", [])
+    if model_text:
+        answer, suggested = split_followups(model_text)
+        if answer and not EVIDENCE_REQUEST.search(answer):
+            result = {**base, "answer": answer, "source": "llm"}
+            if suggested or "followups" in base:
+                result["followups"] = pick_followups(suggested, asked, fallback)
+            return result
+    if "followups" not in base:
+        return base
+    return {**base, "followups": pick_followups([], asked, fallback)}
 
 
 def money(v, currency=None) -> str:
