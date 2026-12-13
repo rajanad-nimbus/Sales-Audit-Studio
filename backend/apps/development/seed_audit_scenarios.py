@@ -792,11 +792,30 @@ async def ensure_demo_recommendation(db, case: Case, scenario: dict) -> bool:
         await db.execute(select(Recommendation).where(Recommendation.case_id == case.id).limit(1))
     ).scalar_one_or_none()
     if existing is not None:
-        if not (existing.investigation_id or "").startswith("demo-scenario-"):
+        if (
+            not (existing.investigation_id or "").startswith("demo-scenario-")
+            or existing.status != "Proposed"
+        ):
             return False
+        definition = ontology.get(scenario["exception_type"]) or {}
+        disposition = definition.get("disposition") or []
+        expected_disposition = disposition[0] if disposition else "Manual Review"
         expected_workflow = scenario.get("expected_recommendation_workflow")
+        changed = False
+        if existing.disposition_type != expected_disposition:
+            existing.disposition_type = expected_disposition
+            changed = True
+        if existing.action_class != action:
+            existing.action_class = action
+            changed = True
+        expected_confidence = "Low" if action == "Manual Review" else "Medium"
+        if existing.confidence != expected_confidence:
+            existing.confidence = expected_confidence
+            changed = True
         if expected_workflow and existing.expected_workflow != expected_workflow:
             existing.expected_workflow = expected_workflow
+            changed = True
+        if changed:
             await db.flush()
             return True
         return False

@@ -1214,15 +1214,6 @@
  {
   "active": true,
   "attributes": {
-   "area": 4500
-  },
-  "category": "Store",
-  "code": "QI007",
-  "name": "General ledger variance"
- },
- {
-  "active": true,
-  "attributes": {
    "rate": "0.05",
    "source": "current-governed-reference"
   },

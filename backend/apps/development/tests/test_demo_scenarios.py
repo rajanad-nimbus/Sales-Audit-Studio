@@ -711,6 +711,67 @@ def test_seeded_product_case_recommendation_keeps_resolution_human_gated():
     asyncio.run(run())
 
 
+def test_demo_partial_capture_seed_refreshes_only_an_unacted_proposal():
+    async def run():
+        engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool)
+        try:
+            async with engine.begin() as connection:
+                await connection.run_sync(Base.metadata.create_all)
+            async with async_sessionmaker(engine, expire_on_commit=False)() as db:
+                case = Case(
+                    id="partial-capture-case",
+                    case_number="DEMO-SC-PARTIAL-CAPTURE",
+                    case_type="Amount Mismatch",
+                    business_date="2026-10-01",
+                    store_id="DEMO-STORE",
+                )
+                db.add(case)
+                await db.flush()
+                recommendation = Recommendation(
+                    id="partial-capture-recommendation",
+                    case_id=case.id,
+                    investigation_id="demo-scenario-partial-capture",
+                    disposition_type="Correction",
+                    action_class="Governed Adjustment",
+                    expected_workflow="Apply a governed adjustment to align the sale and capture.",
+                    financial_impact=Decimal("4.50"),
+                    confidence="High",
+                    status="Proposed",
+                )
+                db.add(recommendation)
+                await db.flush()
+                scenario = {
+                    "id": "amount-mismatch-processor-reports-partial-capture",
+                    "exception_type": "AMOUNT_MISMATCH",
+                    "amount": "4.50",
+                    "expected_recommendation_action": "Manual Review",
+                    "expected_recommendation_workflow": (
+                        "Keep the POS sale unchanged and route the unresolved partial capture "
+                        "to the payment settlement owner."
+                    ),
+                }
+
+                assert await ensure_demo_recommendation(db, case, scenario)
+                await db.refresh(recommendation)
+                assert recommendation.action_class == "Manual Review"
+                assert recommendation.disposition_type == "Escalation"
+                assert recommendation.confidence == "Low"
+                assert recommendation.expected_workflow == scenario["expected_recommendation_workflow"]
+                assert recommendation.status == "Proposed"
+
+                recommendation.status = "Approved"
+                recommendation.action_class = "Approved Adjustment"
+                await db.flush()
+                assert not await ensure_demo_recommendation(db, case, scenario)
+                await db.refresh(recommendation)
+                assert recommendation.action_class == "Approved Adjustment"
+                assert recommendation.status == "Approved"
+        finally:
+            await engine.dispose()
+
+    asyncio.run(run())
+
+
 def test_pos_sent_unknown_product_recommendation_explains_both_reviewed_paths():
     async def run():
         engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool)
@@ -1195,8 +1256,8 @@ def test_demo_scenario_index_respects_store_scope_and_reports_actual_runs():
                         id="recommendation-one",
                         case_id="one",
                         investigation_id="investigation-one",
-                        disposition_type="Request Evidence",
-                        action_class="Evidence Retrieval",
+                        disposition_type="Awaiting Source Data",
+                        action_class="Source Sync Recheck",
                         expected_workflow="Retrieve missing evidence",
                         financial_impact=Decimal("0"),
                         confidence="Low",
@@ -1230,7 +1291,7 @@ def test_demo_scenario_index_respects_store_scope_and_reports_actual_runs():
                             "agent_run_id": "run-one",
                             "investigation_id": "investigation-one",
                             "recommendation_id": "recommendation-one",
-                            "recommendation_action": "Evidence Retrieval",
+                            "recommendation_action": "Source Sync Recheck",
                         },
                     )
                 )
@@ -1243,7 +1304,7 @@ def test_demo_scenario_index_respects_store_scope_and_reports_actual_runs():
                 assert rows[0]["agent_runs"] == 1
                 assert rows[0]["specialist_runs"] == 0
                 assert rows[0]["result_available"] is True
-                assert rows[0]["actual_recommendation_action"] == "Evidence Retrieval"
+                assert rows[0]["actual_recommendation_action"] == "Source Sync Recheck"
                 assert rows[0]["expectation_review"]["unsupported_claims"] == ["Tax amount edited"]
                 assert rows[0]["expectation_review"]["state_mismatches"] == []
                 comparison = await demo_scenario_comparison(
@@ -1308,7 +1369,7 @@ def test_demo_scenario_index_respects_store_scope_and_reports_actual_runs():
                 )
                 assert mismatched["state_mismatches"] == [
                     "investigation status (expected Awaiting Evidence, got Ready for Decision)",
-                    "recommendation action (expected Evidence Retrieval, got Manual Review)",
+                    "recommendation action (expected Source Sync Recheck, got Manual Review)",
                 ]
                 with pytest.raises(HTTPException) as denied:
                     await demo_scenario_comparison(
@@ -1404,7 +1465,7 @@ def test_demo_scenario_index_exposes_pos_status_suppression_expectations():
                         case_id=case.id,
                         investigation_id="status-suppressed-investigation",
                         disposition_type="Correction",
-                        action_class="Evidence Retrieval",
+                        action_class="Source Sync Recheck",
                         expected_workflow="Review the source status and Product code before correction.",
                         financial_impact=Decimal("8.00"),
                         confidence="Low",
@@ -1425,8 +1486,8 @@ def test_demo_scenario_index_exposes_pos_status_suppression_expectations():
                 ]
                 assert row["expected"]["inconclusive"] == ["Product missing from the Product table"]
                 assert row["expected"]["contradicted"] == ["Item keyed with no SKU"]
-                assert row["expected"]["recommendation_action"] == "Evidence Retrieval"
-                assert row["actual_recommendation_action"] == "Evidence Retrieval"
+                assert row["expected"]["recommendation_action"] == "Source Sync Recheck"
+                assert row["actual_recommendation_action"] == "Source Sync Recheck"
                 assert row["agent_runs"] == 0
                 assert row["evidence_fallback_runs"] == 1
                 assert row["comparison_source"] == "evidence_fallback"

@@ -110,6 +110,12 @@ async def main():
                     "events": [
                         {
                             "event_type": e.event_type,
+                            "agent_run_id": (e.after_state or {}).get("agent_run_id")
+                            if isinstance(e.after_state, dict)
+                            else None,
+                            "investigation_id": (e.after_state or {}).get("investigation_id")
+                            if isinstance(e.after_state, dict)
+                            else None,
                             "actor": e.actor,
                             "description": e.action_description,
                             "created_at": e.created_at.isoformat(),

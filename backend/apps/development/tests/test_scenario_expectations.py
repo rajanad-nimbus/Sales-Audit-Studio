@@ -83,7 +83,7 @@ def test_status_suppression_fallback_findings_are_compared_as_evidence_fallback(
         "sku_not_found-pos-status-suppressed-code",
         result,
         actual_investigation_status="Awaiting Evidence",
-        actual_recommendation_action="Evidence Retrieval",
+        actual_recommendation_action="Source Sync Recheck",
         state_evaluated=True,
     )
     assert comparison["status"] == "no_disagreement_found"
@@ -180,7 +180,7 @@ def test_expected_investigation_status_and_recommendation_action_are_compared_wh
         scenario_id,
         result,
         actual_investigation_status="Awaiting Evidence",
-        actual_recommendation_action="Evidence Retrieval",
+        actual_recommendation_action="Source Sync Recheck",
         state_evaluated=True,
     )
     assert matching["status"] == "no_disagreement_found"
@@ -196,7 +196,7 @@ def test_expected_investigation_status_and_recommendation_action_are_compared_wh
     assert mismatched["status"] == "review"
     assert mismatched["state_mismatches"] == [
         "investigation status (expected Awaiting Evidence, got Ready for Decision)",
-        "recommendation action (expected Evidence Retrieval, got Manual Review)",
+        "recommendation action (expected Source Sync Recheck, got Manual Review)",
     ]
 
 
@@ -209,7 +209,7 @@ def test_missing_expected_recommendation_is_reported_after_an_agent_run():
         state_evaluated=True,
     )
     assert comparison["state_mismatches"] == [
-        "recommendation action (expected Evidence Retrieval, got no recommendation recorded)"
+        "recommendation action (expected Source Sync Recheck, got no recommendation recorded)"
     ]
 
 

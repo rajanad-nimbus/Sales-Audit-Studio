@@ -28,6 +28,7 @@ def test_demo_foundation_loads_idempotently_and_removes_only_its_own_rows():
                 rows = seed.demo_rows()
                 assert rows
                 assert not [r for r in rows if r["code"].startswith("SHOPIFY-")]
+                assert not [r for r in rows if "ledger variance" in r["name"].lower()]
                 created, updated = await seed.load(db, rows)
                 assert (created, updated) == (len(rows), 0)
                 created, updated = await seed.load(db, rows)

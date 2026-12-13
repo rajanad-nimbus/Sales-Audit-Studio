@@ -1,5 +1,6 @@
 const BASE_EVIDENCE_REQUIREMENTS = {
   SKU_NOT_FOUND: ['Transaction detail', 'Product table lookup'],
+  TENDER_MISSING: ['POS journal', 'Transaction detail', 'Tender/payment evidence'],
   TENDER_NOT_FOUND: ['Transaction detail', 'Source record', 'Tender reference lookup'],
   DUPLICATE_SALES: ['POS journal', 'Payment authorization', 'Settlement status'],
 };

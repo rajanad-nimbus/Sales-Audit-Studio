@@ -1,5 +1,5 @@
-// Business scenarios from Oracle. Each one describes a real store day: what the store sold, what the
-// registers sent and what the auditor should see in the application.
+// Sales Audit scenarios describe a store day: what it sold, what the registers sent, and what the
+// auditor should see in the application.
 import { sale, ret, tillDeclared, dayClose, paidOut, paidIn, postVoid, exchange, noSale, loan, pull, tillOpen, tillClose, aborted } from '../lib/rtlog.mjs';
 import { total, totals, openCases, check } from '../lib/checks.mjs';
 
@@ -52,8 +52,8 @@ export const scenarios = [
   },
   {
     id: 'E2E-04',
-    title: 'An item that is not in the item master',
-    story: 'A sale rings up an item code the item master does not know.',
+    title: 'A sale includes a Product absent from synced Product data',
+    story: 'A sale rings up a Product code that is not in the ERP-synced Product table.',
     transactions: () => [sale(1, [shirt, tee(2)]), sale(2, [{ code: 'QA-NOITEM', price: 50 }]), ret(3, [tee()]), tillDeclared(80), dayClose()],
     verify: (day) => [check('Open cases include', true, openCases(day).includes('Product not found'))],
   },
@@ -481,45 +481,81 @@ for (const [index, [title, transactions, cash]] of additionalCleanDays.entries()
   });
 }
 
-const merchandiseDays = [
-  ['One shirt and one tee in a receipt', [sale(1, [shirt, tee()]), tillDeclared(30), dayClose()], 30],
-  ['Three shirts in a single receipt', [sale(1, [{ ...shirt, qty: 3 }]), tillDeclared(60), dayClose()], 60],
-  ['Five tees in one receipt', [sale(1, [tee(5)]), tillDeclared(50), dayClose()], 50],
-  ['Two jackets in a single receipt', [sale(1, [{ ...jacket, qty: 2 }]), tillDeclared(100), dayClose()], 100],
-  ['Two transactions with the same merchandise item', [sale(1, [shirt]), sale(2, [shirt]), tillDeclared(40), dayClose()], 40],
-  ['Three separate tee transactions', [sale(1, [tee()]), sale(2, [tee()]), sale(3, [tee()]), tillDeclared(30), dayClose()], 30],
-  ['A jacket and two shirts in separate transactions', [sale(1, [jacket]), sale(2, [{ ...shirt, qty: 2 }]), tillDeclared(90), dayClose()], 90],
-  ['Two items and a linked tee return', [sale(1, [shirt, tee(2)]), ret(2, [tee()], { original: 1, originalRegister: '001' }), tillDeclared(30), dayClose()], 30],
-  ['A linked full jacket return with another sale retained', [sale(1, [jacket]), sale(2, [shirt]), ret(3, [jacket], { original: 1, originalRegister: '001' }), tillDeclared(20), dayClose()], 20],
-  ['A linked return from the second sale', [sale(1, [shirt]), sale(2, [jacket]), ret(3, [jacket], { original: 2, originalRegister: '001' }), tillDeclared(20), dayClose()], 20],
-  ['A linked return and two completed sales', [sale(1, [shirt, tee(2)]), sale(2, [jacket]), ret(3, [tee()], { original: 1, originalRegister: '001' }), tillDeclared(80), dayClose()], 80],
-  ['A return of one unit from a two-unit tee purchase', [sale(1, [tee(2)]), ret(2, [tee()], { original: 1, originalRegister: '001' }), tillDeclared(10), dayClose()], 10],
-  ['A return of one shirt after two different sales', [sale(1, [shirt]), sale(2, [jacket]), ret(3, [shirt], { original: 1, originalRegister: '001' }), tillDeclared(50), dayClose()], 50],
-  ['A jacket purchase followed by a tee purchase and return', [sale(1, [jacket]), sale(2, [tee(2)]), ret(3, [tee()], { original: 2, originalRegister: '001' }), tillDeclared(60), dayClose()], 60],
-  ['A three-line basket with one linked return', [sale(1, [shirt, tee(2), jacket]), ret(2, [shirt], { original: 1, originalRegister: '001' }), tillDeclared(70), dayClose()], 70],
-  ['Two tees and a shirt followed by a partial return', [sale(1, [shirt, tee(2)]), ret(2, [tee()], { original: 1, originalRegister: '001' }), sale(3, [jacket]), tillDeclared(80), dayClose()], 80],
-  ['A jacket and tee returned from separate receipts', [sale(1, [jacket]), sale(2, [tee()]), ret(3, [jacket], { original: 1, originalRegister: '001' }), tillDeclared(10), dayClose()], 10],
-  ['Two jacket receipts with one fully returned', [sale(1, [jacket]), sale(2, [jacket]), ret(3, [jacket], { original: 1, originalRegister: '001' }), tillDeclared(50), dayClose()], 50],
-  ['A shirt purchase and a partial multi-item return', [sale(1, [shirt, tee(2)]), sale(2, [jacket]), ret(3, [tee()], { original: 1, originalRegister: '001' }), tillDeclared(80), dayClose()], 80],
-  ['Two-item purchase with a linked return and replacement', [sale(1, [shirt]), ret(2, [shirt], { original: 1, originalRegister: '001' }), sale(3, [tee(2)]), tillDeclared(20), dayClose()], 20],
+// Keep only return variants with distinct behavior. The basic linked return, partial quantity,
+// multiple original sales, and return/replacement are already covered by E2E-13, E2E-46, and E2E-47.
+const linkedReturnDays = [
+  {
+    id: 'E2E-72',
+    title: 'A linked full jacket return leaves another sale retained',
+    transactions: [
+      sale(1, [jacket]),
+      sale(2, [shirt]),
+      ret(3, [jacket], { original: 1, originalRegister: '001' }),
+      tillDeclared(20),
+      dayClose(),
+    ],
+    cash: 20,
+    expectedOriginalReferenceSuffix: '-001-1',
+    productCode: 'QA-JACKET',
+  },
+  {
+    id: 'E2E-73',
+    title: 'A linked return references the second sale',
+    transactions: [
+      sale(1, [shirt]),
+      sale(2, [jacket]),
+      ret(3, [jacket], { original: 2, originalRegister: '001' }),
+      tillDeclared(20),
+      dayClose(),
+    ],
+    cash: 20,
+    expectedOriginalReferenceSuffix: '-001-2',
+    productCode: 'QA-JACKET',
+  },
 ];
 
-for (const [index, [title, transactions, cash]] of merchandiseDays.entries()) {
-  const id = `E2E-${String(index + 64).padStart(2, '0')}`;
+for (const scenario of linkedReturnDays) {
   scenarios.push({
-    id,
-    title,
-    story: `${title}; the POS sends the receipt details and Day Close, and the till declares $${cash.toFixed(2)}.`,
-    transactions: () => transactions,
+    id: scenario.id,
+    title: scenario.title,
+    story: `${scenario.title}; the original sale is identified and the remaining sale totals $${scenario.cash.toFixed(2)}.`,
+    transactions: () => scenario.transactions,
+    returnLineage: {
+      originalReferenceSuffix: scenario.expectedOriginalReferenceSuffix,
+      productCode: scenario.productCode,
+      soldQuantity: '1',
+    },
     verify: (day) => [
       check('Store day status', 'Closed', day.store_day.status),
-      check('Cash (calculated)', cash, total(day, 'Configured: CASH')),
+      check('Cash (calculated)', scenario.cash, total(day, 'Configured: CASH')),
       check('Open cases', NONE, openCases(day)),
     ],
   });
 }
 
 scenarios.push(
+  {
+    id: 'E2E-89',
+    title: 'POS control totals arrive before the POS file',
+    story:
+      'The POS control declares three transactions and $80.00. ERP and online-order totals arrive, but no POS sales file or Day Close has arrived yet.',
+    transactions: standardDay,
+    uploads: 0,
+    stayOpen: true,
+    verify: (day) => [
+      check('Store Day remains open', true, day.store_day.status !== 'Closed'),
+      check('POS close boundary remains pending', false, day.readiness?.source_boundary?.ready),
+      check(
+        'Waiting reason identifies POS Day Close',
+        true,
+        /POS Day Close/.test(day.readiness?.source_boundary?.detail ?? '')
+      ),
+      check('Premature missing-feed cases', NONE, openCases(day)),
+    ],
+    verifyScreen: (pageText) => [
+      check('Store Day screen shows the POS Day Close wait', true, /Waiting for POS Day Close/.test(pageText)),
+    ],
+  },
   {
     id: 'E2E-84',
     title: 'A card payment is captured for less than the POS tender',
@@ -558,6 +594,28 @@ scenarios.push(
     transactions: () => standardDay(),
     control: { count: 3, total: 70 },
     verify: (day) => [check('Open cases include balancing variance', true, openCases(day).includes('Balancing Variance'))],
+  },
+  {
+    id: 'E2E-90',
+    title: 'One transaction has an unknown Product and a tender mismatch',
+    story:
+      'A single $50 sale uses a Product code absent from the synced Product table and records only $45 of tender. Both independent audit findings must remain visible on that transaction.',
+    transactions: () => [
+      sale(1, [{ code: 'QA-NOITEM', price: 50 }], { tenders: [{ amount: 45 }] }),
+      tillDeclared(45),
+      dayClose(),
+    ],
+    control: { count: 1, total: 50 },
+    verify: (day) => [
+      check('Product not found exception', true, openCases(day).includes('Product not found')),
+      check(
+        'Transaction Out of Balance exception',
+        true,
+        openCases(day).includes('Transaction Out of Balance')
+      ),
+      check('No missing-tender exception', false, openCases(day).includes('Missing Tender')),
+      check('No POS control variance', false, openCases(day).includes('Balancing Variance')),
+    ],
   },
 );
 

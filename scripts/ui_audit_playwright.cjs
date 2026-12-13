@@ -39,6 +39,10 @@ const evaluationScenarios = fs.existsSync(evaluationPath)
   ? JSON.parse(fs.readFileSync(evaluationPath, 'utf8'))
   : [];
 const configuredRiskPatternType = process.env.UI_AUDIT_CONFIGURED_RISK_CASE || '';
+const deferredAiReviewAudit = process.env.UI_AUDIT_DEFERRED_AI_REVIEW === '1';
+const storeDayAuditFailedAudit = process.env.UI_AUDIT_STORE_DAY_AUDIT_FAILED === '1';
+const failedAuditQueueFlow = process.env.UI_AUDIT_FAILED_AUDIT_QUEUE === '1';
+const adminVisibilityFlow = process.env.UI_AUDIT_ADMIN_VISIBILITY === '1';
 const configuredRiskPatternTypes = new Set([
   'HIGH_VALUE_ORDER',
   'EXCESSIVE_VOIDS',
@@ -146,21 +150,35 @@ const requestedCaseId = process.env.UI_AUDIT_CASE_ID || configuredRiskCaseId;
 const caseSlaAudit = process.env.UI_AUDIT_CASE_SLA === '1';
 const snoozeLifecycle = process.env.UI_AUDIT_SNOOZE_LIFECYCLE === '1';
 const reassignmentFlow = process.env.UI_AUDIT_REASSIGN_CASE === '1';
+const reassignmentOnly = process.env.UI_AUDIT_REASSIGN_ONLY === '1';
+const healthReadinessBlocked = process.env.UI_AUDIT_HEALTH_READINESS_BLOCKED === '1';
+const auditWorkersMissing = process.env.UI_AUDIT_NO_ACTIVE_WORKER === '1' || healthReadinessBlocked;
+const currencyListAudit = process.env.UI_AUDIT_VERIFY_CURRENCY_LISTS === '1';
+const currencyOverride = process.env.UI_AUDIT_CURRENCY?.trim().toUpperCase() || '';
+if (currencyOverride && !/^[A-Z]{3}$/.test(currencyOverride))
+  throw new Error('UI_AUDIT_CURRENCY must be a three-letter ISO currency code');
 const snoozeCaseId = 'ui-audit-snooze-case';
 const snoozeCaseNumber = 'DEMO-SNOOZE-01';
 const verifyRegisterCashierCase = process.env.UI_AUDIT_VERIFY_REGISTER_CASHIER === '1';
 const automatedCloseFixture = process.env.UI_AUDIT_VERIFY_AUTOMATIC_CLOSE === '1';
 const storeDayAgentTraceFlow = process.env.UI_AUDIT_STORE_DAY_AGENT_TRACE === '1';
+let automatedCloseFlowExercised = false;
+let sourceIntakeFlowExercised = false;
 const totalAuditTrailFlow = process.env.UI_AUDIT_VERIFY_TOTAL_HISTORY === '1';
+const missingDefinitionRevisionFlow = process.env.UI_AUDIT_MISSING_DEFINITION_REVISION === '1';
 const tenderAmountCorrectionFlow = process.env.UI_AUDIT_TENDER_AMOUNT_CORRECTION_FLOW === '1';
 const tenderReferenceTraceFlow = process.env.UI_AUDIT_TENDER_REFERENCE_TRACE === '1';
 const taxReferenceTraceFlow = process.env.UI_AUDIT_TAX_REFERENCE_TRACE === '1';
 const validSaleLifecycleFlow = process.env.UI_AUDIT_VALID_SALE_LIFECYCLE === '1';
+let validSaleLifecycleFlowExercised = false;
+let agentProposalFlowExercised = false;
+let agentProposalApprovalFlowExercised = false;
 const transactionRegisterFlow = process.env.UI_AUDIT_VERIFY_TRANSACTION_REGISTER_FLOW === '1';
 const multiStoreImportFlow = process.env.UI_AUDIT_MULTI_STORE_IMPORT === '1';
 const failedBatchRetryFlow = process.env.UI_AUDIT_BATCH_RETRY === '1';
 const storeReferenceFallbackFlow = process.env.UI_AUDIT_STORE_REFERENCE_FALLBACK === '1';
 const chatAssistantFlow = process.env.UI_AUDIT_CHAT_ASSISTANT_FLOW === '1';
+const manualDecisionConfigFailure = process.env.UI_AUDIT_DECISION_CONFIG_FAILURE === '1';
 const specialistConflictFlow = process.env.UI_AUDIT_SPECIALIST_CONFLICT_FLOW === '1';
 const returnWithoutReceipt = process.env.UI_AUDIT_RETURN_NO_REFERENCE === '1';
 const returnReferenceRequired = process.env.UI_AUDIT_RETURN_REF_REQUIRED === '1';
@@ -189,8 +207,8 @@ const returnLineageFixture =
 const returnReferenceActivity = {
   case_id: 'demo-return-reference-case',
   case_number: 'DEMO-RETURN-REF-001',
-  investigation_status: 'Awaiting Evidence',
-  actual_recommendation_action: 'Evidence Retrieval',
+  investigation_status: 'Awaiting Source Data',
+  actual_recommendation_action: 'Source Sync Recheck',
   scenario: 'return-reference-required',
   expected: {
     supported: ['No original-sale reference is present in the received POS return'],
@@ -431,9 +449,109 @@ if (configuredRiskPatternType) {
   activityFixture.cases.unshift(riskActivity);
   sourceFixture.cases.unshift(riskSource);
 }
+const returnLinkUnresolvedActivity = {
+  case_id: 'demo-return-link-unresolved-case',
+  case_number: 'DEMO-RETURN-LINK-001',
+  investigation_status: 'Awaiting Source Data',
+  actual_recommendation_action: 'Source Sync Recheck',
+  scenario: 'return-link-unresolved',
+  expected: {
+    supported: ['The Return supplied original-sale reference SALE-MISSING'],
+    inconclusive: ['The referenced Sale is absent from the available source records'],
+    contradicted: [],
+    inconclusive: ['No original sale exists'],
+  },
+  run_diagnostics: { outcome: 'structured_result', tool_call_count: 3, fallback_run_count: 0 },
+  events: [
+    {
+      event_type: 'SPECIALIST_AGENT_RUN',
+      actor: 'specialist:returns_refunds',
+      description:
+        'Returns specialist checked the supplied reference, POS Return, and available Sale records',
+      created_at: '2026-12-13T10:20:00Z',
+      activity: {
+        kind: 'specialist_run',
+        specialist: 'returns_refunds',
+        exception_types: ['RETURN_LINK_UNRESOLVED'],
+        status: 'Completed',
+        summary:
+          'The POS Return supplies reference SALE-MISSING, but no exact Sale is present in the records available to this investigation. This does not establish that no original Sale exists. Keep the link and cause unverified until the exact Sale or corrected Return detail is synchronized; do not guess a nearby Sale.',
+        hypotheses: [
+          {
+            cause: 'The Return supplied original-sale reference SALE-MISSING',
+            verdict: 'supported',
+            reasoning:
+              'The received Return transaction and its POS source record both carry the exact original-sale reference SALE-MISSING.',
+            cited_ids: ['DEMO-TX-RETURN-LINEAGE-001', 'POS-RETURN-RECEIPT-DEMO-001'],
+          },
+          {
+            cause: 'The referenced Sale is absent from the available source records',
+            verdict: 'inconclusive',
+            reasoning:
+              'No exact Sale was returned by the available source lookup. Feed completeness is not established, so absence from this result does not prove that the Sale does not exist.',
+            cited_ids: ['POS-RETURN-RECEIPT-DEMO-001'],
+          },
+          {
+            cause: 'No original sale exists',
+            verdict: 'inconclusive',
+            reasoning:
+              'The current lookup cannot establish whether the referenced Sale exists outside the records currently available.',
+            cited_ids: ['POS-RETURN-RECEIPT-DEMO-001'],
+          },
+        ],
+        contradictions: [],
+        missing_evidence: ['POS Sale record with exact reference SALE-MISSING'],
+        steps: ['list_transaction_details', 'get_source_record', 'list_transactions'],
+        step_statuses: [
+          {
+            tool: 'list_transaction_details',
+            input_summary: 'Case-linked POS Return DEMO-TX-RETURN-LINEAGE-001',
+            status: 'completed',
+            records_returned: 1,
+            observation: {
+              source_context: {
+                transaction_id: 'DEMO-TX-RETURN-LINEAGE-001',
+                record_type: 'Return',
+                original_reference: 'SALE-MISSING',
+              },
+            },
+          },
+          {
+            tool: 'get_source_record',
+            input_summary: 'POS-RETURN-RECEIPT-DEMO-001',
+            status: 'completed',
+            records_returned: 1,
+            observation: {
+              source_record_id: 'POS-RETURN-RECEIPT-DEMO-001',
+              original_reference: 'SALE-MISSING',
+              source_system: 'POS',
+            },
+          },
+          {
+            tool: 'list_transactions',
+            input_summary: 'Exact reference SALE-MISSING in source system POS',
+            status: 'completed',
+            records_returned: 0,
+            observation: {
+              source_system: 'POS',
+              original_reference: 'SALE-MISSING',
+              matching_sale_count: 0,
+              feed_completeness: 'unknown',
+            },
+          },
+        ],
+        failed_steps: [],
+      },
+    },
+  ],
+};
 const standaloneReturnSource = returnLineageFixture
   ? {
-      case_id: returnReferenceRequired ? returnReferenceActivity.case_id : undefined,
+      case_id: returnReferenceRequired
+        ? returnReferenceActivity.case_id
+        : returnWithoutLocatedSale
+          ? returnLinkUnresolvedActivity.case_id
+          : undefined,
       store_id: 'DEMO-RETURN-LINEAGE',
       business_date: '2026-10-01',
       exceptions: returnReferenceRequired
@@ -452,7 +570,23 @@ const standaloneReturnSource = returnLineageFixture
               close_impact: 'Yes',
             },
           ]
-        : [],
+        : returnWithoutLocatedSale
+          ? [
+              {
+                id: 'EX-RETURN-LINK-UNRESOLVED-001',
+                type: 'RETURN_LINK_UNRESOLVED',
+                family: 'Transaction Audit',
+                rule_id: 'return-link-unresolved',
+                rule_name: 'Return sale link unresolved',
+                source_system: 'POS',
+                amount: '0.00',
+                exposure: '0.00',
+                severity: 'Medium',
+                confidence: 'High',
+                close_impact: 'Yes',
+              },
+            ]
+          : [],
       transactions: [
         {
           transaction_id: 'DEMO-TX-RETURN-LINEAGE-001',
@@ -637,28 +771,103 @@ const selectedActivity = taxReferenceTraceFlow
       }
     : returnReferenceRequired
       ? returnReferenceActivity
-      : process.env.UI_AUDIT_BALANCED_SPLIT_TENDER ||
-          tenderAmountCorrectionFlow ||
-          returnLineageFixture ||
-          exchangeComponentsFixture ||
-          zeroValueTransactionFixture ||
-          negativeSalePriceFixture ||
-          itemDiscountOverageFixture ||
-          giftCardTenderFixture ||
-          loyaltyRedemptionFixture ||
-          transactionRegisterFlow
-        ? null
-        : requestedCaseId
-          ? activityFixture.cases.find((row) => row.case_id === requestedCaseId)
-          : process.env.UI_AUDIT_AGENT_PROPOSALS === '1'
-            ? activityFixture.cases.find(
-                (row) =>
-                  row.scenario === 'timing-difference-refund-after-explicit-settlement-cutoff'
-              ) || activityFixture.cases[0]
-            : activityFixture.cases[0];
+      : returnWithoutLocatedSale
+        ? returnLinkUnresolvedActivity
+        : process.env.UI_AUDIT_BALANCED_SPLIT_TENDER ||
+            tenderAmountCorrectionFlow ||
+            returnLineageFixture ||
+            exchangeComponentsFixture ||
+            zeroValueTransactionFixture ||
+            negativeSalePriceFixture ||
+            itemDiscountOverageFixture ||
+            giftCardTenderFixture ||
+            loyaltyRedemptionFixture ||
+            transactionRegisterFlow ||
+            process.env.UI_AUDIT_NO_CASE_CONTEXT === '1'
+          ? null
+          : requestedCaseId
+            ? activityFixture.cases.find((row) => row.case_id === requestedCaseId)
+            : process.env.UI_AUDIT_AGENT_PROPOSALS === '1'
+              ? activityFixture.cases.find(
+                  (row) =>
+                    row.scenario === 'timing-difference-refund-after-explicit-settlement-cutoff'
+                ) || activityFixture.cases[0]
+              : activityFixture.cases[0];
 const bulkCaseNumber = selectedActivity?.case_number || 'DEMO-CASE';
 if (requestedCaseId && !selectedActivity && !returnLineageFixture) {
   throw new Error(`No activity fixture exists for requested case ${requestedCaseId}`);
+}
+if (process.env.UI_AUDIT_UNKNOWN_LOOKUP_STATUS === '1') {
+  if (!selectedActivity) {
+    throw new Error('Unknown lookup status replay requires an existing case activity fixture');
+  }
+  selectedActivity.events ||= [];
+  selectedActivity.events.push({
+    event_type: 'AGENT_RUN',
+    actor: 'investigation-agent',
+    description: 'Investigation agent run',
+    created_at: '2026-12-12T10:00:00Z',
+    activity: {
+      kind: 'agent_run',
+      status: 'Completed',
+      summary: 'A result was returned, but one evidence lookup status was not recorded.',
+      hypotheses: [],
+      step_statuses: [
+        {
+          tool: 'list_transactions',
+          input_summary: `Store: ${selectedActivity.case_number}`,
+          status: 'unknown',
+          records_returned: 1,
+        },
+      ],
+    },
+  });
+}
+if (process.env.UI_AUDIT_REJECTED_CITATION_TRACE === '1') {
+  if (!selectedActivity) {
+    throw new Error('Rejected citation replay requires an existing case activity fixture');
+  }
+  selectedActivity.events ||= [];
+  selectedActivity.events.push({
+    event_type: 'AGENT_RUN',
+    actor: 'investigation-agent',
+    description: 'Investigation agent run',
+    created_at: '2026-12-12T10:01:00Z',
+    activity: {
+      kind: 'agent_run',
+      status: 'Completed',
+      summary: 'The product reference is missing; transaction detail lookup failed.',
+      hypotheses: [
+        {
+          cause: 'Missing Product reference',
+          verdict: 'inconclusive',
+          cited_ids: ['SOURCE-1'],
+          reasoning: 'The Product lookup returned no matching record.',
+        },
+      ],
+      rejected_citations: ['GHOST-9'],
+      step_statuses: [
+        {
+          tool: 'lookup_item_catalog',
+          input_summary: 'Product code: SKU-17 · Business date: 2026-11-30',
+          status: 'completed',
+          records_returned: 0,
+        },
+        {
+          tool: 'list_transaction_details',
+          input_summary: 'Transaction ID: TX-5001',
+          status: 'failed',
+          error: 'DatabaseUnavailable',
+        },
+        {
+          tool: 'lookup_register_cashier_references',
+          input_summary: 'Case store and business date; no additional filters',
+          status: 'completed',
+          records_returned: 1,
+        },
+      ],
+    },
+  });
 }
 const isExactDuplicateResolvedDemo =
   selectedActivity?.scenario === 'duplicate-exact-copy-agent-resolved-demo';
@@ -685,9 +894,20 @@ if (process.env.UI_AUDIT_AGENT_PROVIDER_FAILURE_TRACE === '1' && selectedActivit
     },
   });
 }
+if (deferredAiReviewAudit && selectedActivity) {
+  selectedActivity.events ||= [];
+  selectedActivity.events.push({
+    event_type: 'AI_REVIEW_DEFERRED',
+    actor: 'investigation-agent',
+    description: 'AI review deferred after a provider rate limit',
+    created_at: '2026-12-12T10:00:00Z',
+  });
+}
 const matchingSource = selectedActivity
   ? sourceFixture.cases.find((row) => row.case_id === selectedActivity.case_id)
-  : sourceFixture.cases[0];
+  : process.env.UI_AUDIT_NO_CASE_CONTEXT === '1'
+    ? null
+    : sourceFixture.cases[0];
 const selectedEvaluationScenario = evaluationScenarios.find(
   (scenario) => scenario.id === selectedActivity?.scenario
 );
@@ -811,7 +1031,41 @@ const standaloneSplitTenderSource =
             reconciliation_status: 'Matched',
           },
         ],
-        store_day_totals: [],
+        store_day_totals:
+          validSaleLifecycleFlow || automatedCloseFixture
+            ? [
+                {
+                  id: 'ui-audit-valid-sale-total',
+                  name: 'Net Sales',
+                  category: 'Sales',
+                  level: 'Store',
+                  calculated: '20.00',
+                  declared: '20.00',
+                  variance: '0.00',
+                  currency: 'USD',
+                  audit_version: 1,
+                  definition_revision: 1,
+                },
+              ]
+            : [],
+        control_records: automatedCloseFixture
+          ? [
+              {
+                source_record_id: 'POS-CONTROL-DEMO-SPLIT-001',
+                source: 'POS',
+                status: 'Processed',
+                payload: {
+                  record_type: 'DayTotal',
+                  record_id: 'POS-CONTROL-DEMO-SPLIT-001',
+                  store_id: 'DEMO-SPLIT-TENDER',
+                  business_date: '2026-10-01',
+                  currency: 'USD',
+                  transaction_count: 1,
+                  declared_total: '20.00',
+                },
+              },
+            ]
+          : [],
       }
     : null;
 const standaloneExchangeSource = exchangeComponentsFixture
@@ -1487,7 +1741,12 @@ const selectedSource =
         ],
       }
     : selectedSourceBaseFixture;
-const requestedTransactionId = process.env.UI_AUDIT_TRANSACTION_ID;
+const requestedTransactionId =
+  process.env.UI_AUDIT_TRANSACTION_ID ||
+  (process.env.UI_AUDIT_AGENT_PROPOSALS === '1'
+    ? selectedSource?.transactions?.find((transaction) => transaction.source === 'Processor')
+        ?.transaction_id
+    : undefined);
 const sourceSelectedTransaction = requestedTransactionId
   ? selectedSource?.transactions?.find(
       (transaction) => transaction.transaction_id === requestedTransactionId
@@ -1525,6 +1784,100 @@ const selectedTransaction =
           },
         }
       : sourceSelectedTransaction;
+if (process.env.UI_AUDIT_VERIFIED_PRODUCT_SOURCE === '1' && selectedTransaction) {
+  const linkedSourceTransaction = selectedSource?.transactions?.find(
+    (transaction) => transaction.transaction_id === selectedTransaction.transaction_id
+  );
+  if (linkedSourceTransaction) {
+    linkedSourceTransaction.source_payload = {
+      ...linkedSourceTransaction.source_payload,
+      item_code: selectedTransaction.lines?.[0]?.item_code,
+    };
+  }
+}
+if (
+  (process.env.UI_AUDIT_PRODUCT_SETUP_LIFECYCLE === '1' ||
+    process.env.UI_AUDIT_FULL_PRODUCT_LIFECYCLE === '1') &&
+  process.env.UI_AUDIT_VERIFIED_PRODUCT_SOURCE === '1' &&
+  selectedActivity?.scenario === 'sku_not_found-pos-code-absent-from-applied-catalog' &&
+  selectedTransaction?.lines?.[0]?.item_code
+) {
+  const productCode = selectedTransaction.lines[0].item_code;
+  const appliedRevision = selectedSource?.catalog_snapshots?.[0]?.details?.applied_generation ?? 2;
+  selectedActivity.actual_recommendation_action = 'Manual Review';
+  selectedActivity.events.push({
+    event_type: 'AGENT_RUN',
+    actor: 'investigation-agent',
+    description: 'Investigation completed with verified POS and Product lookup evidence',
+    created_at: '2026-12-12T10:00:00Z',
+    activity: {
+      kind: 'agent_run',
+      specialist: 'Investigation Agent',
+      exception_types: ['SKU_NOT_FOUND'],
+      status: 'Completed',
+      summary:
+        'The POS Product code matches the transaction line and is absent from the applied Product snapshot. Sale-date validity remains unverified until the approved ERP sync is reviewed.',
+      hypotheses: [
+        {
+          cause: 'Product code absent from applied Product snapshot',
+          verdict: 'supported',
+          reasoning: `The POS source record and transaction line both report ${productCode}. Applied Product snapshot revision ${appliedRevision} has no matching record. This does not establish sale-date validity; sync the approved ERP Product record, rerun transaction audit, and re-total the Store Day.`,
+          cited_ids: [selectedTransaction.source_record_id].filter(Boolean),
+        },
+        ...(process.env.UI_AUDIT_RECEIPT_PRODUCT_VERIFIED === '1'
+          ? [
+              {
+                cause: 'Receipt identifies SKU-REPLACEMENT-17 as the sold Product',
+                verdict: 'supported',
+                reasoning:
+                  'The linked receipt line POS-RECEIPT-LINE-17 identifies SKU-REPLACEMENT-17, while the normalized POS transaction line carries D335774F58F-SKU-NEW. This supports a governed line correction; it does not authorize the change. Independent Finance approval, transaction re-audit, and Store Day re-total are still required.',
+                cited_ids: ['POS-RECEIPT-LINE-17'],
+              },
+            ]
+          : []),
+      ],
+      missing_evidence: [
+        'Product effective-date history',
+        ...(process.env.UI_AUDIT_RECEIPT_PRODUCT_VERIFIED === '1' ? [] : ['Receipt line detail']),
+      ],
+      steps: ['get_source_record', 'lookup_item_catalog'],
+      step_statuses: [
+        {
+          tool: 'get_source_record',
+          status: 'completed',
+          records_returned: 1,
+          observation: {
+            source_record_id: selectedTransaction.source_record_id,
+            source_system: 'POS',
+            status: selectedTransaction.source_status,
+            truncated: false,
+            source_context: {
+              item_code: productCode,
+              transaction_line_item_code: productCode,
+            },
+          },
+        },
+        {
+          tool: 'lookup_item_catalog',
+          status: 'completed',
+          records_returned: 0,
+          observation: {
+            catalog_status: 'applied_snapshot',
+            catalog_source: 'ERP sync batch',
+            catalog_revision: appliedRevision,
+            items: [
+              {
+                item_code: productCode,
+                status: 'not_found_in_applied_snapshot',
+                effective_date_support: 'not_recorded',
+              },
+            ],
+          },
+        },
+      ],
+    },
+  });
+}
 if (
   process.env.UI_AUDIT_FULL_PRODUCT_LIFECYCLE === '1' &&
   selectedActivity?.scenario === 'sku_not_found-pos-code-absent-from-applied-catalog' &&
@@ -1576,7 +1929,7 @@ let specialistConflictResolution = null;
 const demoTransactionId = selectedTransaction?.transaction_id || 'demo-transaction';
 const demoStoreId = selectedSource?.store_id || 'STORE-014';
 const demoAmount = selectedTransaction?.amount || '1.00';
-const demoCurrency = selectedTransaction?.currency || 'USD';
+const demoCurrency = currencyOverride || selectedTransaction?.currency || 'USD';
 const isUnknownProductScenario = selectedActivity?.scenario?.startsWith('sku_not_found') ?? false;
 const selectedException = selectedSource?.exceptions?.[0] || null;
 const demoExceptionAmount = String(selectedException?.amount ?? demoAmount);
@@ -1599,20 +1952,26 @@ const displayCaseType = specialistConflictFlow
   ? 'Duplicate sales'
   : isUnknownProductScenario
     ? 'Product not found'
-    : selectedExceptionType === 'RETURN_REF_REQ'
-      ? 'Return reference required'
-      : configuredRiskPatternTypes.has(selectedExceptionType)
-        ? 'Configured transaction rule'
-        : selectedExceptionType === 'CONFIGURED_RULE_VARIANCE'
-          ? 'Total variance'
-          : selectedExceptionType;
+    : selectedExceptionType === 'MISSING_TRAN'
+      ? 'Missing Transaction Number'
+      : selectedExceptionType === 'RETURN_REF_REQ'
+        ? 'Return reference required'
+        : selectedExceptionType === 'RETURN_LINK_UNRESOLVED'
+          ? 'Return sale link unresolved'
+          : configuredRiskPatternTypes.has(selectedExceptionType)
+            ? 'Configured transaction rule'
+            : selectedExceptionType === 'CONFIGURED_RULE_VARIANCE'
+              ? 'Total variance'
+              : selectedExceptionType;
 const multiExceptionBaseResolved = process.env.UI_AUDIT_MULTI_EXCEPTION_BASE_RESOLVED === '1';
+let independentTransactionFindingsFlowExercised = false;
 const demoRecommendationAction =
   (process.env.UI_AUDIT_VERIFY_AGENT_GATE || specialistConflictFlow ? 'Manual Review' : null) ||
   selectedActivity?.actual_recommendation_action ||
   'Evidence Retrieval';
 const demoDispositionByAction = {
   'Evidence Retrieval': 'Request Evidence',
+  'Source Sync Recheck': 'Awaiting Source Data',
   'Manual Review': 'Escalation',
   'Governed Adjustment': 'Correction',
   'Disposition Only': 'Timing',
@@ -1637,6 +1996,10 @@ const demoWorkflowByException = {
     'Check the Sales Audit totals and outbound export reference, then ask Finance to confirm posting status in its financial system.',
   FUTURE_DATED_TRANSACTION:
     'Route the source-assigned business date to its owner for correction and synchronization. Then rerun audit and re-total the Store Day before Finance recheck.',
+  RETURN_REF_REQ:
+    'Keep the Return unlinked until corrected source detail carries the original-sale reference; then rerun audit and validate the exact link.',
+  RETURN_LINK_UNRESOLVED:
+    'Keep the supplied reference unverified until the exact Sale or corrected Return detail is synchronized; then rerun audit and validate the link.',
 };
 const demoWorkflowByScenario = {
   'sku_not_found-reference-updated-after-case-detection':
@@ -1649,6 +2012,8 @@ const demoExpectedWorkflow =
   demoWorkflowByException[selectedExceptionType] ||
   {
     'Evidence Retrieval': 'Recheck after source data sync; keep the finding unverified until then.',
+    'Source Sync Recheck':
+      'Wait for corrected or matching source detail to synchronize, then rerun the audit and validate the result.',
     'Manual Review': 'Review the cited evidence and record the audit decision.',
     'Governed Adjustment': 'Review the proposed correction, then validate the updated totals.',
     'Disposition Only': 'Apply the supported classification and monitor the next processing cycle.',
@@ -1663,24 +2028,41 @@ const demoManualReviewRationale = selectedActivity?.scenario?.includes('duplicat
 const demoTransactionCount = selectedSource?.transactions?.length ?? 0;
 const demoControlRecords = selectedSource?.control_records?.length
   ? selectedSource?.control_records || []
-  : process.env.UI_AUDIT_RETOTAL_FLOW && demoTransactionCount > 0
+  : storeDayAgentTraceFlow
     ? [
         {
-          source_record_id: 'DEMO-RETOTAL-CONTROL-001',
+          source_record_id: 'POS-CONTROL-AGENT-DAY-001',
           source: 'POS',
           status: 'Processed',
           payload: {
             record_type: 'DayTotal',
-            record_id: 'DEMO-RETOTAL-CONTROL-001',
+            record_id: 'POS-CONTROL-AGENT-DAY-001',
             store_id: demoStoreId,
             business_date: selectedSource?.business_date || '2026-10-01',
-            currency: demoCurrency,
-            transaction_count: demoTransactionCount,
-            declared_total: '20.00',
+            currency: 'USD',
+            declared_count: 5,
+            declared_total: '100.00',
           },
         },
       ]
-    : selectedSource?.control_records || [];
+    : process.env.UI_AUDIT_RETOTAL_FLOW && demoTransactionCount > 0
+      ? [
+          {
+            source_record_id: 'DEMO-RETOTAL-CONTROL-001',
+            source: 'POS',
+            status: 'Processed',
+            payload: {
+              record_type: 'DayTotal',
+              record_id: 'DEMO-RETOTAL-CONTROL-001',
+              store_id: demoStoreId,
+              business_date: selectedSource?.business_date || '2026-10-01',
+              currency: demoCurrency,
+              transaction_count: demoTransactionCount,
+              declared_total: '20.00',
+            },
+          },
+        ]
+      : selectedSource?.control_records || [];
 const demoExceptionTypes = (selectedSource?.exceptions || []).map((exception) => exception.type);
 const demoSourceBoundaryReady = process.env.UI_AUDIT_CLOSE_READY === '1' || automatedCloseFixture;
 const demoIngestState = process.env.UI_AUDIT_SIGNOFF
@@ -2894,6 +3276,63 @@ const registryForRole = (selectedRole) =>
     });
 const registry = registryForRole(role);
 
+let adminHiddenScreens = [];
+let adminVisibilitySubmission = null;
+const adminConfiguration = () => {
+  const screens = registryForRole('admin');
+  const protectedKeys = new Set(['my-preferences', 'settings-admin', 'settings-access']);
+  const moduleScreens = (group) =>
+    screens.filter((screen) => screen.group === group).map((screen) => screen.key);
+  return {
+    screens: screens.map((screen) => ({
+      key: screen.key,
+      path: screen.path,
+      label: screen.label,
+      group: screen.group,
+      hidden: adminHiddenScreens.includes(screen.key),
+      protected: protectedKeys.has(screen.key),
+    })),
+    modules: [
+      {
+        key: 'workspace',
+        label: 'Workspace',
+        description: 'Guided tasks, Action Center and Cases.',
+        screens: ['guided-tasks', 'actions', 'cases'],
+      },
+      {
+        key: 'cash',
+        label: 'Cash office and ACH',
+        description: 'Cash office deposits and ACH maintenance.',
+        screens: ['cash-office', 'ach-maintenance'],
+      },
+      {
+        key: 'reports',
+        label: 'Reports',
+        description: 'Every report under Reports.',
+        screens: moduleScreens('Reports'),
+      },
+      {
+        key: 'diagnostics',
+        label: 'Diagnostics',
+        description: 'System health, feeds, integrity and activity.',
+        screens: moduleScreens('Diagnostics'),
+      },
+      {
+        key: 'corrections',
+        label: 'Investigate and correct',
+        description: 'Audit errors, transaction corrections and the audit trail.',
+        screens: moduleScreens('Investigate & Correct'),
+      },
+      {
+        key: 'integrations',
+        label: 'Imports and exports',
+        description: 'Source imports and export deliveries.',
+        screens: ['imports', 'exports'],
+      },
+    ],
+  };
+};
+
 let caseNoteSubmission = null;
 let closureRequestSubmission = null;
 let closureOpenCaseSummary = null;
@@ -2904,6 +3343,7 @@ let dayReopened = false;
 let reopenSubmission = null;
 let openStoreDaySubmission = null;
 let decisionSubmission = null;
+let manualDecisionConfigFailureCount = 0;
 let agentProposalApprovalSubmission = null;
 let correctionSubmission = null;
 let chatSubmissions = [];
@@ -2921,6 +3361,7 @@ let investigationRunRecorded = false;
 let productAuditRefreshed = false;
 let correctedDetailReviewAttempts = [];
 let managerAssignmentSubmission = null;
+let assignmentRequest = null;
 let snoozeLifecycleState = 'open';
 let snoozeLifecycleRequests = [];
 let promptSaveSubmission = null;
@@ -3041,6 +3482,37 @@ function mockResponse(url) {
       ? { source_records: { Processed: 2 }, transactions: { Exception: 1 } }
       : { source_records: {}, transactions: {} };
   }
+  if (process.env.UI_AUDIT_VERIFY_IMPORT_SOURCE_TABLE === '1' && p === '/api/ingest/sources')
+    return [
+      {
+        source_system: 'POS',
+        enabled: true,
+        in_daily_batch: true,
+        manual_sync: true,
+        require_day_close: true,
+        expected_delivery_count: 3,
+        pulled: true,
+        configured: true,
+        last_received_at: '2026-12-12T08:00:00Z',
+        quarantined: 2,
+        sync_frequency: null,
+        sync_time: null,
+        sync_weekday: null,
+        sync_timezone: null,
+        store_day_cutoff_time: null,
+        store_day_cutoff_timezone: null,
+        schedule: null,
+        last_scheduled_run_at: null,
+        last_scheduled_status: null,
+        last_scheduled_message: null,
+        next_run_at: null,
+        delivery_mode: 'trickle',
+        poll_interval_minutes: 15,
+      },
+    ];
+  if (process.env.UI_AUDIT_VERIFY_IMPORT_SOURCE_TABLE === '1' && p === '/api/ingest/pos-cutoffs')
+    return [];
+  if (process.env.UI_AUDIT_VERIFY_IMPORT_SOURCE_TABLE === '1' && p === '/api/stores') return ['S1'];
   if (process.env.UI_AUDIT_VERIFY_AGENT_PROMPTS && p === '/api/agent/prompts') {
     const active = uiAuditPromptHistory.find((item) => item.version === uiAuditPromptActiveVersion);
     return {
@@ -3243,6 +3715,34 @@ function mockResponse(url) {
     return [{ code: 'R1', name: 'Register 1' }];
   if (p === '/api/lookups/cashiers' && process.env.UI_AUDIT_CASH_OFFICE_FLOW)
     return [{ code: 'C1', name: 'Cashier 1' }];
+  if (p === '/api/cash-controls/position' && process.env.UI_AUDIT_CASH_OFFICE_FLOW) {
+    const expected = (selectedSource?.transactions || []).reduce((sum, transaction) => {
+      const cashTenders = (transaction.tenders || []).filter(
+        (entry) => String(entry.tender_type || entry.type).toLowerCase() === 'cash'
+      );
+      return sum + cashTenders.reduce((subtotal, entry) => subtotal + Number(entry.amount || 0), 0);
+    }, 0);
+    const accounted = cashDeclarationSubmission
+      ? Number(cashDeclarationSubmission.declared_cash || 0) +
+        Number(cashDeclarationSubmission.paid_out || 0) +
+        Number(cashDeclarationSubmission.safe_drop || 0)
+      : 0;
+    const toBank = cashDeclarationSubmission
+      ? Number(cashDeclarationSubmission.declared_cash || 0) +
+        Number(cashDeclarationSubmission.safe_drop || 0)
+      : 0;
+    const banked = cashDepositSubmission ? Number(cashDepositSubmission.deposited_amount || 0) : 0;
+    return {
+      currency: demoCurrency,
+      declarations: cashDeclarationSubmission ? 1 : 0,
+      expected_amount: expected.toFixed(2),
+      accounted_amount: accounted.toFixed(2),
+      variance_amount: cashDeclarationSubmission ? (expected - accounted).toFixed(2) : null,
+      to_bank_amount: toBank.toFixed(2),
+      banked_amount: banked.toFixed(2),
+      left_to_bank_amount: (toBank - banked).toFixed(2),
+    };
+  }
   if (p === '/api/cash-controls')
     return cashDeclarationSubmission
       ? (() => {
@@ -3588,8 +4088,8 @@ function mockResponse(url) {
           open_by_currency: [
             {
               currency: demoCurrency,
-              amount: demoAmount,
-              exposure: demoAmount,
+              amount: demoExceptionAmount,
+              exposure: demoExceptionExposure,
             },
           ],
         },
@@ -3724,12 +4224,14 @@ function mockResponse(url) {
         amount_needs_review: false,
         total_exception_amount: demoExceptionAmount,
         total_exposure: demoExceptionExposure,
-        investigation_status: process.env.UI_AUDIT_VERIFY_AGENT_GATE
-          ? 'Awaiting Evidence'
-          : selectedActivity?.investigation_status || 'Awaiting Evidence',
+        investigation_status: correctedDetailReviewSubmission
+          ? 'Resolved'
+          : process.env.UI_AUDIT_VERIFY_AGENT_GATE
+            ? 'Awaiting Evidence'
+            : selectedActivity?.investigation_status || 'Awaiting Evidence',
         evidence_completeness: demoEvidenceCompleteness(),
         assigned_to: null,
-        priority: 'High',
+        priority: returnWithoutLocatedSale || returnReferenceRequired ? 'Medium' : 'High',
         sla_due_at: null,
         snoozed_until: null,
         created_at: selectedActivity?.events?.[0]?.created_at || '2026-12-01T13:25:52Z',
@@ -3818,6 +4320,36 @@ function mockResponse(url) {
           finding.cited_ids.some((id) => demoFallbackSourceRecordIds.includes(id))
         ),
       },
+      ...(selectedExceptionType === 'TENDER_MISSING'
+        ? [
+            {
+              id: 'demo-pos-journal-evidence',
+              evidence_type: 'POS journal',
+              status: selectedSource?.transactions?.length ? 'Complete' : 'Unavailable',
+              source_system: selectedSource?.transactions?.length ? 'POS' : 'Unavailable',
+              retrieved_at: selectedTransaction?.received_at || '2026-10-01T10:00:00Z',
+              source_record_ids: selectedSource?.transactions?.length
+                ? selectedSource.transactions.map((transaction) => transaction.source_record_id)
+                : [],
+              source_details: [],
+              reason: selectedSource?.transactions?.length
+                ? 'The receipt is available; it contains no tender rows.'
+                : 'No POS receipt or journal record is available for this transaction.',
+            },
+            {
+              id: 'demo-tender-payment-evidence',
+              evidence_type: 'Tender/payment evidence',
+              status: 'Unavailable',
+              source_system: 'Unavailable',
+              retrieved_at: selectedTransaction?.received_at || '2026-10-01T10:00:00Z',
+              source_record_ids: [],
+              source_details: [],
+              reason: 'No tender rows or independent payment record were returned for this sale.',
+              next_action:
+                'Await the matching payment record from source synchronization, then revalidate the transaction.',
+            },
+          ]
+        : []),
       ...(selectedExceptionType === 'TENDER_NOT_FOUND'
         ? [
             {
@@ -3856,8 +4388,14 @@ function mockResponse(url) {
                     status: 'Complete',
                     source_system: 'POS receipt',
                     retrieved_at: selectedTransaction?.received_at || '2026-10-01T10:00:00Z',
-                    source_record_ids: ['POS-RECEIPT-LINE-17'],
-                    source_details: [],
+                    source_record_ids: ['POS-RECEIPT-LINE-17'].filter(Boolean),
+                    source_details: [
+                      {
+                        source_record_id: 'POS-RECEIPT-LINE-17',
+                        transaction_id: selectedTransaction?.transaction_id,
+                        source_type: 'POS receipt',
+                      },
+                    ],
                     findings: demoEvidenceFindings.filter(
                       (finding) =>
                         finding.cause ===
@@ -3983,7 +4521,13 @@ function mockResponse(url) {
       case_id: demoCaseId,
       linked: true,
       message: 'Records recorded by the reconciliation run that created this case.',
-      sources: ['POS'],
+      sources: specialistConflictFlow
+        ? ['POS']
+        : [
+            ...new Set(
+              (selectedSource?.transactions || []).map((transaction) => transaction.source)
+            ),
+          ],
       has_more: false,
       next_cursor: null,
       records: specialistConflictFlow
@@ -4085,8 +4629,12 @@ function mockResponse(url) {
             amount: transaction.amount,
             currency: transaction.currency,
             payment_reference: transaction.payment_reference,
+            original_reference: transaction.original_reference,
             settlement_reference: transaction.settlement_reference || null,
-            settlement_date: transaction.settlement_date || '',
+            settlement_date:
+              transaction.source_payload?.next_cycle_settlement_at?.slice(0, 10) ||
+              transaction.settlement_date ||
+              '',
             reconciliation_status:
               transaction.reconciliation_status ||
               (productAuditRefreshed ? 'Matched' : 'Exception'),
@@ -4134,107 +4682,123 @@ function mockResponse(url) {
       },
     ];
   if (/^\/api\/cases\/[^/]+\/timeline$/.test(p))
-    return specialistConflictFlow
+    return reassignmentFlow && assignmentRequest
       ? [
           {
-            id: 'duplicate-routing-plan',
-            seq: 100,
-            event_type: 'SPECIALIST_ROUTING_PLAN',
-            actor: 'specialist-orchestrator',
-            description: 'Duplicate specialists selected',
-            created_at: '2026-10-01T10:00:00Z',
-            specialist_activity: {
-              kind: 'routing_plan',
-              selected: [
-                {
-                  specialist: 'duplicate_identity',
-                  exception_types: ['DUPLICATE_SALES'],
-                  status: 'Completed',
-                },
-                {
-                  specialist: 'pos_oms_integrity',
-                  exception_types: ['DUPLICATE_SALES'],
-                  status: 'Completed',
-                },
-              ],
-              deferred_exception_types: [],
-              deferred_specialist_reviews: [],
+            id: 'sa039-assignment-event',
+            seq: 2,
+            event_type: 'CASE_UPDATED',
+            actor: activeUiAuditUser,
+            description: `Assign case ${bulkCaseNumber}`,
+            action_detail: {
+              kind: 'assignment_change',
+              previous_owner: 'alice@example.test',
+              new_owner: assignmentRequest.params?.assignee ?? null,
             },
+            created_at: '2026-12-12T10:00:00Z',
           },
-          ...[
-            {
-              id: 'duplicate-review-copy',
-              seq: 110,
-              specialist: 'duplicate_identity',
-              verdict: 'supported',
-              evidence_id: 'POS-COPY-9',
-              reasoning: 'The source identity matches, but the item fingerprints differ.',
-            },
-            {
-              id: 'duplicate-review-original',
-              seq: 111,
-              specialist: 'pos_oms_integrity',
-              verdict: 'contradicted',
-              evidence_id: 'POS-ORIGINAL-4',
-              reasoning:
-                'The source records have different identifiers and represent separate sales.',
-            },
-          ].map((review) => ({
-            id: review.id,
-            seq: review.seq,
-            event_type: 'SPECIALIST_AGENT_RUN',
-            actor: `specialist:${review.specialist}`,
-            description: 'Specialist review completed',
-            created_at: '2026-10-01T10:01:00Z',
-            specialist_activity: {
-              kind: 'specialist_run',
-              specialist: review.specialist,
-              exception_types: ['DUPLICATE_SALES'],
-              status: 'Completed',
-              summary: `${review.specialist} reviewed the candidate pair.`,
-              hypotheses: [
-                {
-                  cause: 'POS retransmission',
-                  verdict: review.verdict,
-                  reasoning: review.reasoning,
-                  cited_ids: [review.evidence_id],
-                },
-              ],
-              contradictions: [],
-              missing_evidence: [],
-            },
-          })),
         ]
-      : isExactDuplicateResolvedDemo
+      : specialistConflictFlow
         ? [
             {
-              id: 'demo-duplicate-exclusion-event',
-              seq: 2,
-              event_type: 'DUPLICATE_SALE_EXCLUDED',
-              actor: 'store-day-agent',
-              description: `Synthetic demo: exact copy of transaction ${selectedSource.transactions[1].transaction_id} excluded from totals after a fingerprint match; case closed`,
-              action_detail: {
-                kind: 'duplicate_exclusion',
-                excluded_transaction_id: selectedSource.transactions[0].transaction_id,
-                retained_transaction_id: selectedSource.transactions[1].transaction_id,
-                match_basis: [
-                  'transaction type',
-                  'balanced transaction detail',
-                  'customer identity',
-                  'currency and amount',
-                  'tender type and cashier',
-                  'item codes, quantities, prices, overrides, and tax detail',
-                  'discount type, code, scope, and amount',
-                  'tax code, rate, taxable amount, and tax amount',
-                  'tender lines',
+              id: 'duplicate-routing-plan',
+              seq: 100,
+              event_type: 'SPECIALIST_ROUTING_PLAN',
+              actor: 'specialist-orchestrator',
+              description: 'Duplicate specialists selected',
+              created_at: '2026-10-01T10:00:00Z',
+              specialist_activity: {
+                kind: 'routing_plan',
+                selected: [
+                  {
+                    specialist: 'duplicate_identity',
+                    exception_types: ['DUPLICATE_SALES'],
+                    status: 'Completed',
+                  },
+                  {
+                    specialist: 'pos_oms_integrity',
+                    exception_types: ['DUPLICATE_SALES'],
+                    status: 'Completed',
+                  },
                 ],
+                deferred_exception_types: [],
+                deferred_specialist_reviews: [],
               },
-              created_at: '2026-10-01T10:02:00Z',
             },
+            ...[
+              {
+                id: 'duplicate-review-copy',
+                seq: 110,
+                specialist: 'duplicate_identity',
+                verdict: 'supported',
+                evidence_id: 'POS-COPY-9',
+                reasoning: 'The source identity matches, but the item fingerprints differ.',
+              },
+              {
+                id: 'duplicate-review-original',
+                seq: 111,
+                specialist: 'pos_oms_integrity',
+                verdict: 'contradicted',
+                evidence_id: 'POS-ORIGINAL-4',
+                reasoning:
+                  'The source records have different identifiers and represent separate sales.',
+              },
+            ].map((review) => ({
+              id: review.id,
+              seq: review.seq,
+              event_type: 'SPECIALIST_AGENT_RUN',
+              actor: `specialist:${review.specialist}`,
+              description: 'Specialist review completed',
+              created_at: '2026-10-01T10:01:00Z',
+              specialist_activity: {
+                kind: 'specialist_run',
+                specialist: review.specialist,
+                exception_types: ['DUPLICATE_SALES'],
+                status: 'Completed',
+                summary: `${review.specialist} reviewed the candidate pair.`,
+                hypotheses: [
+                  {
+                    cause: 'POS retransmission',
+                    verdict: review.verdict,
+                    reasoning: review.reasoning,
+                    cited_ids: [review.evidence_id],
+                  },
+                ],
+                contradictions: [],
+                missing_evidence: [],
+              },
+            })),
           ]
-        : investigationRunRecorded
-          ? demoRerunTimeline()
-          : [...demoTimeline].sort((left, right) => right.seq - left.seq);
+        : isExactDuplicateResolvedDemo
+          ? [
+              {
+                id: 'demo-duplicate-exclusion-event',
+                seq: 2,
+                event_type: 'DUPLICATE_SALE_EXCLUDED',
+                actor: 'store-day-agent',
+                description: `Synthetic demo: exact copy of transaction ${selectedSource.transactions[1].transaction_id} excluded from totals after a fingerprint match; case closed`,
+                action_detail: {
+                  kind: 'duplicate_exclusion',
+                  excluded_transaction_id: selectedSource.transactions[0].transaction_id,
+                  retained_transaction_id: selectedSource.transactions[1].transaction_id,
+                  match_basis: [
+                    'transaction type',
+                    'balanced transaction detail',
+                    'customer identity',
+                    'currency and amount',
+                    'tender type and cashier',
+                    'item codes, quantities, prices, overrides, and tax detail',
+                    'discount type, code, scope, and amount',
+                    'tax code, rate, taxable amount, and tax amount',
+                    'tender lines',
+                  ],
+                },
+                created_at: '2026-10-01T10:02:00Z',
+              },
+            ]
+          : investigationRunRecorded
+            ? demoRerunTimeline()
+            : [...demoTimeline].sort((left, right) => right.seq - left.seq);
   if (/^\/api\/cases\/[^/]+\/evidence$/.test(p)) return [];
   if (/^\/api\/cases\/[^/]+\/collaboration$/.test(p)) {
     if (process.env.UI_AUDIT_NO_REQUEST_EVIDENCE) {
@@ -4266,8 +4830,6 @@ function mockResponse(url) {
     }
     return { notes: [], evidence_requests: [] };
   }
-  if (/^\/api\/cases\/[^/]+\/reconciliation$/.test(p))
-    return { records: [], sources: ['POS'], next_cursor: null };
   if (p === '/api/workflows' || p === '/api/validations' || p === '/api/policy-evaluations')
     return [];
   if (p === '/api/agent/eligible')
@@ -4543,8 +5105,105 @@ function mockResponse(url) {
         }
       : { items: [] };
   if (p === '/api/system-options/default-chain') return { chain_id: null };
-  if (p === '/api/diagnostics/health')
-    return { status: 'ok', checked_at: new Date().toISOString(), checks: [] };
+  if (p === '/api/diagnostics/health') {
+    const checks = [
+      { name: 'Database', status: 'ok', detail: 'Answered a query in 12 ms', value: 12 },
+      { name: 'Database schema', status: 'ok', detail: 'At the expected revision', value: 'demo' },
+      {
+        name: 'User authentication',
+        status: 'ok',
+        detail: 'Users sign in through the identity service',
+      },
+      {
+        name: 'Approved audit rules',
+        status: healthReadinessBlocked ? 'critical' : 'ok',
+        detail: healthReadinessBlocked
+          ? 'No approved Sales Audit rule release is loaded; audit and Store Day re-total actions are unavailable'
+          : 'An approved Sales Audit rule release is in use',
+      },
+      {
+        name: 'Daily batch',
+        status: 'ok',
+        detail: 'Last succeeded 1 hour ago; data through 2026-12-11',
+        value: 'fresh',
+      },
+      { name: 'Data feeds', status: 'ok', detail: 'Every feed has sent data recently', value: 0 },
+      {
+        name: 'Quarantined records',
+        status: 'ok',
+        detail: 'Nothing set aside in the last 24 hours',
+        value: 0,
+      },
+      {
+        name: 'Reconciliation backlog',
+        status: 'ok',
+        detail: 'No transaction is waiting more than two days to be matched',
+        value: 0,
+      },
+      {
+        name: 'Out-of-date totals',
+        status: 'ok',
+        detail: "Every store day's totals are current",
+        value: 0,
+      },
+      {
+        name: 'Cases past their due time',
+        status: 'ok',
+        detail: 'No open case is overdue',
+        value: 0,
+      },
+      { name: 'Failed exports', status: 'ok', detail: 'No export has failed', value: 0 },
+      {
+        name: 'Unacknowledged exports',
+        status: 'ok',
+        detail: 'Every sent export has been acknowledged or is recent',
+        value: 0,
+      },
+      {
+        name: 'Audit job queue',
+        status: auditWorkersMissing ? 'warning' : 'ok',
+        detail: auditWorkersMissing
+          ? 'The oldest waiting job has waited 300 minutes'
+          : 'Audit jobs are being picked up',
+        value: auditWorkersMissing ? 18000 : 0,
+      },
+      {
+        name: 'Audit workers',
+        status: auditWorkersMissing ? 'warning' : 'ok',
+        detail: auditWorkersMissing
+          ? '1 waiting job(s) have no active audit worker'
+          : '1 worker(s) active',
+        value: auditWorkersMissing ? 0 : 1,
+      },
+      {
+        name: 'Database partitions',
+        status: 'ok',
+        detail: 'Monthly partitions exist for the next 3 months',
+        value: 0,
+      },
+      { name: 'Failed audit jobs', status: 'ok', detail: 'No audit job has failed', value: 0 },
+    ];
+    return {
+      status: healthReadinessBlocked ? 'critical' : auditWorkersMissing ? 'warning' : 'ok',
+      checked_at: new Date().toISOString(),
+      checks,
+    };
+  }
+  if (p === '/api/diagnostics/audit-jobs')
+    return {
+      default_partition_rows: {},
+      missing_partitions: [],
+      queue_by_kind: auditWorkersMissing ? { audit: 1 } : {},
+      oldest_pending_seconds: auditWorkersMissing ? 18000 : null,
+      running: 0,
+      workers_alive: auditWorkersMissing ? 0 : 1,
+      failed: 0,
+      found_by_sweep: 0,
+      degraded_reasons: auditWorkersMissing ? ['audit_queue_stalled', 'audit_workers_missing'] : [],
+      latency: [],
+      targets: { fast_minutes: 60, all_minutes: 120, share_fast: 0.95 },
+      checked_at: new Date().toISOString(),
+    };
   if (p === '/api/diagnostics/activity')
     return { window: { events: 0 }, by_actor: [], by_type: [], sensitive: [] };
   if (p === '/api/diagnostics/feeds')
@@ -5023,7 +5682,7 @@ function mockResponse(url) {
           cannot: ['Change data', 'Approve or execute actions'],
           model: null,
           tools: [],
-          mode_note: 'LLM agent off. Evidence completeness is checked by rules.',
+          mode_note: 'AI review is off. Evidence completeness checks still run by rules.',
           limits: { max_turns: 6, max_output_tokens: 1200 },
           events_total: 0,
           events_24h: 0,
@@ -5034,8 +5693,8 @@ function mockResponse(url) {
           name: 'Policy Engine',
           kind: 'Rules',
           enabled: true,
-          role: 'Checks whether a recommendation needs evidence, a person, or is permitted.',
-          can: ['Require evidence or human review', 'Return a bounded permission decision'],
+          role: 'Checks source readiness, human approval, and whether policy permits a recommendation.',
+          can: ['Mark Awaiting Source Data', 'Require Human', 'Permit by policy'],
           cannot: ['Act on its own result'],
           model: null,
           tools: [],
@@ -5167,6 +5826,88 @@ function mockResponse(url) {
       learned_rules: { applied: 3, decided: 2, accepted: 2, acceptance: 1 },
       findings: { hypotheses: 5, supported: 4, supported_with_citations: 4, citation_rate: 1 },
     };
+  if (p === '/api/agent/observability' && process.env.UI_AUDIT_AGENT_RATE_LIMIT_GUIDANCE === '1') {
+    const run = (id, caseNumber, terminalReason) => ({
+      id,
+      at: '2026-12-12T10:00:00Z',
+      case_id: demoCaseId,
+      case_number: caseNumber,
+      agent: 'investigation-agent',
+      run_source: 'automatic_batch',
+      model: 'claude-sonnet-5-5',
+      via: 'messages-api',
+      ok: false,
+      turns: 2,
+      tool_calls: 2,
+      failed_tool_calls: 1,
+      input_tokens: 20,
+      output_tokens: 5,
+      cost_usd: 0.01,
+      terminal_reason: terminalReason,
+      prompt_versions: {},
+    });
+    return {
+      days: 14,
+      totals: {
+        runs: 4,
+        failed: 2,
+        input_tokens: 80,
+        output_tokens: 20,
+        cost_usd: 0.04,
+        tool_calls: 8,
+        failed_tool_calls: 2,
+        success_rate: 0.5,
+      },
+      by_day: [
+        {
+          date: '2026-12-12',
+          runs: 4,
+          failed: 2,
+          input_tokens: 80,
+          output_tokens: 20,
+          cost_usd: 0.04,
+          tool_calls: 8,
+          failed_tool_calls: 2,
+        },
+      ],
+      by_agent: [
+        {
+          agent: 'investigation-agent',
+          runs: 4,
+          failed: 2,
+          input_tokens: 80,
+          output_tokens: 20,
+          cost_usd: 0.04,
+          tool_calls: 8,
+          failed_tool_calls: 2,
+        },
+      ],
+      by_model: [
+        {
+          model: 'claude-sonnet-5-5',
+          runs: 4,
+          failed: 2,
+          input_tokens: 80,
+          output_tokens: 20,
+          cost_usd: 0.04,
+          tool_calls: 8,
+          failed_tool_calls: 2,
+        },
+      ],
+      tools: [{ tool: 'list_transactions', calls: 8, failed: 2 }],
+      failure_reasons: [
+        { reason: 'provider_rate_limit', count: 1 },
+        { reason: 'turn_limit', count: 1 },
+      ],
+      recent: [
+        run('ui-audit-rate-limit-run', 'CASE-RATE-LIMIT', 'provider_rate_limit'),
+        run('ui-audit-turn-limit-run', 'CASE-TURN-LIMIT', 'turn_limit'),
+      ],
+      recent_offset: 0,
+      recent_limit: 30,
+      recent_has_more: false,
+    };
+  }
   if (p === '/api/agent/observability' && process.env.UI_AUDIT_VERIFY_AGENT_RUN_HISTORY) {
     const offset = Number(requestUrl.searchParams.get('offset') || 0);
     const run = (id, caseNumber) => ({
@@ -5197,7 +5938,17 @@ function mockResponse(url) {
         tool_calls: 4,
         success_rate: 1,
       },
-      by_day: [],
+      by_day: [
+        {
+          date: '2026-12-05',
+          runs: 2,
+          failed: 0,
+          input_tokens: 20,
+          output_tokens: 10,
+          cost_usd: 0.02,
+          tool_calls: 4,
+        },
+      ],
       by_agent: [
         {
           agent: 'investigation-agent',
@@ -5220,7 +5971,10 @@ function mockResponse(url) {
           tool_calls: 4,
         },
       ],
-      tools: [],
+      tools: [
+        { tool: 'list_transactions', calls: 2, failed: 0 },
+        { tool: 'lookup_item_catalog', calls: 2, failed: 0 },
+      ],
       failure_reasons: [],
       recent: [
         offset === 0
@@ -5328,7 +6082,7 @@ function mockResponse(url) {
         { tool: 'list_transactions', calls: 1 },
         { tool: 'lookup_item_catalog', calls: 1 },
       ],
-      failure_reasons: [{ reason: 'max_turns', count: 1 }],
+      failure_reasons: [{ reason: 'investigation_runtime_error', count: 1 }],
       recent: [
         {
           id: 'ui-audit-agent-turn-limit',
@@ -5345,7 +6099,7 @@ function mockResponse(url) {
           output_tokens: 0,
           usage_recorded: false,
           cost_usd: null,
-          terminal_reason: 'max_turns',
+          terminal_reason: null,
           prompt_versions: { investigator_system: 2 },
         },
       ],
@@ -5369,14 +6123,17 @@ function mockResponse(url) {
       output_tokens: 0,
       usage_recorded: false,
       cost_usd: null,
-      terminal_reason: 'max_turns',
+      terminal_reason: null,
       prompt_versions: { investigator_system: 2 },
       summary: null,
       hypotheses: [],
       missing_evidence: [],
       error: 'ResultMessage',
-      failure_code: 'turn_limit',
-      failure_summary: 'Agent reached its turn limit before submitting findings.',
+      failure_code: 'investigation_runtime_error',
+      failure_phase: 'initial_investigation',
+      failure_type: 'IntegrityError',
+      failure_summary:
+        'Automatic investigation stopped before returning findings. The case remains open for review.',
       tool_trace: [
         {
           provider: 'claude-agent-sdk',
@@ -5509,7 +6266,7 @@ function mockResponse(url) {
           cited_ids: ['POS-RECEIPT-44', 'catalog-snapshot-7'],
         },
       ],
-      missing_evidence: [],
+      missing_evidence: ['Complete POS receipt payload'],
       tool_trace: [
         {
           provider: 'messages-api',
@@ -5677,6 +6434,7 @@ function mockResponse(url) {
           ? 'Reopened'
           : closureApproved ||
               automatedCloseFixture ||
+              process.env.UI_AUDIT_MISSING_TENDER_LIFECYCLE ||
               ((process.env.UI_AUDIT_REOPEN_FLOW ||
                 process.env.UI_AUDIT_PRODUCT_SETUP_LIFECYCLE ||
                 process.env.UI_AUDIT_FULL_PRODUCT_LIFECYCLE) &&
@@ -5700,7 +6458,9 @@ function mockResponse(url) {
               missing_register_ids: ['R1'],
             },
           },
-          source_boundary: { ready: false, detail: 'Awaiting POS Day Close' },
+          source_boundary: process.env.UI_AUDIT_MISSING_TENDER_LIFECYCLE
+            ? { ready: true, detail: 'POS Day Close event received' }
+            : { ready: false, detail: 'Awaiting POS Day Close' },
           audit: {
             state: isUnknownProductScenario ? 'Needs review' : 'Clean',
             audit_status: isUnknownProductScenario ? 'Unaudited' : 'Audited',
@@ -5712,8 +6472,8 @@ function mockResponse(url) {
             detail: isUnknownProductScenario ? '1 product code needs review' : 'No open findings',
           },
           export: { state: 'Not exported', records: 0, pending: 0, acknowledged: 0 },
-          ready_to_close: false,
-          operational_close_ready: false,
+          ready_to_close: Boolean(process.env.UI_AUDIT_MISSING_TENDER_LIFECYCLE),
+          operational_close_ready: Boolean(process.env.UI_AUDIT_MISSING_TENDER_LIFECYCLE),
         },
       },
     ];
@@ -5778,6 +6538,15 @@ function mockResponse(url) {
   if (/\/sequence-gaps$/.test(p) && process.env.UI_AUDIT_SEQUENCE_GAP_FLOW) {
     const dismissed = sequenceGapDecision?.decision === 'dismiss';
     return {
+      summary: {
+        active_gaps: dismissed ? 0 : 1,
+        dismissed_gaps: dismissed ? 1 : 0,
+        total_gaps: 1,
+        observed_registers: 1,
+        observed_numbers: 2,
+        checked_registers: 1,
+        uncheckable_registers: 0,
+      },
       registers: [
         {
           register_id: 'R1',
@@ -5799,7 +6568,19 @@ function mockResponse(url) {
     };
   }
   if (/\/sequence-gaps$/.test(p))
-    return { registers: [], pagination: { page: 1, page_size: 100, total: 0, pages: 1 } };
+    return {
+      summary: {
+        active_gaps: 0,
+        dismissed_gaps: 0,
+        total_gaps: 0,
+        observed_registers: 0,
+        observed_numbers: 0,
+        checked_registers: 0,
+        uncheckable_registers: 0,
+      },
+      registers: [],
+      pagination: { page: 1, page_size: 100, total: 0, pages: 1 },
+    };
   if (/\/io-log$/.test(p))
     return {
       controls: demoControlRecords.map((record) => {
@@ -5832,7 +6613,7 @@ function mockResponse(url) {
       : endDate;
     const auditStatus = process.env.UI_AUDIT_SIGNOFF
       ? 'Audited'
-      : selectedSource?.exceptions?.length
+      : demoTransactionCount === 0 || selectedSource?.exceptions?.length
         ? 'Unaudited'
         : 'Totaled';
     const item = {
@@ -6078,27 +6859,33 @@ function mockResponse(url) {
         id: 'demo-day',
         store_id: demoStoreId,
         business_date: '2026-10-01',
-        status: storeDayAgentTraceFlow
-          ? 'Auditing'
-          : dayReopened
-            ? 'Reopened'
-            : closureApproved ||
-                automatedCloseFixture ||
-                ((process.env.UI_AUDIT_REOPEN_FLOW ||
-                  process.env.UI_AUDIT_PRODUCT_SETUP_LIFECYCLE ||
-                  process.env.UI_AUDIT_FULL_PRODUCT_LIFECYCLE) &&
-                  !process.env.UI_AUDIT_CLOSURE_APPROVAL)
-              ? 'Closed'
-              : 'Open',
+        status: storeDayAuditFailedAudit
+          ? 'Closed'
+          : storeDayAgentTraceFlow
+            ? 'Auditing'
+            : dayReopened
+              ? 'Reopened'
+              : closureApproved ||
+                  automatedCloseFixture ||
+                  process.env.UI_AUDIT_MISSING_TENDER_LIFECYCLE ||
+                  ((process.env.UI_AUDIT_REOPEN_FLOW ||
+                    process.env.UI_AUDIT_PRODUCT_SETUP_LIFECYCLE ||
+                    process.env.UI_AUDIT_FULL_PRODUCT_LIFECYCLE ||
+                    process.env.UI_AUDIT_TAX_CORRECTION_FLOW) &&
+                    !process.env.UI_AUDIT_CLOSURE_APPROVAL)
+                ? 'Closed'
+                : 'Open',
         audit_version: reportedAuditVersion,
         totals_stale:
-          Boolean(
+          storeDayAuditFailedAudit ||
+          (Boolean(
             process.env.UI_AUDIT_RETOTAL_FLOW ||
             process.env.UI_AUDIT_MISSING_TENDER_LIFECYCLE ||
             process.env.UI_AUDIT_PRODUCT_SETUP_LIFECYCLE ||
             process.env.UI_AUDIT_FULL_PRODUCT_LIFECYCLE ||
             (process.env.UI_AUDIT_TAX_CORRECTION_FLOW && taxCorrectionApproved)
-          ) && !retotalCompleted,
+          ) &&
+            !retotalCompleted),
       },
       selected_version: selectedAuditVersion,
       versions:
@@ -6331,29 +7118,32 @@ function mockResponse(url) {
           ? {
               state: 'Complete',
               transactions: 5,
-              detail: 'All five POS transactions were received.',
+              detail: 'All five POS transactions match the $100.00 control total.',
             }
           : {
               state: demoIngestState,
               transactions: demoTransactionCount,
               detail: demoIngestDetail,
             },
-        source_boundary: storeDayAgentTraceFlow
-          ? { ready: false, detail: 'Missing POS Day Close from register R2' }
-          : demoSourceBoundaryReady
-            ? { ready: true, detail: 'POS Day Close event received' }
-            : { ready: false, detail: 'Awaiting source close event' },
-        audit: storeDayAgentTraceFlow
+        source_boundary: process.env.UI_AUDIT_MISSING_TENDER_LIFECYCLE
+          ? { ready: true, detail: 'POS Day Close event received' }
+          : storeDayAgentTraceFlow
+            ? { ready: false, detail: 'Missing POS Day Close from register R2' }
+            : demoSourceBoundaryReady
+              ? { ready: true, detail: 'POS Day Close event received' }
+              : { ready: false, detail: 'Awaiting source close event' },
+        audit: storeDayAuditFailedAudit
           ? {
-              state: 'Clean',
-              audit_status: 'Totaled',
-              overall_status: 'Sales Audit In Progress',
-              open_cases: 0,
+              state: 'Needs review',
+              audit_status: 'Audit Failed',
+              audit_failed: true,
+              overall_status: 'Audit Failed',
+              open_cases: 1,
               unexplained_variances: 0,
-              audited: false,
-              detail: 'Configured total rules passed; source data is not confirmed complete.',
+              detail:
+                'An audit job failed; Audit job failed (AuditRulesUnavailable); 1 open case(s)',
             }
-          : process.env.UI_AUDIT_SIGNOFF
+          : storeDayAgentTraceFlow
             ? {
                 state: 'Clean',
                 audit_status: 'Audited',
@@ -6363,47 +7153,63 @@ function mockResponse(url) {
                 audited: true,
                 detail: 'No open errors or unexplained variances',
               }
-            : process.env.UI_AUDIT_MIXED_CURRENCY
+            : process.env.UI_AUDIT_SIGNOFF
               ? {
-                  state: 'Needs review',
-                  open_cases: 2,
-                  unexplained_variances: 2,
-                  detail: '2 variances need an explanation',
+                  state: 'Clean',
+                  audit_status: 'Audited',
+                  overall_status: 'Sales Audit Complete',
+                  open_cases: 0,
+                  unexplained_variances: 0,
+                  audited: true,
+                  detail: 'No open errors or unexplained variances',
                 }
-              : isExactDuplicateResolvedDemo
+              : process.env.UI_AUDIT_MIXED_CURRENCY
                 ? {
-                    state: 'Clean',
-                    audit_status: 'Audited',
-                    overall_status: 'Sales Audit Complete',
-                    open_cases: 0,
-                    unexplained_variances: 0,
-                    detail:
-                      'Exact duplicate copy excluded; retained sale is included in current totals',
+                    state: 'Needs review',
+                    open_cases: 2,
+                    unexplained_variances: 2,
+                    detail: '2 variances need an explanation',
                   }
-                : selectedSource?.exceptions?.length
+                : isExactDuplicateResolvedDemo
                   ? {
-                      state: 'Needs review',
-                      audit_status: 'Unaudited',
-                      overall_status: 'Sales Audit In Progress',
-                      open_cases: selectedSource.exceptions.length,
-                      unexplained_variances: 0,
-                      detail: isUnknownProductScenario
-                        ? '1 product code needs review'
-                        : selectedSource.exceptions.length === 1
-                          ? '1 case needs review'
-                          : `${selectedSource.exceptions.length} cases need review`,
-                    }
-                  : {
                       state: 'Clean',
+                      audit_status: 'Audited',
+                      overall_status: 'Sales Audit Complete',
                       open_cases: 0,
                       unexplained_variances: 0,
-                      detail: 'No open findings',
-                    },
+                      detail:
+                        'Exact duplicate copy excluded; retained sale is included in current totals',
+                    }
+                  : selectedSource?.exceptions?.length
+                    ? {
+                        state: 'Needs review',
+                        audit_status: 'Unaudited',
+                        overall_status: 'Sales Audit In Progress',
+                        open_cases: selectedSource.exceptions.length,
+                        unexplained_variances: 0,
+                        detail: isUnknownProductScenario
+                          ? '1 product code needs review'
+                          : selectedSource.exceptions.length === 1
+                            ? '1 case needs review'
+                            : `${selectedSource.exceptions.length} cases need review`,
+                      }
+                    : {
+                        state: 'Clean',
+                        open_cases: 0,
+                        unexplained_variances: 0,
+                        detail: 'No open findings',
+                      },
         export: { state: 'Not exported', records: 0, pending: 0, acknowledged: 0 },
         ready_to_close:
-          process.env.UI_AUDIT_CLOSE_READY === '1' && !closureApproved && !automatedCloseFixture,
+          (process.env.UI_AUDIT_CLOSE_READY === '1' ||
+            Boolean(process.env.UI_AUDIT_MISSING_TENDER_LIFECYCLE)) &&
+          !closureApproved &&
+          !automatedCloseFixture,
         operational_close_ready:
-          process.env.UI_AUDIT_CLOSE_READY === '1' && !closureApproved && !automatedCloseFixture,
+          (process.env.UI_AUDIT_CLOSE_READY === '1' ||
+            Boolean(process.env.UI_AUDIT_MISSING_TENDER_LIFECYCLE)) &&
+          !closureApproved &&
+          !automatedCloseFixture,
       },
       data_quality: storeDayAgentTraceFlow
         ? {
@@ -6447,59 +7253,81 @@ function mockResponse(url) {
   }
   if (p === '/api/total-history') {
     const query = new URL(url).searchParams;
-    const historyTotals = totalAuditTrailFlow
-      ? [
-          {
-            name: 'Sales',
-            level: 'Store',
-            calculated: '100.00',
-            declared: '100.00',
-            variance: '0.00',
-            previous_amount: '90.00',
-            change_amount: '10.00',
-            currency: 'USD',
-            audit_version: 2,
-            definition_revision: 3,
-            previous_definition_revision: 2,
-            recalculated_by: 'Finance Reviewer',
-            recalculated_at: '2026-10-01T10:00:01Z',
-            recalculation_reason: 'Late source feed was applied',
-          },
-        ]
-      : process.env.UI_AUDIT_RETOTAL_FLOW && retotalCompleted
+    const historyTotals =
+      process.env.UI_AUDIT_ONE_SOURCE_TOTAL === '1'
         ? [
             {
-              name: 'Sales',
+              name: 'POS Control Declared',
               level: 'Store',
-              calculated: '20.00',
-              declared: '20.00',
-              variance: '0.00',
-              previous_amount: '18.00',
-              change_amount: '2.00',
-              currency: demoCurrency,
+              calculated: '0.00',
+              declared: '100.00',
+              variance: null,
+              comparison_status: 'MISSING_CALCULATED',
+              currency: 'USD',
             },
             {
-              name: 'CASH',
+              name: 'Net Sales',
               level: 'Store',
-              calculated: '8.00',
-              declared: '8.00',
-              variance: '0.00',
-              previous_amount: '8.00',
-              change_amount: '0.00',
-              currency: demoCurrency,
-            },
-            {
-              name: 'CARD',
-              level: 'Store',
-              calculated: '12.00',
-              declared: '12.00',
-              variance: '0.00',
-              previous_amount: '10.00',
-              change_amount: '2.00',
-              currency: demoCurrency,
+              calculated: '100.00',
+              declared: null,
+              variance: null,
+              comparison_status: 'MISSING_DECLARED',
+              currency: 'USD',
             },
           ]
-        : selectedSource?.store_day_totals || [];
+        : totalAuditTrailFlow
+          ? [
+              {
+                name: 'Sales',
+                level: 'Store',
+                calculated: '100.00',
+                declared: '100.00',
+                variance: '0.00',
+                previous_amount: '90.00',
+                change_amount: '10.00',
+                currency: 'USD',
+                audit_version: 2,
+                definition_revision: missingDefinitionRevisionFlow ? null : 3,
+                previous_definition_revision: 2,
+                recalculated_by: 'Finance Reviewer',
+                recalculated_at: '2026-10-01T10:00:01Z',
+                recalculation_reason: 'Late source feed was applied',
+              },
+            ]
+          : process.env.UI_AUDIT_RETOTAL_FLOW && retotalCompleted
+            ? [
+                {
+                  name: 'Sales',
+                  level: 'Store',
+                  calculated: '20.00',
+                  declared: '20.00',
+                  variance: '0.00',
+                  previous_amount: '18.00',
+                  change_amount: '2.00',
+                  currency: demoCurrency,
+                },
+                {
+                  name: 'CASH',
+                  level: 'Store',
+                  calculated: '8.00',
+                  declared: '8.00',
+                  variance: '0.00',
+                  previous_amount: '8.00',
+                  change_amount: '0.00',
+                  currency: demoCurrency,
+                },
+                {
+                  name: 'CARD',
+                  level: 'Store',
+                  calculated: '12.00',
+                  declared: '12.00',
+                  variance: '0.00',
+                  previous_amount: '10.00',
+                  change_amount: '2.00',
+                  currency: demoCurrency,
+                },
+              ]
+            : selectedSource?.store_day_totals || [];
     const rows = historyTotals.map((total) => {
       const version = retotalCompleted
         ? currentDemoAuditVersion()
@@ -6518,11 +7346,21 @@ function mockResponse(url) {
         currency: total.currency || demoCurrency,
         calculated_amount: total.calculated,
         declared_amount: total.declared ?? null,
-        variance_amount: total.variance ?? null,
-        comparison_status: total.comparison_status ?? null,
+        variance_amount:
+          process.env.UI_AUDIT_TOTAL_HISTORY_MISSING_SOURCE === '1'
+            ? null
+            : (total.variance ?? null),
+        comparison_status:
+          process.env.UI_AUDIT_TOTAL_HISTORY_MISSING_SOURCE === '1'
+            ? 'MISSING_CALCULATED'
+            : (total.comparison_status ?? null),
         previous_amount: total.previous_amount ?? null,
-        change_amount: total.change_amount ?? null,
-        definition_revision: total.definition_revision || 1,
+        change_amount:
+          process.env.UI_AUDIT_TOTAL_HISTORY_MISSING_SOURCE === '1'
+            ? null
+            : (total.change_amount ?? null),
+        definition_revision:
+          total.definition_revision === undefined ? 1 : total.definition_revision,
         previous_definition_revision: total.previous_definition_revision ?? null,
         created_at:
           total.created_at ||
@@ -6654,7 +7492,7 @@ function mockResponse(url) {
           ],
           payment_reference: transaction.payment_reference || null,
           amount: transaction.amount,
-          currency: transaction.currency,
+          currency: currencyOverride || transaction.currency,
           reconciliation_status:
             process.env.UI_AUDIT_BALANCED_SPLIT_TENDER ||
             returnLineageFixture ||
@@ -6737,7 +7575,8 @@ function mockResponse(url) {
     };
   }
   if (
-    (process.env.UI_AUDIT_CASE_ID ||
+    (process.env.UI_AUDIT_AGENT_PROPOSALS ||
+      process.env.UI_AUDIT_CASE_ID ||
       process.env.UI_AUDIT_BALANCED_SPLIT_TENDER ||
       tenderAmountCorrectionFlow ||
       returnLineageFixture ||
@@ -6780,7 +7619,8 @@ function mockResponse(url) {
   if (/^\/api\/transactions\/[^/]+\/audit-trail$/.test(p))
     return { items: [], total: 0, page: 1, page_size: 25, pages: 0 };
   if (
-    (process.env.UI_AUDIT_CASE_ID ||
+    (process.env.UI_AUDIT_AGENT_PROPOSALS ||
+      process.env.UI_AUDIT_CASE_ID ||
       process.env.UI_AUDIT_BALANCED_SPLIT_TENDER ||
       tenderAmountCorrectionFlow ||
       returnLineageFixture ||
@@ -6896,8 +7736,10 @@ function mockResponse(url) {
       store_id: demoStoreId,
       store_day_status:
         process.env.UI_AUDIT_REAUDIT_UNCHANGED ||
+        process.env.UI_AUDIT_MISSING_TENDER_LIFECYCLE ||
         process.env.UI_AUDIT_PRODUCT_SETUP_LIFECYCLE ||
-        process.env.UI_AUDIT_FULL_PRODUCT_LIFECYCLE
+        process.env.UI_AUDIT_FULL_PRODUCT_LIFECYCLE ||
+        process.env.UI_AUDIT_TAX_CORRECTION_FLOW
           ? dayReopened
             ? 'Reopened'
             : 'Closed'
@@ -6931,7 +7773,7 @@ function mockResponse(url) {
         loyaltyRedemptionFixture ||
         process.env.UI_AUDIT_BALANCED_SPLIT_TENDER ||
         transactionRegisterFlow ||
-        (returnLineageFixture && !returnReferenceRequired)
+        (returnLineageFixture && !returnReferenceRequired && !returnWithoutLocatedSale)
           ? []
           : returnReferenceRequired
             ? [
@@ -6943,49 +7785,59 @@ function mockResponse(url) {
                   link: 'raised from this transaction',
                 },
               ]
-            : process.env.UI_AUDIT_TRANSACTION_CASE_CONTEXT === '1'
+            : returnWithoutLocatedSale
               ? [
                   {
                     id: demoCaseId,
-                    case_number: selectedActivity?.case_number || 'DEMO-CASE',
-                    case_type: 'Product not found',
+                    case_number: 'DEMO-RETURN-LINK-001',
+                    case_type: 'Return sale link unresolved',
                     status: 'Open',
                     link: 'raised from this transaction',
                   },
-                  ...Array.from({ length: 15 }, (_, index) => ({
-                    id: `${demoCaseId}-day-${index + 1}`,
-                    case_number: `DEMO-DAY-${String(index + 1).padStart(3, '0')}`,
-                    case_type: 'Store Day audit finding',
-                    status: index % 2 ? 'Resolved' : 'Open',
-                    link: 'same store and day',
-                  })),
                 ]
-              : process.env.UI_AUDIT_MULTI_EXCEPTION_TRANSACTION === '1'
+              : process.env.UI_AUDIT_TRANSACTION_CASE_CONTEXT === '1'
                 ? [
                     {
                       id: demoCaseId,
                       case_number: selectedActivity?.case_number || 'DEMO-CASE',
-                      case_type: displayCaseType,
-                      status: multiExceptionBaseResolved ? 'Resolved' : 'Open',
-                      link: 'raised from this transaction',
-                    },
-                    {
-                      id: `${demoCaseId}-tender`,
-                      case_number: 'DEMO-TENDER-CASE',
-                      case_type: 'Tender not found',
+                      case_type: 'Product not found',
                       status: 'Open',
                       link: 'raised from this transaction',
                     },
+                    ...Array.from({ length: 15 }, (_, index) => ({
+                      id: `${demoCaseId}-day-${index + 1}`,
+                      case_number: `DEMO-DAY-${String(index + 1).padStart(3, '0')}`,
+                      case_type: 'Store Day audit finding',
+                      status: index % 2 ? 'Resolved' : 'Open',
+                      link: 'same store and day',
+                    })),
                   ]
-                : [
-                    {
-                      id: demoCaseId,
-                      case_number: selectedActivity?.case_number || 'DEMO-CASE',
-                      case_type: displayCaseType,
-                      status: 'Open',
-                      link: 'raised from this transaction',
-                    },
-                  ],
+                : process.env.UI_AUDIT_MULTI_EXCEPTION_TRANSACTION === '1'
+                  ? [
+                      {
+                        id: demoCaseId,
+                        case_number: selectedActivity?.case_number || 'DEMO-CASE',
+                        case_type: displayCaseType,
+                        status: multiExceptionBaseResolved ? 'Resolved' : 'Open',
+                        link: 'raised from this transaction',
+                      },
+                      {
+                        id: `${demoCaseId}-tender`,
+                        case_number: 'DEMO-TENDER-CASE',
+                        case_type: 'Tender not found',
+                        status: 'Open',
+                        link: 'raised from this transaction',
+                      },
+                    ]
+                  : [
+                      {
+                        id: demoCaseId,
+                        case_number: selectedActivity?.case_number || 'DEMO-CASE',
+                        case_type: displayCaseType,
+                        status: 'Open',
+                        link: 'raised from this transaction',
+                      },
+                    ],
       cases_truncated: false,
       errors:
         demoTransactionError && process.env.UI_AUDIT_MULTI_EXCEPTION_TRANSACTION === '1'
@@ -7129,7 +7981,11 @@ function mockResponse(url) {
       settlement_date: selectedTransaction.settlement_date || '',
       transaction_subtype: null,
       channel_id: '',
-      quantity: lines.reduce((sum, line) => sum + Number(line.quantity || 0), 0),
+      quantity:
+        selectedTransaction.quantity ??
+        (lines.length > 0
+          ? lines.reduce((sum, line) => sum + Number(line.quantity || 0), 0)
+          : null),
       source_lineage: sourceLineageFor(selectedTransaction),
       disposition: selectedTransaction.source_status,
       paid_out_details: {},
@@ -7218,12 +8074,87 @@ function mockResponse(url) {
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext();
   let apiCalls = [];
-  let assignmentRequest = null;
+  let casePackRetryRequests = 0;
+  let casePackRetryEnabled = false;
+  let failedAuditJobRetryCount = 0;
   let registerCorrectionRequest = null;
   let unauthenticated = false;
   await context.route('**/api/**', (route) => {
     const requestUrl = new URL(route.request().url());
     apiCalls.push(`${route.request().method()} ${requestUrl.pathname}${requestUrl.search}`);
+    if (requestUrl.pathname === '/api/admin/config' && route.request().method() === 'GET') {
+      return route.fulfill({ json: adminConfiguration() });
+    }
+    if (requestUrl.pathname === '/api/admin/config/screens' && route.request().method() === 'PUT') {
+      adminVisibilitySubmission = route.request().postDataJSON();
+      adminHiddenScreens = [...(adminVisibilitySubmission.hidden || [])];
+      return route.fulfill({ json: adminConfiguration() });
+    }
+    if (
+      process.env.UI_AUDIT_CASE_PACK_RETRY === '1' &&
+      route.request().method() === 'GET' &&
+      requestUrl.pathname === `/api/agent/case-pack/${demoCaseId}`
+    ) {
+      casePackRetryRequests += 1;
+      if (!casePackRetryEnabled) {
+        return route.fulfill({
+          status: 503,
+          json: { detail: 'Agent review summary service is temporarily unavailable.' },
+        });
+      }
+      return route.fulfill({
+        json: {
+          rule_checks: [
+            {
+              rule_id: 'sku-not-found',
+              rule_name: 'Product exists in the applied catalog',
+              amount: '10.00',
+              severity: 'High',
+            },
+          ],
+          findings: [{ conclusion: 'Product not found', confidence: 'High' }],
+          recommendation: { disposition: 'Manual Review', confidence: 'High' },
+          evidence: {
+            completeness: 80,
+            open_conflicts: [{ requirement: 'Product master', cause: 'Catalog snapshot missing' }],
+          },
+          learned_rules: [],
+          approval: { mode: 'manual', reasons: ['Evidence is incomplete'] },
+          handled_automatically: false,
+        },
+      });
+    }
+    if (
+      failedAuditQueueFlow &&
+      route.request().method() === 'GET' &&
+      requestUrl.pathname === '/api/audit-jobs/failed'
+    ) {
+      return route.fulfill({
+        json: {
+          items: failedAuditJobRetryCount
+            ? []
+            : [
+                {
+                  id: 'ui-audit-failed-job',
+                  kind: 'audit',
+                  store_id: demoStoreId,
+                  business_date: '2026-10-01',
+                  attempts: 2,
+                  error: 'Audit job failed (RuntimeError)',
+                  failed_at: '2026-10-02T03:00:00Z',
+                },
+              ],
+        },
+      });
+    }
+    if (
+      failedAuditQueueFlow &&
+      route.request().method() === 'POST' &&
+      requestUrl.pathname === '/api/audit-jobs/ui-audit-failed-job/retry'
+    ) {
+      failedAuditJobRetryCount += 1;
+      return route.fulfill({ json: { id: 'ui-audit-failed-job' } });
+    }
     if (
       failedBatchRetryFlow &&
       route.request().method() === 'POST' &&
@@ -7650,8 +8581,10 @@ function mockResponse(url) {
     }
     if (
       (process.env.UI_AUDIT_REOPEN_FLOW ||
+        process.env.UI_AUDIT_MISSING_TENDER_LIFECYCLE ||
         process.env.UI_AUDIT_PRODUCT_SETUP_LIFECYCLE ||
-        process.env.UI_AUDIT_FULL_PRODUCT_LIFECYCLE) &&
+        process.env.UI_AUDIT_FULL_PRODUCT_LIFECYCLE ||
+        process.env.UI_AUDIT_TAX_CORRECTION_FLOW) &&
       route.request().method() === 'POST' &&
       /^\/api\/store-days\/[^/]+\/[^/]+\/reopen$/.test(requestUrl.pathname)
     ) {
@@ -7665,6 +8598,16 @@ function mockResponse(url) {
       route.request().method() === 'POST' &&
       requestUrl.pathname === '/api/decisions'
     ) {
+      if (manualDecisionConfigFailure && manualDecisionConfigFailureCount === 0) {
+        manualDecisionConfigFailureCount += 1;
+        return route.fulfill({
+          status: 503,
+          json: {
+            detail:
+              'Sales Audit configuration is unavailable: Ontology context refresh failed: HTTPStatusError',
+          },
+        });
+      }
       decisionSubmission = route.request().postDataJSON();
       manualReviewStatus = decisionSubmission.decision;
       return route.fulfill({ json: { id: 'ui-audit-decision', status: 'Recorded' } });
@@ -8050,6 +8993,13 @@ function mockResponse(url) {
         message.text().includes('409 (Conflict)');
       const expectedChatFailure =
         chatAssistantFlow && message.text().includes('503 (Service Unavailable)');
+      const expectedCasePackRetryFailure =
+        process.env.UI_AUDIT_CASE_PACK_RETRY === '1' &&
+        message.text().includes('503 (Service Unavailable)');
+      const expectedDecisionConfigurationFailure =
+        manualDecisionConfigFailure &&
+        manualDecisionConfigFailureCount === 1 &&
+        message.text().includes('503 (Service Unavailable)');
       const expectedNextDevPerformanceWarning =
         message.text().includes("Failed to execute 'measure' on 'Performance'") &&
         message.text().includes('cannot have a negative time stamp');
@@ -8060,6 +9010,8 @@ function mockResponse(url) {
         !expectedAssigneeLookup503 &&
         !expectedCorrectedDetail409 &&
         !expectedChatFailure &&
+        !expectedCasePackRetryFailure &&
+        !expectedDecisionConfigurationFailure &&
         !expectedNextDevPerformanceWarning
       ) {
         pathErrors.push(`console: ${message.text()}`);
@@ -8182,7 +9134,140 @@ function mockResponse(url) {
             timeout: 5000,
           })
           .catch(() => {});
+        if (
+          process.env.UI_AUDIT_VERIFY_AUDIT_ERROR_AMOUNTS === '1' &&
+          (item.route === `/cases/${demoCaseId}` ||
+            item.route === '/audit-errors' ||
+            item.route.startsWith('/audit-errors/'))
+        ) {
+          const expectedExceptionAmount = new Intl.NumberFormat('en-US', {
+            style: 'currency',
+            currency: demoCurrency,
+          }).format(Number(demoExceptionAmount));
+          if (item.route === `/cases/${demoCaseId}`) {
+            await page.getByText(expectedExceptionAmount, { exact: true }).first().waitFor();
+          } else if (item.route === '/audit-errors') {
+            const errorRow = page.getByRole('row').filter({ hasText: 'Product not found' });
+            await errorRow.getByText(expectedExceptionAmount, { exact: true }).waitFor();
+          } else {
+            const openAmountTile = page.locator('.cc-kpi').filter({ hasText: 'Open amount' });
+            await openAmountTile.getByText(expectedExceptionAmount, { exact: true }).waitFor();
+          }
+        }
+        if (item.route === '/diagnostics/health') {
+          if (healthReadinessBlocked || auditWorkersMissing) {
+            const approvedRulesRow = page.getByRole('row', { name: /Approved audit rules/ });
+            if (healthReadinessBlocked) {
+              await approvedRulesRow
+                .getByRole('link', { name: 'Refresh approved policy' })
+                .waitFor();
+              if (
+                (await approvedRulesRow.getByRole('link').getAttribute('href')) !==
+                '/settings/integrations'
+              )
+                throw new Error('The missing policy release did not link to its owner view');
+            } else {
+              if (await approvedRulesRow.getByRole('link').count())
+                throw new Error('A healthy approved rule release showed a recovery link');
+              if (!(await approvedRulesRow.innerText()).includes('An approved Sales Audit rule'))
+                throw new Error('The isolated worker scenario changed approved rule readiness');
+            }
+            await page
+              .getByText('Jobs are waiting, but no audit worker is active to process them.')
+              .waitFor();
+            for (const checkName of ['Audit job queue', 'Audit workers']) {
+              const checkRow = page.getByRole('row', { name: new RegExp(checkName, 'i') });
+              const auditJobsLink = checkRow.getByRole('link', { name: 'View audit jobs' });
+              await auditJobsLink.waitFor();
+              if ((await auditJobsLink.getAttribute('href')) !== '/diagnostics/health#audit-jobs')
+                throw new Error(`${checkName} did not link to the audit job panel`);
+            }
+            const jobPanel = page.locator('#audit-jobs');
+            const metrics = (await jobPanel.locator('.cc-kpi').allInnerTexts()).map((text) =>
+              text.replace(/\s+/g, ' ').trim()
+            );
+            for (const expected of ['Waiting 1', 'Workers alive 0', 'Oldest waiting 300 min']) {
+              if (!metrics.some((metric) => metric.includes(expected)))
+                throw new Error(`The audit job panel omitted ${expected}: ${metrics.join(' | ')}`);
+            }
+            await page.getByRole('link', { name: 'View audit jobs' }).first().click();
+            await page.waitForFunction(() => window.location.hash === '#audit-jobs');
+            await jobPanel.getByRole('heading', { name: 'Audit jobs' }).waitFor();
+            if (
+              healthReadinessBlocked &&
+              !(await approvedRulesRow.innerText()).includes(
+                'No approved Sales Audit rule release is loaded'
+              )
+            )
+              throw new Error('The readiness view did not explain the missing policy release');
+          } else {
+            await page.getByText('All 16 checks pass.').waitFor();
+            if (await page.getByRole('link', { name: 'View approved rules' }).count())
+              throw new Error('The healthy approved rule release showed a recovery link');
+          }
+        }
+        if (currencyListAudit && ['/cases', '/transactions'].includes(item.route)) {
+          const listTable = page.getByRole('table').first();
+          const dataRow = listTable.getByRole('row').nth(1);
+          await dataRow.waitFor();
+          const rowText = await dataRow.innerText();
+          if (!rowText.includes(currencyOverride || 'CAD'))
+            throw new Error(`${item.route} omitted the ISO currency code from its populated row`);
+          if (item.route === '/transactions') {
+            const currency = page.getByRole('textbox', { name: 'Currency' });
+            if ((await currency.getAttribute('placeholder')) !== 'ISO code')
+              throw new Error('The empty Currency filter still suggests a default currency');
+            await currency.fill(currencyOverride || 'CAD');
+            await page.waitForFunction(
+              (expected) => new URL(window.location.href).searchParams.get('currency') === expected,
+              currencyOverride || 'CAD'
+            );
+            const filteredRequest = () =>
+              apiCalls.some((call) => {
+                if (!call.startsWith('GET /api/transactions?')) return false;
+                const requestUrl = new URL(call.slice(4), BASE);
+                return requestUrl.searchParams.get('currency') === (currencyOverride || 'CAD');
+              });
+            const filterDeadline = Date.now() + 5000;
+            while (!filteredRequest() && Date.now() < filterDeadline) await page.waitForTimeout(50);
+            if (!filteredRequest())
+              throw new Error('Selecting Currency did not send the currency filter to the server');
+            await page
+              .getByText('Select currency to show net', { exact: true })
+              .waitFor({ state: 'hidden' });
+            await page.screenshot({
+              path: path.join(OUTPUT, 'screens', 'transaction-queue-currency-filter_desktop.png'),
+              fullPage: true,
+            });
+            await currency.clear();
+            await page.waitForFunction(
+              () => !new URL(window.location.href).searchParams.has('currency')
+            );
+            await page.getByText('Select currency to show net', { exact: true }).waitFor();
+          }
+        }
         if (multiStoreImportFlow && item.route === '/imports') {
+          const importTabs = page.getByRole('tablist', { name: 'Import sections' });
+          for (const label of ['Voucher lifecycle', 'Promotions', 'Demo tools']) {
+            await importTabs.getByRole('tab', { name: label, exact: true }).waitFor();
+          }
+          const importTabBounds = await importTabs.evaluate((list) => {
+            const listBounds = list.getBoundingClientRect();
+            return [...list.querySelectorAll('[role="tab"]')].map((tab) => {
+              const bounds = tab.getBoundingClientRect();
+              return {
+                label: tab.textContent?.trim(),
+                right: bounds.right,
+                listRight: listBounds.right,
+              };
+            });
+          });
+          const clippedImportTab = importTabBounds.find((tab) => tab.right > tab.listRight + 1);
+          if (clippedImportTab) {
+            throw new Error(
+              `Import section tab is clipped at desktop width: ${clippedImportTab.label}`
+            );
+          }
           await page.getByRole('tab', { name: /Manual upload/ }).click();
           const input = page.getByLabel('CSV file');
           await input.setInputFiles({
@@ -8317,6 +9402,20 @@ function mockResponse(url) {
           await page
             .getByText(/grounded in DEMO-SC-010A574886ABB579 · Product not found/)
             .waitFor({ timeout: 5000 });
+          await page
+            .getByText(/summarize the available evidence, explain what remains unverified/)
+            .waitFor();
+          for (const prompt of [
+            'What does the evidence show?',
+            'What remains unverified?',
+            'What should I do next?',
+          ]) {
+            await page.getByRole('button', { name: prompt, exact: true }).waitFor();
+          }
+          if (await page.getByRole('button', { name: 'Why did this happen?', exact: true }).count())
+            throw new Error(
+              'The assistant prompt implies a cause is established for an inconclusive case'
+            );
           const chatMessage = page.getByRole('textbox', { name: 'Message' });
           await chatMessage.fill('Explain this Product finding and the supported next step.');
           await page.getByRole('button', { name: 'Send' }).click();
@@ -8381,6 +9480,15 @@ function mockResponse(url) {
           await page
             .getByText(/Specialists disagree on POS retransmission/)
             .waitFor({ timeout: 5000 });
+          if (!(await page.getByText('Evidence completeness', { exact: true }).count()))
+            throw new Error('The case summary did not show generic evidence completeness');
+          if (
+            (await page
+              .getByText('Required evidence requests answered', { exact: true })
+              .count()) ||
+            (await page.getByRole('button', { name: /request evidence/i }).count())
+          )
+            throw new Error('The case exposed a removed evidence-request label or action');
           const nextStep = page.getByRole('region', { name: 'Next step' });
           const financeApprove = page.getByRole('button', {
             name: 'Approve manual review',
@@ -8502,10 +9610,25 @@ function mockResponse(url) {
           const historyTable = page.getByRole('table');
           const salesRow = historyTable.getByRole('row').filter({ hasText: 'Sales' });
           await salesRow.getByText('v2 · current').waitFor();
-          await salesRow.getByText('Definition r3 · previously r2').waitFor();
+          if (missingDefinitionRevisionFlow) {
+            await salesRow.getByText('Definition revision not recorded').waitFor();
+            if (await salesRow.getByText('Definition unavailable', { exact: true }).count())
+              throw new Error('Missing definition revision was shown as an unavailable definition');
+          } else {
+            await salesRow.getByText('Definition r3 · previously r2').waitFor();
+          }
           const currentAmountCells = salesRow.getByText('$100.00', { exact: true });
-          if ((await currentAmountCells.count()) !== 2)
-            throw new Error('Expected calculated and declared totals to show the current amount');
+          const expectedCurrentAmountCells =
+            process.env.UI_AUDIT_TOTAL_HISTORY_MISSING_SOURCE === '1' ? 1 : 2;
+          if ((await currentAmountCells.count()) !== expectedCurrentAmountCells)
+            throw new Error(
+              `Expected ${expectedCurrentAmountCells} available current total amount(s)`
+            );
+          if (process.env.UI_AUDIT_TOTAL_HISTORY_MISSING_SOURCE === '1') {
+            await salesRow.getByText('Missing', { exact: true }).waitFor();
+            await salesRow.getByText('Calculated source unavailable', { exact: true }).waitFor();
+            await salesRow.getByText(/Current amount unavailable/).waitFor();
+          }
           await salesRow.getByText('Prior: $90.00', { exact: true }).waitFor();
           await salesRow.getByText('Re-totaled by Finance Reviewer', { exact: false }).waitFor();
           await salesRow
@@ -8521,7 +9644,9 @@ function mockResponse(url) {
             path: path.join(
               OUTPUT,
               'screens',
-              'total-audit-trail-definition-provenance-desktop.png'
+              process.env.UI_AUDIT_TOTAL_HISTORY_MISSING_SOURCE === '1'
+                ? 'total-audit-trail-provenance-with-missing-source_desktop.png'
+                : 'total-audit-trail-definition-provenance-desktop.png'
             ),
             fullPage: true,
           });
@@ -8654,21 +9779,117 @@ function mockResponse(url) {
             'Recommendation',
             'Confidence',
             'Grounded finding',
-            'Evidence IDs',
-            'Amount',
+            'Cited records',
+            'Financial impact',
           ]) {
             await proposals.getByRole('columnheader', { name: heading, exact: true }).waitFor();
           }
           await proposals.getByText('Timing difference', { exact: true }).waitFor();
           await proposals.getByText(agentProposalFinding, { exact: true }).waitFor();
-          for (const evidenceId of agentProposalEvidenceIds) {
-            await proposals.getByText(evidenceId, { exact: true }).waitFor();
-          }
+          await proposals
+            .getByLabel(`2 cited records: ${agentProposalEvidenceIds.join(', ')}`, { exact: true })
+            .waitFor();
           const evidenceLink = proposals.getByRole('link', {
-            name: /Review evidence/,
+            name: /Open case evidence/,
           });
-          if (!(await evidenceLink.getAttribute('href'))?.endsWith('#records'))
+          const evidenceHref = await evidenceLink.getAttribute('href');
+          if (!evidenceHref?.endsWith('#records'))
             throw new Error('The agent proposal did not link directly to case evidence');
+          if (process.env.UI_AUDIT_SCREENSHOTS !== '0') {
+            await page.screenshot({
+              path: path.join(OUTPUT, 'screens', 'finance-agent-proposal-evidence_desktop.png'),
+              fullPage: true,
+            });
+          }
+          await page.goto(new URL(evidenceHref, BASE).toString(), { waitUntil: 'networkidle' });
+          if (!page.url().endsWith('#records'))
+            throw new Error(`Case evidence opened the wrong destination: ${page.url()}`);
+          const recordsTab = page
+            .locator('.case-tabs button')
+            .filter({ hasText: 'Records & evidence' });
+          await recordsTab.waitFor();
+          if ((await recordsTab.getAttribute('aria-pressed')) !== 'true')
+            throw new Error('Opening case evidence did not select the Records & evidence view');
+          const sourceTable = page.locator('.case-source-table');
+          for (const [index, transaction] of (selectedSource?.transactions || [])
+            .slice(0, 2)
+            .entries()) {
+            const recordId = agentProposalEvidenceIds[index];
+            if (!recordId || recordId !== transaction.source_record_id)
+              throw new Error('The proposal citation does not match the source record fixture');
+            const row = sourceTable.locator('tbody tr').filter({ hasText: recordId });
+            await row.waitFor({ state: 'visible' });
+            await row.getByText(transaction.source, { exact: true }).waitFor();
+            const displayedAmount = Math.abs(Number(transaction.amount)).toFixed(2);
+            await row.getByText(displayedAmount, { exact: false }).waitFor();
+            if (transaction.payment_reference)
+              await row.getByText(transaction.payment_reference, { exact: true }).waitFor();
+            if (transaction.source === 'Processor') {
+              const settlementDate = transaction.source_payload?.next_cycle_settlement_at?.slice(
+                0,
+                10
+              );
+              if (settlementDate) await row.getByText(settlementDate, { exact: false }).waitFor();
+            }
+          }
+          if ((await sourceTable.locator('tbody tr').count()) < 2)
+            throw new Error('The proposal evidence view omitted one of its cited source records');
+          const processorTransaction = selectedSource?.transactions?.find(
+            (transaction) => transaction.source === 'Processor'
+          );
+          if (!processorTransaction?.source_payload) {
+            throw new Error('The proposal fixture omitted the cited Processor source payload');
+          }
+          const processorHref = `/transactions/${encodeURIComponent(processorTransaction.transaction_id)}#source-record`;
+          const processorLink = sourceTable.getByRole('link', {
+            name: `Open source transaction ${processorTransaction.source_record_id}`,
+          });
+          if ((await processorLink.getAttribute('href')) !== processorHref) {
+            throw new Error('The Processor source row did not link to its transaction record');
+          }
+          if (process.env.UI_AUDIT_SCREENSHOTS !== '0') {
+            await page.screenshot({
+              path: path.join(
+                OUTPUT,
+                'screens',
+                'finance-agent-proposal-case-evidence_desktop.png'
+              ),
+              fullPage: true,
+            });
+          }
+          await page.goto(new URL(processorHref, BASE).toString(), { waitUntil: 'networkidle' });
+          const transactionSource = page.locator('#transaction-source-record');
+          await transactionSource.waitFor({ state: 'visible' });
+          await transactionSource
+            .getByText(processorTransaction.source_record_id, { exact: true })
+            .waitFor();
+          await transactionSource.getByText('Processed', { exact: true }).waitFor();
+          await page.getByRole('button', { name: 'View original payload' }).click();
+          const sourcePayload = page.getByRole('dialog', { name: 'Original payload as received' });
+          await sourcePayload.waitFor();
+          for (const field of [
+            'Settled next cycle',
+            'Cutoff at',
+            'Oct 1, 2026, 1:00 PM',
+            'Next cycle settlement at',
+            'Oct 2, 2026, 9:00 AM',
+          ]) {
+            await sourcePayload.getByText(field, { exact: false }).waitFor();
+          }
+          if (process.env.UI_AUDIT_SCREENSHOTS !== '0') {
+            await page.screenshot({
+              path: path.join(
+                OUTPUT,
+                'screens',
+                'finance-agent-proposal-original-source-payload_desktop.png'
+              ),
+              fullPage: true,
+            });
+          }
+          agentProposalFlowExercised = true;
+          await page.goto(new URL('/actions', BASE).toString(), { waitUntil: 'networkidle' });
+          const refreshedProposals = page.getByRole('region', { name: 'Agent-proposed cases' });
+          await refreshedProposals.waitFor();
           await page.getByRole('button', { name: 'Approve 1 shown' }).waitFor();
           if (process.env.UI_AUDIT_SUBMIT_AGENT_PROPOSAL_APPROVAL === '1') {
             await page.getByRole('button', { name: 'Approve 1 shown' }).click();
@@ -8694,6 +9915,16 @@ function mockResponse(url) {
                 `Agent approval submitted unexpected cases: ${JSON.stringify(agentProposalApprovalSubmission)}`
               );
             }
+            if (process.env.UI_AUDIT_SCREENSHOTS !== '0') {
+              await approvalResult.screenshot({
+                path: path.join(
+                  OUTPUT,
+                  'screens',
+                  'finance-agent-proposal-approved-open_desktop.png'
+                ),
+              });
+            }
+            agentProposalApprovalFlowExercised = true;
           }
         }
         if (process.env.UI_AUDIT_VERIFY_COMMAND_CENTER_DATE && item.route === '/') {
@@ -8756,6 +9987,25 @@ function mockResponse(url) {
               .count()
           )
             throw new Error('The event-type filter left a nonmatching audit event visible');
+          await page.getByRole('tab', { name: 'Integrity', exact: true }).click();
+          await page.waitForFunction(() => {
+            const query = new URL(window.location.href).searchParams;
+            return query.get('tab') === 'integrity' && query.get('event_type') === 'CASE_CREATED';
+          });
+          await page.getByRole('tab', { name: 'Events', exact: true }).click();
+          await page.waitForFunction(() => {
+            const query = new URL(window.location.href).searchParams;
+            return query.get('tab') === 'events' && query.get('event_type') === 'CASE_CREATED';
+          });
+          if ((await page.getByLabel('Event type').inputValue()) !== 'CASE_CREATED')
+            throw new Error('The Events filter was not restored after switching audit tabs');
+          if (
+            !apiCalls.some((call) => {
+              if (!call.startsWith('GET /api/audit/page?')) return false;
+              return new URL(call.slice(4), BASE).searchParams.get('event_type') === 'CASE_CREATED';
+            })
+          )
+            throw new Error('Returning to Events did not reload the selected event filter');
           await page.getByRole('button', { name: '7 days', exact: true }).click();
           const exportRequest = page.waitForEvent('download');
           await page.getByRole('button', { name: 'Export filtered CSV', exact: true }).click();
@@ -8886,6 +10136,80 @@ function mockResponse(url) {
             fullPage: true,
           });
         }
+        if (process.env.UI_AUDIT_UNKNOWN_LOOKUP_STATUS === '1' && item.route === '/audit') {
+          await page.getByRole('tab', { name: 'Agent activity' }).click();
+          const agentRun = page
+            .locator('tbody tr.ac-row')
+            .filter({ hasText: 'Investigation agent run' })
+            .first();
+          await agentRun.waitFor({ state: 'visible', timeout: 5000 });
+          await agentRun.click();
+          const toolSteps = page.getByRole('region', { name: 'Agent tool steps' });
+          await toolSteps.waitFor({ timeout: 5000 });
+          await toolSteps.getByText('Status not recorded', { exact: true }).waitFor();
+          if (await toolSteps.getByText('Completed', { exact: true }).count()) {
+            throw new Error('An unknown evidence lookup status was shown as Completed');
+          }
+          await toolSteps
+            .getByRole('note')
+            .filter({
+              hasText:
+                'This saved run is missing lookup inputs, status, or result counts, so a reviewer cannot fully verify its checks.',
+            })
+            .waitFor();
+          await page.screenshot({
+            path: path.join(OUTPUT, 'screens', 'agent-activity-unknown-lookup-status_desktop.png'),
+            fullPage: true,
+          });
+        }
+        if (process.env.UI_AUDIT_REJECTED_CITATION_TRACE === '1' && item.route === '/audit') {
+          await page.getByRole('tab', { name: 'Agent activity' }).click();
+          const agentRun = page
+            .locator('tbody tr.ac-row')
+            .filter({ hasText: 'Investigation agent run' })
+            .first();
+          await agentRun.waitFor({ state: 'visible', timeout: 5000 });
+          await agentRun.click();
+          await page
+            .getByText('The product reference is missing; transaction detail lookup failed.', {
+              exact: true,
+            })
+            .waitFor();
+          const citations = page.locator('.act-citations').filter({ hasText: 'SOURCE-1' }).first();
+          await citations.waitFor();
+          if ((await citations.innerText()).includes('GHOST-9')) {
+            throw new Error('An unreturned citation was shown as evidence supporting the finding');
+          }
+          const rejectedCitation = page.getByRole('note').filter({
+            hasText:
+              'Rejected citations: GHOST-9. These IDs were not returned by the recorded evidence lookups; related claims remain inconclusive.',
+          });
+          await rejectedCitation.waitFor();
+          const toolSteps = page.getByRole('region', { name: 'Agent tool steps' });
+          const productLookup = toolSteps
+            .getByRole('row')
+            .filter({ hasText: 'Product table lookup' });
+          await productLookup.waitFor();
+          if (!(await productLookup.innerText()).includes('Completed · 0 records')) {
+            throw new Error('The Product lookup did not show its completed zero-record result');
+          }
+          const failedLookup = toolSteps
+            .getByRole('row')
+            .filter({ hasText: 'List transaction details' });
+          const failedLookupText = await failedLookup.innerText();
+          if (
+            !failedLookupText.includes('Failed') ||
+            !failedLookupText.includes('No result returned')
+          ) {
+            throw new Error(
+              'The failed transaction lookup did not show that it returned no result'
+            );
+          }
+          await page.screenshot({
+            path: path.join(OUTPUT, 'screens', 'agent-activity-rejected-citation_desktop.png'),
+            fullPage: true,
+          });
+        }
         if (process.env.UI_AUDIT_EXPAND_EVIDENCE_FALLBACK && item.route === '/audit') {
           await page.getByRole('tab', { name: 'Agent activity' }).click();
           const fallbackRow = page
@@ -8917,7 +10241,8 @@ function mockResponse(url) {
           await page.getByRole('tab', { name: 'Agent activity' }).click();
           const attention = page.getByRole('button', { name: /Needs attention/ });
           await attention.waitFor({ state: 'visible', timeout: 5000 });
-          if (!(await attention.innerText()).match(/\b1\b/)) {
+          const attentionCount = Number(await attention.locator('b').innerText());
+          if (!Number.isFinite(attentionCount) || attentionCount < 1) {
             throw new Error(
               `The saved provider failure was omitted from Needs attention: ${await attention.innerText()}`
             );
@@ -8945,10 +10270,14 @@ function mockResponse(url) {
             .filter({ hasText: 'Provider unavailable' })
             .first()
             .waitFor({ state: 'visible', timeout: 5000 });
-          if ((await page.locator('tbody tr.ac-row').count()) !== 1) {
-            throw new Error('Needs attention did not filter to the saved provider failure');
+          if ((await attention.getAttribute('aria-pressed')) !== 'true') {
+            throw new Error('Needs attention did not enable its failure-only filter');
           }
-          await page.locator('tbody tr.ac-row').first().click();
+          await page
+            .locator('tbody tr.ac-row')
+            .filter({ hasText: 'Provider unavailable' })
+            .first()
+            .click();
           await page
             .getByText(
               'Run failed: Agent provider returned a service error (HTTP 503); no findings were returned.',
@@ -8963,6 +10292,40 @@ function mockResponse(url) {
             fullPage: true,
           });
         }
+        if (process.env.UI_AUDIT_CASE_QUEUE_FILTERS === '1' && item.route === '/cases') {
+          const caseNumber = selectedActivity?.case_number || 'DEMO-CASE';
+          await page
+            .getByRole('link', { name: caseNumber, exact: true })
+            .waitFor({ state: 'visible' });
+          const highPriority = page.getByRole('button', { name: 'High', exact: true });
+          await highPriority.click();
+          if ((await highPriority.getAttribute('aria-pressed')) !== 'true')
+            throw new Error('The High priority filter did not become selected');
+          const highPriorityRequest = () =>
+            apiCalls.some((call) => {
+              if (!call.startsWith('GET /api/action-center/cases?')) return false;
+              return new URL(call.slice(4), BASE).searchParams.get('priority') === 'High';
+            });
+          const filterDeadline = Date.now() + 5000;
+          while (!highPriorityRequest() && Date.now() < filterDeadline)
+            await page.waitForTimeout(50);
+          if (!highPriorityRequest())
+            throw new Error('Selecting High priority did not send the filter to the case queue');
+          await page
+            .getByRole('link', { name: caseNumber, exact: true })
+            .waitFor({ state: 'visible' });
+          await page.screenshot({
+            path: path.join(OUTPUT, 'screens', 'case-queue-high-priority-filter_desktop.png'),
+            fullPage: true,
+          });
+          await page.getByRole('button', { name: 'All priorities', exact: true }).click();
+          await page.waitForFunction(
+            () => !new URL(window.location.href).searchParams.has('priority')
+          );
+          await page
+            .getByRole('link', { name: caseNumber, exact: true })
+            .waitFor({ state: 'visible' });
+        }
         if (process.env.UI_AUDIT_OPEN_SAMPLE_CASE && item.route === '/cases') {
           const caseNumber = selectedActivity?.case_number || 'DEMO-CASE';
           const caseLink = page.getByRole('link', { name: caseNumber, exact: true });
@@ -8970,6 +10333,55 @@ function mockResponse(url) {
           await caseLink.click();
           await page.waitForURL(`**/cases/${encodeURIComponent(demoCaseId)}`, { timeout: 5000 });
           await page.getByText(caseNumber, { exact: false }).waitFor({ timeout: 5000 });
+          await page.screenshot({
+            path: path.join(OUTPUT, 'screens', 'case-queue-opened-case_desktop.png'),
+            fullPage: true,
+          });
+          if (process.env.UI_AUDIT_CASE_TO_STORE_DAY === '1') {
+            const businessDate = selectedSource?.business_date || '2026-10-01';
+            const storeDayPath = `/store-days/${encodeURIComponent(demoStoreId)}/${encodeURIComponent(
+              businessDate
+            )}`;
+            const storeDayLink = page.getByRole('link', { name: 'View Store Day', exact: true });
+            if ((await storeDayLink.getAttribute('href')) !== storeDayPath)
+              throw new Error(
+                `Case Store Day link did not preserve Store and date: ${await storeDayLink.getAttribute('href')}`
+              );
+            await storeDayLink.click();
+            await page.waitForURL(`**${storeDayPath}`, { timeout: 5000 });
+            const storeDayHeadingDate = new Intl.DateTimeFormat('en-US', {
+              dateStyle: 'long',
+              timeZone: 'UTC',
+            }).format(new Date(`${businessDate}T00:00:00Z`));
+            await page
+              .getByRole('heading', {
+                name: `${demoStoreId} · ${storeDayHeadingDate}`,
+                exact: false,
+              })
+              .waitFor({ state: 'visible', timeout: 5000 });
+            await page.screenshot({
+              path: path.join(OUTPUT, 'screens', 'case-to-store-day_desktop.png'),
+              fullPage: true,
+            });
+            await page.getByRole('button', { name: 'Review close readiness' }).click();
+            const closureTab = page.getByRole('tab', { name: /Closure/ });
+            await closureTab.waitFor({ state: 'visible' });
+            if ((await closureTab.getAttribute('aria-selected')) !== 'true')
+              throw new Error('Review close readiness did not open the Store Day Closure tab');
+            await page.getByText('Operational close is not ready.', { exact: true }).waitFor({
+              state: 'visible',
+            });
+            if (await page.getByRole('button', { name: 'Request operational close' }).count())
+              throw new Error(
+                'The Store Day offered a close request while readiness blockers remain'
+              );
+            if (await page.getByLabel('Evidence basis').count())
+              throw new Error('The blocked Store Day exposed a close-request evidence form');
+            await page.screenshot({
+              path: path.join(OUTPUT, 'screens', 'case-to-store-day-close-readiness_desktop.png'),
+              fullPage: true,
+            });
+          }
         }
         if (caseSlaAudit && item.route === '/cases') {
           const workload = page.locator('.case-queue-summary');
@@ -8996,7 +10408,7 @@ function mockResponse(url) {
             throw new Error('The at-risk case displayed the overdue SLA state');
           }
         }
-        if (process.env.UI_AUDIT_TAB && item.route.startsWith('/cases/')) {
+        if (process.env.UI_AUDIT_TAB && targetPath.startsWith('/cases/')) {
           const caseTab = page
             .locator('.case-tabs button')
             .filter({ hasText: process.env.UI_AUDIT_TAB });
@@ -9116,6 +10528,80 @@ function mockResponse(url) {
           await stuckRow.getByText(businessDate, { exact: true }).waitFor();
           await stuckRow.getByRole('cell', { name: String(daysOpen), exact: true }).waitFor();
         }
+        if (failedAuditQueueFlow && item.route === '/store-days') {
+          await page.getByRole('tab', { name: /Failed audits/ }).click();
+          const failedJob = page.getByText('Audit job failed (RuntimeError)', { exact: true });
+          await failedJob.waitFor({ state: 'visible' });
+          await page.getByText('2026-10-01', { exact: true }).waitFor({ state: 'visible' });
+          const retryButton = page.getByRole('button', {
+            name: `Retry audit job for ${demoStoreId} on 2026-10-01`,
+          });
+          await retryButton.waitFor({ state: 'visible' });
+          if (await page.getByRole('button', { name: /skip|dismiss/i }).count())
+            throw new Error('The failed audit queue offered to dismiss rather than retry the job');
+          await page.screenshot({
+            path: path.join(OUTPUT, 'screens', 'failed-audit-queue_desktop.png'),
+            fullPage: true,
+          });
+          await retryButton.click();
+          await page
+            .getByText('No audit has failed', { exact: true })
+            .waitFor({ state: 'visible' });
+          const retryCalls = apiCalls.filter(
+            (call) => call === 'POST /api/audit-jobs/ui-audit-failed-job/retry'
+          );
+          if (retryCalls.length !== 1 || failedAuditJobRetryCount !== 1)
+            throw new Error(`Expected one failed-audit retry, observed ${retryCalls.length}`);
+          await page.screenshot({
+            path: path.join(OUTPUT, 'screens', 'failed-audit-queue-recovered_desktop.png'),
+            fullPage: true,
+          });
+        }
+        if (process.env.UI_AUDIT_VERIFY_STORE_DAY_FILTERS === '1' && item.route === '/store-days') {
+          await page.getByRole('button', { name: /More filters/ }).click();
+          for (const label of [
+            'Data status',
+            'Source reconciliation',
+            'Overall audit',
+            'Audit status',
+          ])
+            await page.getByLabel(label).waitFor({ state: 'visible' });
+
+          const auditStatus = page.getByLabel('Audit status');
+          await auditStatus.selectOption('HQ Errors Pending');
+          await page.waitForFunction(() =>
+            [...document.querySelectorAll('label.filter-field')].some(
+              (label) =>
+                label.textContent?.trim().startsWith('Audit status') &&
+                label.querySelector('select')?.value === 'HQ Errors Pending'
+            )
+          );
+          const filterRequest = () =>
+            apiCalls.some((call) => {
+              if (!call.startsWith('GET /api/store-days?')) return false;
+              const requestUrl = new URL(call.slice(4), BASE);
+              return requestUrl.searchParams.get('audit_status') === 'HQ Errors Pending';
+            });
+          const filterDeadline = Date.now() + 5000;
+          while (!filterRequest() && Date.now() < filterDeadline) await page.waitForTimeout(50);
+          if (!filterRequest())
+            throw new Error(
+              'Selecting Audit status did not send the filter to the Store Day queue'
+            );
+          await page.screenshot({
+            path: path.join(OUTPUT, 'screens', 'store-day-queue-filters_desktop.png'),
+            fullPage: true,
+          });
+
+          await page.getByRole('button', { name: 'Clear filters' }).click();
+          await page.waitForFunction(() =>
+            [...document.querySelectorAll('label.filter-field')].some(
+              (label) =>
+                label.textContent?.trim().startsWith('Audit status') &&
+                label.querySelector('select')?.value === ''
+            )
+          );
+        }
         if (process.env.UI_AUDIT_VERIFY_EVIDENCE_PROVENANCE && item.route.startsWith('/cases/')) {
           const recordsTab = page
             .locator('.case-tabs button')
@@ -9201,7 +10687,7 @@ function mockResponse(url) {
         }
         if (process.env.UI_AUDIT_VERIFY_AGENT_GATE) {
           await page
-            .getByText(/Approval is blocked until required source evidence is complete/)
+            .getByText(/Approval is blocked until required source data is available/)
             .waitFor();
           const approve = page.getByRole('button', {
             name: 'Approve manual review',
@@ -9266,7 +10752,7 @@ function mockResponse(url) {
           if (demoFindings.length === 0) {
             await page
               .getByText(
-                /unavailable\. deterministic review remains active; no cause was confirmed/i
+                /could not complete its review\. automated checks found no confirmed cause/i
               )
               .waitFor();
             if (regionCount > 0)
@@ -9551,20 +11037,24 @@ function mockResponse(url) {
             fullPage: true,
           });
         }
-        if (process.env.UI_AUDIT_VERIFY_NO_AGENT_RESULT) {
+        if (process.env.UI_AUDIT_VERIFY_NO_AGENT_RESULT && item.route.startsWith('/cases/')) {
           const diagnostics = selectedActivity?.run_diagnostics;
           const noStructuredResult = diagnostics?.outcome === 'no_structured_result';
           const expectedSummary =
             diagnostics?.error_type === 'TimeoutError'
               ? /investigation timed out before findings were returned/i
               : noStructuredResult
-                ? /Deterministic review remains active; no cause was confirmed/i
+                ? /Agent review unavailable\. Automated checks found no cause\./i
                 : /agent run ended before it submitted findings/i;
           await page.getByText(expectedSummary).waitFor({ timeout: 5000 });
           if (noStructuredResult) {
-            await page.getByText('No cause confirmed.', { exact: true }).waitFor({ timeout: 5000 });
             await page
-              .getByText(/Approval is blocked until required source evidence is complete/)
+              .getByText('Agent review unavailable. Automated checks found no cause.', {
+                exact: true,
+              })
+              .waitFor({ timeout: 5000 });
+            await page
+              .getByText(/Awaiting source data; approval is blocked/)
               .waitFor({ timeout: 5000 });
             const approve = page.getByRole('button', { name: 'Approve', exact: true });
             if (await approve.isEnabled())
@@ -9590,10 +11080,46 @@ function mockResponse(url) {
           )
             throw new Error('Review agent run did not open Activity & notes');
           if (noStructuredResult) {
+            const noChecksEvent = page
+              .locator('.case-timeline > li')
+              .filter({
+                hasText:
+                  'The specialist returned no checks. Available records were checked; human review is required.',
+              })
+              .last();
+            await noChecksEvent.waitFor({ timeout: 5000 });
+            const evidenceChecks = noChecksEvent.locator('table.case-agent-steps');
+            await evidenceChecks.waitFor({ timeout: 5000 });
+            await noChecksEvent
+              .getByText('Lookup scope: Case store and business date', {
+                exact: true,
+              })
+              .waitFor({ timeout: 5000 });
+            const checkRows = evidenceChecks.locator('tbody tr');
+            if ((await checkRows.count()) !== 7)
+              throw new Error('The no-result fallback did not show all seven scoped checks');
+            const transactionLookup = checkRows.filter({ hasText: 'List transactions' });
+            if (
+              !(await transactionLookup.getByText('No records', { exact: true }).count()) ||
+              !(await transactionLookup.locator('td').nth(2).innerText()).includes('0')
+            )
+              throw new Error('The fallback did not show the empty transaction lookup result');
+            const skippedDetailLookup = checkRows.filter({ hasText: 'List transaction details' });
+            if (
+              !(await skippedDetailLookup.getByText('Not applicable', { exact: true }).count()) ||
+              !(await skippedDetailLookup
+                .getByText('Skipped: no scoped transaction records were returned.', { exact: true })
+                .count())
+            )
+              throw new Error('The fallback did not distinguish a skipped detail lookup');
+            const ruleLookup = checkRows.filter({ hasText: 'Check audit rule definitions' });
+            await ruleLookup.getByText('Term: product not found', { exact: true }).waitFor();
+            await page.screenshot({
+              path: path.join(OUTPUT, 'screens', 'no-agent-evidence-checks_activity_desktop.png'),
+              fullPage: true,
+            });
             await page
-              .getByText(
-                /No structured finding was returned\. The read-only evidence fallback ran/i
-              )
+              .getByText(/No conclusion was returned\. The system checked available records/i)
               .waitFor({ timeout: 5000 });
             await page.locator('.case-tabs button').filter({ hasText: 'Overview' }).click();
             if (await page.getByRole('button', { name: /^Request missing evidence$/i }).count())
@@ -9611,12 +11137,31 @@ function mockResponse(url) {
         }
         if (
           process.env.UI_AUDIT_VERIFY_STORE_DAY_SOURCE_INTAKE === '1' &&
-          item.route.startsWith('/store-days/')
+          (item.route.startsWith('/store-days/') || routePathOverride?.startsWith('/store-days/'))
         ) {
           const progress = page.getByRole('list', { name: 'Store Day progress' });
           await progress
             .getByText('Waiting for complete source controls', { exact: true })
             .waitFor();
+          await progress.getByText('Open', { exact: true }).waitFor();
+          const readinessTable = page.getByRole('table', { name: 'Store Day readiness' });
+          const closeBoundaryRow = readinessTable.getByRole('row', {
+            name: /Operational close boundary Waiting/,
+          });
+          await closeBoundaryRow
+            .getByText('Awaiting source close event', { exact: true })
+            .waitFor();
+          const ruleChecksRow = readinessTable.getByRole('row', { name: /Rule checks/ });
+          await ruleChecksRow.getByText('Provisional', { exact: true }).waitFor();
+          await ruleChecksRow
+            .getByText('Results are provisional until complete source controls arrive.', {
+              exact: true,
+            })
+            .waitFor();
+          await page.screenshot({
+            path: path.join(OUTPUT, 'screens', 'store-day-source-intake-readiness_desktop.png'),
+            fullPage: false,
+          });
           const sourceControlsRow = page.getByRole('row', {
             name:
               process.env.UI_AUDIT_VERIFY_PARTIAL_CONTROL === '1'
@@ -9625,12 +11170,9 @@ function mockResponse(url) {
           });
           await sourceControlsRow.waitFor();
           await page
-            .getByText(
-              'Sales and source reconciliation runs after operational close.',
-              {
-                exact: true,
-              }
-            )
+            .getByText('Sales and source reconciliation runs after operational close.', {
+              exact: true,
+            })
             .waitFor();
           if (
             await progress.getByText('Waiting for source reconciliation', { exact: true }).count()
@@ -9681,8 +11223,15 @@ function mockResponse(url) {
           await analysisHeading.waitFor();
           const currentDayLink = page.getByRole('link', { name: '10/01/2026', exact: true });
           await currentDayLink.waitFor();
-          if ((await currentDayLink.getAttribute('href')) !== item.route) {
+          if ((await currentDayLink.getAttribute('href')) !== (routePathOverride || item.route)) {
             throw new Error('Store Status History did not link to the selected Store Day');
+          }
+          if (demoTransactionCount === 0) {
+            await page
+              .getByRole('row')
+              .filter({ has: currentDayLink })
+              .getByText('Unaudited', { exact: true })
+              .waitFor();
           }
           if (
             await page.getByText('No Store Day records exist in this seven day period.').count()
@@ -9694,11 +11243,67 @@ function mockResponse(url) {
             path: path.join(OUTPUT, 'screens', 'store-day-source-controls-analysis_desktop.png'),
             fullPage: false,
           });
+          await page.getByRole('button', { name: 'Review close readiness', exact: true }).click();
+          await page.getByRole('heading', { name: 'Close readiness', exact: true }).waitFor();
+          await page.getByText('Operational close is not ready.', { exact: true }).waitFor();
+          await page
+            .getByText('Source boundary: Awaiting source close event', { exact: true })
+            .waitFor();
+          if (
+            (await page
+              .getByRole('button', { name: 'Request operational close', exact: true })
+              .count()) ||
+            (await page.getByRole('textbox', { name: 'Evidence basis' }).count())
+          ) {
+            throw new Error('The missing-source Store Day exposed an operational close request');
+          }
+          await page
+            .getByRole('heading', { name: 'Close readiness', exact: true })
+            .scrollIntoViewIfNeeded();
+          await page.screenshot({
+            path: path.join(OUTPUT, 'screens', 'store-day-source-intake-close-gate_desktop.png'),
+            fullPage: false,
+          });
+          sourceIntakeFlowExercised = true;
         }
         if (
           process.env.UI_AUDIT_VERIFY_STORE_DAY_SCENARIO &&
           item.route.startsWith('/store-days/')
         ) {
+          const sourceControls = page.getByRole('row', { name: /Source controls Incomplete/ });
+          await sourceControls.waitFor();
+          await page.screenshot({
+            path: path.join(
+              OUTPUT,
+              'screens',
+              'store-day-incomplete-delivery-readiness_desktop.png'
+            ),
+            fullPage: false,
+          });
+          await sourceControls.getByRole('button', { name: 'Review source controls' }).click();
+          await page.getByRole('tab', { name: /Import \/ Export/ }).waitFor({ state: 'visible' });
+          const sourceControlHeading = page.getByRole('heading', {
+            name: 'Source control totals',
+          });
+          await sourceControlHeading.waitFor();
+          const manifestRow = page.getByRole('row', {
+            name: /3197aab8-2ada-4008-a0dd-ba35cf24f9d9/,
+          });
+          await manifestRow.getByText('3', { exact: true }).waitFor();
+          await manifestRow.getByText('Manifest reports 2 received of 3 expected').waitFor();
+          await manifestRow.getByText('Partial feed', { exact: true }).waitFor();
+          await manifestRow.getByText('USD 30').waitFor();
+          await manifestRow.scrollIntoViewIfNeeded();
+          await page.screenshot({
+            path: path.join(
+              OUTPUT,
+              'screens',
+              'store-day-incomplete-delivery-source-controls_desktop.png'
+            ),
+            fullPage: false,
+          });
+          await page.getByRole('tab', { name: /Error List/ }).click();
+
           const ruleChecks = page.getByRole('row', { name: /Rule checks/ });
           await ruleChecks.getByRole('button', { name: 'Review audit cases' }).click();
           if (
@@ -9954,7 +11559,10 @@ function mockResponse(url) {
               throw new Error(
                 `Saving an explanation changed the variance or omitted its state/reason: ${savedRowText}`
               );
-            if (!(await page.getByText('Out of balance\n1', { exact: true }).count()))
+            const outOfBalanceTile = page
+              .locator('.cc-kpi')
+              .filter({ has: page.getByText('Out of balance', { exact: true }) });
+            if ((await outOfBalanceTile.locator('b').innerText()) !== '1')
               throw new Error(
                 'Explaining the variance incorrectly cleared the Store Day imbalance'
               );
@@ -10037,6 +11645,32 @@ function mockResponse(url) {
             fullPage: true,
           });
         }
+        if (process.env.UI_AUDIT_VERIFY_ONE_SOURCE_TOTAL === '1' && item.route === '/totals') {
+          const table = page.getByRole('table');
+          await table.waitFor({ state: 'visible' });
+          const calculatedMissing = table
+            .getByRole('row')
+            .filter({ hasText: 'POS Control Declared' });
+          await calculatedMissing.waitFor();
+          const calculatedText = (await calculatedMissing.innerText()).replace(/\s+/g, ' ');
+          for (const expected of ['Missing', '$100.00', 'Calculated source unavailable']) {
+            if (!calculatedText.includes(expected))
+              throw new Error(
+                `FT-048 calculated-source row omitted ${expected}: ${calculatedText}`
+              );
+          }
+          const declaredMissing = table.getByRole('row').filter({ hasText: 'Net Sales' });
+          await declaredMissing.waitFor();
+          const declaredText = (await declaredMissing.innerText()).replace(/\s+/g, ' ');
+          for (const expected of ['Missing', '$100.00', 'Declared source unavailable']) {
+            if (!declaredText.includes(expected))
+              throw new Error(`FT-048 declared-source row omitted ${expected}: ${declaredText}`);
+          }
+          await page.screenshot({
+            path: path.join(OUTPUT, 'screens', 'total-history-one-source-comparison_desktop.png'),
+            fullPage: true,
+          });
+        }
         if (process.env.UI_AUDIT_VERIFY_MISC_SEARCH === '1' && item.route === '/totals') {
           const search = page.getByRole('textbox', {
             name: 'Total, reporting category, or dimension',
@@ -10098,6 +11732,52 @@ function mockResponse(url) {
               throw new Error(
                 'Searching a reporting category did not retain the filter in the URL'
               );
+            const historyLink = taxRow.getByRole('link', {
+              name: 'View audit trail for Demo tax collected',
+            });
+            const historyUrl = new URL(await historyLink.getAttribute('href'), page.url());
+            for (const [key, value] of Object.entries({
+              tab: 'trail',
+              store_id: demoStoreId,
+              date_from: selectedSource.business_date,
+              date_to: selectedSource.business_date,
+              total_name: 'Demo tax collected',
+              level: 'Store',
+            })) {
+              if (historyUrl.searchParams.get(key) !== value)
+                throw new Error(`Miscellaneous total history link omitted ${key}=${value}`);
+            }
+            await page.screenshot({
+              path: path.join(OUTPUT, 'screens', 'misc-total-audit-link_desktop.png'),
+              fullPage: true,
+            });
+            await historyLink.click();
+            await page.waitForURL(
+              (url) => url.pathname === '/totals' && url.searchParams.get('tab') === 'trail',
+              { timeout: 5000 }
+            );
+            const activeHistoryUrl = new URL(page.url());
+            for (const [key, value] of Object.entries({
+              store_id: demoStoreId,
+              date_from: selectedSource.business_date,
+              date_to: selectedSource.business_date,
+              total_name: 'Demo tax collected',
+              level: 'Store',
+            })) {
+              if (activeHistoryUrl.searchParams.get(key) !== value)
+                throw new Error(`Opened total audit trail lost ${key}=${value}`);
+            }
+            const historyRow = page
+              .getByRole('row')
+              .filter({ hasText: 'Demo tax collected' })
+              .first();
+            await historyRow.waitFor();
+            if (!(await historyRow.innerText()).includes('v1 · current'))
+              throw new Error('Opened total audit trail did not show the current version');
+            await page.screenshot({
+              path: path.join(OUTPUT, 'screens', 'misc-total-audit-trail_desktop.png'),
+              fullPage: true,
+            });
           }
         }
         if (
@@ -10238,9 +11918,15 @@ function mockResponse(url) {
             .filter({ has: page.getByRole('heading', { name: 'Amount check' }) });
           await amountCheck.getByText('Balanced', { exact: true }).waitFor();
           await amountCheck.getByText('Matches', { exact: true }).first().waitFor();
-          await amountCheck.getByText('$9.99', { exact: true }).first().waitFor();
+          const amountCheckText = await amountCheck.innerText();
+          if (
+            !amountCheckText.includes('Calculated total\n$10.00') ||
+            !amountCheckText.includes('Transaction amount\n$10.00') ||
+            !amountCheckText.includes('Paid vs amount\nMatches')
+          )
+            throw new Error('The negative Sale line obscured the balanced $10.00 transaction');
           await page.getByRole('row').filter({ hasText: 'Cash' }).getByText('$10.00').waitFor();
-          if (!(await page.getByLabel('Reconciliation: Exception').count()))
+          if (!(await page.getByLabel('Transaction status: Exception').count()))
             throw new Error('A negative-price finding was hidden by balanced transaction amounts');
           await page.screenshot({
             path: path.join(OUTPUT, 'screens', 'sa-023-negative-sale-price_desktop.png'),
@@ -10333,7 +12019,7 @@ function mockResponse(url) {
           selectedTransaction &&
           item.route === `/transactions/${selectedTransaction.transaction_id}`
         ) {
-          await page.getByLabel('Reconciliation: Matched').waitFor();
+          await page.getByLabel('Transaction status: Matched').waitFor();
           const amountCheck = page
             .locator('.tx-sub')
             .filter({ has: page.getByRole('heading', { name: 'Amount check' }) });
@@ -10406,7 +12092,7 @@ function mockResponse(url) {
             if (!exchangeText.includes(expected))
               throw new Error(`Exchange component table omitted ${expected}`);
           }
-          await page.getByLabel('Reconciliation: Matched').waitFor();
+          await page.getByLabel('Transaction status: Matched').waitFor();
           await page.getByText('Balanced', { exact: true }).first().waitFor();
           const returnTable = page.locator('table').filter({
             has: page.getByRole('columnheader', { name: 'Returned now' }),
@@ -10496,7 +12182,7 @@ function mockResponse(url) {
           const transactionId = selectedTransaction.transaction_id;
           const storeDayHref = `/store-days/${encodeURIComponent(demoStoreId)}/${encodeURIComponent(selectedSource.business_date)}`;
           await page.locator('.tx-title-id').filter({ hasText: transactionId }).waitFor();
-          await page.getByLabel('Reconciliation: Matched').waitFor();
+          await page.getByLabel('Transaction status: Matched').waitFor();
           const amountCheck = page.locator('.tx-sub').filter({
             has: page.getByRole('heading', { name: 'Amount check' }),
           });
@@ -10517,6 +12203,30 @@ function mockResponse(url) {
           await page.waitForURL(`**${storeDayHref}`);
           if (!new URL(page.url()).pathname.startsWith(storeDayHref))
             throw new Error('The valid sale did not open its matching Store Day');
+          const netSalesRow = page.getByRole('row').filter({ hasText: 'Net Sales' });
+          await netSalesRow.waitFor({ state: 'visible' });
+          if ((await netSalesRow.getByText('$20.00', { exact: true }).count()) !== 2)
+            throw new Error('The linked Store Day did not show matching $20.00 Net Sales totals');
+          await page.getByText('Sales audit in progress', { exact: true }).waitFor();
+          await page.getByText('Waiting for complete source controls', { exact: true }).waitFor();
+          await page.getByText('No control total', { exact: true }).waitFor();
+          await page.getByText('Awaiting source close event', { exact: true }).waitFor();
+          await page
+            .getByText(
+              'These totals are provisional. Data completeness unconfirmed (No control total).',
+              {
+                exact: true,
+              }
+            )
+            .waitFor();
+          await netSalesRow.scrollIntoViewIfNeeded();
+          await page.screenshot({
+            path: path.join(OUTPUT, 'screens', 'sa-001-valid-sale-store-day_desktop.png'),
+          });
+          await page.screenshot({
+            path: path.join(OUTPUT, 'screens', 'sa-001-valid-sale-store-day-totals_desktop.png'),
+          });
+          validSaleLifecycleFlowExercised = true;
         }
         if (
           process.env.UI_AUDIT_BALANCED_SPLIT_TENDER === '1' &&
@@ -10525,7 +12235,7 @@ function mockResponse(url) {
           new URL(page.url()).pathname.startsWith('/transactions')
         ) {
           if (targetPath === '/transactions' && new URL(page.url()).pathname === '/transactions') {
-            await page.getByRole('columnheader', { name: 'Reconciliation' }).waitFor();
+            await page.getByRole('columnheader', { name: 'Transaction status' }).waitFor();
             const link = page.getByRole('link', {
               name: selectedTransaction.transaction_id,
               exact: true,
@@ -10541,7 +12251,7 @@ function mockResponse(url) {
               .locator('.tx-title-id')
               .filter({ hasText: selectedTransaction.transaction_id })
               .waitFor();
-            await page.getByLabel('Reconciliation: Matched').waitFor();
+            await page.getByLabel('Transaction status: Matched').waitFor();
             await page.getByRole('heading', { name: 'Amount check' }).waitFor();
             const amountCheck = page
               .locator('.tx-sub')
@@ -10734,6 +12444,19 @@ function mockResponse(url) {
             throw new Error(
               `The missing-tender case summary omits the exception amount or exposure: ${summaryText}`
             );
+          if (
+            !(await summary
+              .getByRole('progressbar', { name: 'Evidence completeness' })
+              .getAttribute('aria-valuenow')) ||
+            (await summary
+              .getByRole('progressbar', { name: 'Evidence completeness' })
+              .getAttribute('aria-valuenow')) === '100'
+          )
+            throw new Error('The missing tender was incorrectly presented as fully evidenced');
+          await summary
+            .getByLabel('Required evidence gaps')
+            .getByText(/Tender\/payment evidence/)
+            .waitFor({ timeout: 5000 });
           await page.locator('.case-tabs button').filter({ hasText: 'Records & evidence' }).click();
           const sourceRecordId = selectedTransaction.source_record_id;
           const transactionId = selectedTransaction.transaction_id;
@@ -10764,10 +12487,14 @@ function mockResponse(url) {
             throw new Error(
               `The duplicate case did not show its outstanding ontology evidence: ${caseSummary}`
             );
-          await page.getByText(/No cause confirmed\./).waitFor();
-          const workflow = page.getByText(
-            /Keep both sales in Store Day totals while identity is uncertain/
-          );
+          await page
+            .getByText('Agent review unavailable. Automated checks found no cause.', {
+              exact: true,
+            })
+            .waitFor();
+          const workflow = page.getByText('Confirm which sale belongs in the day total', {
+            exact: true,
+          });
           await workflow.waitFor();
           const workflowText = await workflow.innerText();
           if (/\b(?:GL|ledger)\b|Reverse the duplicate/i.test(workflowText))
@@ -11083,6 +12810,20 @@ function mockResponse(url) {
             await page
               .getByText('Fresh approved-rule result after corrected return detail arrives')
               .waitFor();
+            await page.getByText('Awaiting source data', { exact: true }).waitFor();
+            await page
+              .getByText(
+                'Recommendation awaits source data; approval is blocked until the case is rechecked.'
+              )
+              .waitFor();
+            await page.screenshot({
+              path: path.join(
+                OUTPUT,
+                'screens',
+                'return-reference-required-case_overview_desktop.png'
+              ),
+              fullPage: true,
+            });
             await page.getByRole('button', { name: /Activity & notes/ }).click();
             await page
               .getByText(
@@ -11099,6 +12840,109 @@ function mockResponse(url) {
               throw new Error('The return case exposed a request-evidence action');
             await page.screenshot({
               path: path.join(OUTPUT, 'screens', 'return-reference-required-case_desktop.png'),
+              fullPage: true,
+            });
+            await page.goBack();
+            await page.waitForURL(
+              `**/transactions/${encodeURIComponent(selectedTransaction.transaction_id)}`
+            );
+          } else if (returnWithoutLocatedSale) {
+            const finding = page.getByRole('region', { name: 'Why this transaction is flagged' });
+            const caseLink = finding.getByRole('link', { name: 'Open case DEMO-RETURN-LINK-001' });
+            await caseLink.waitFor();
+            await caseLink.click();
+            await page.waitForURL(`**/cases/${encodeURIComponent(demoCaseId)}`);
+            await page.getByText('Resolve the original-sale link', { exact: true }).waitFor();
+            await page
+              .getByText(/Fresh link and audit result after source data is synchronized/)
+              .waitFor();
+            await page.getByText('Awaiting source data', { exact: true }).waitFor();
+            await page
+              .getByText(
+                'Recommendation awaits source data; approval is blocked until the case is rechecked.'
+              )
+              .waitFor();
+            const evidenceGaps = page.getByLabel('Required evidence gaps');
+            await evidenceGaps
+              .getByText('Missing: POS Sale record with exact reference SALE-MISSING', {
+                exact: true,
+              })
+              .waitFor();
+            const approvalButtons = page.getByRole('button', {
+              name: /^(Approve|Approve manual review)$/i,
+            });
+            const approvalEnabled = await approvalButtons.evaluateAll((buttons) =>
+              buttons.some(
+                (button) => !button.disabled && button.getAttribute('aria-disabled') !== 'true'
+              )
+            );
+            if (approvalEnabled)
+              throw new Error('The unresolved Return exposed an enabled Finance approval action');
+            await page.screenshot({
+              path: path.join(
+                OUTPUT,
+                'screens',
+                'return-link-unresolved-case_overview_desktop.png'
+              ),
+              fullPage: true,
+            });
+            await page.getByRole('button', { name: /Activity & notes/ }).click();
+            await page
+              .getByText(/Supported The Return supplied original-sale reference SALE-MISSING:/i)
+              .waitFor();
+            await page.getByText('Inconclusive', { exact: true }).first().waitFor();
+            await page.getByText(/No original sale exists/, { exact: false }).waitFor();
+            await page.getByText('List transaction details').waitFor();
+            await page.getByText('Get source record').waitFor();
+            await page.getByText('List transactions').waitFor();
+            await page.getByText('POS-RETURN-RECEIPT-DEMO-001').first().waitFor();
+            if (await page.getByRole('button', { name: /request evidence/i }).count())
+              throw new Error('The unresolved Return case exposed an evidence-request action');
+            if (await page.getByRole('button', { name: /^Prepare evidence request:/i }).count())
+              throw new Error('The unresolved Return case exposed a prepared evidence request');
+            if (await page.getByRole('link', { name: /transaction .*SALE-MISSING/i }).count())
+              throw new Error('The unresolved Return case linked to a guessed Sale');
+            await page.screenshot({
+              path: path.join(
+                OUTPUT,
+                'screens',
+                'return-link-unresolved-agent_activity_desktop.png'
+              ),
+              fullPage: true,
+            });
+            await page.getByRole('button', { name: /Records & evidence/ }).click();
+            await page.getByRole('columnheader', { name: 'Requirement' }).waitFor();
+            const returnSourceRow = page
+              .getByRole('row')
+              .filter({ hasText: 'POS-RETURN-RECEIPT-DEMO-001' });
+            await returnSourceRow
+              .getByText('Original Sale SALE-MISSING', { exact: true })
+              .waitFor();
+            if (await returnSourceRow.getByText('No reference', { exact: true }).count())
+              throw new Error('The source evidence row omitted the Return original-sale reference');
+            if (await page.getByRole('heading', { name: 'POS source Product details' }).count())
+              throw new Error('A Return-only source record was misclassified as Product evidence');
+            await page.screenshot({
+              path: path.join(
+                OUTPUT,
+                'screens',
+                'return-link-unresolved-case_evidence_desktop.png'
+              ),
+              fullPage: true,
+            });
+            const evidenceHeading = page.getByRole('heading', {
+              name: 'Evidence',
+              exact: true,
+            });
+            await evidenceHeading.evaluate((element) =>
+              element.scrollIntoView({ block: 'start', behavior: 'instant' })
+            );
+            await page.screenshot({
+              path: path.join(
+                OUTPUT,
+                'screens',
+                'return-link-unresolved-evidence-details_desktop.png'
+              ),
               fullPage: true,
             });
             await page.goBack();
@@ -11153,6 +12997,7 @@ function mockResponse(url) {
             selectedSource &&
             selectedTransaction &&
             !process.env.UI_AUDIT_REAUDIT_UNCHANGED &&
+            !process.env.UI_AUDIT_MISSING_TENDER_LIFECYCLE &&
             !process.env.UI_AUDIT_PRODUCT_SETUP_LIFECYCLE &&
             !process.env.UI_AUDIT_FULL_PRODUCT_LIFECYCLE
           ) {
@@ -11173,7 +13018,9 @@ function mockResponse(url) {
                 if (!(await refreshButton.isDisabled()))
                   throw new Error('Re-audit was enabled before operational Store Day close');
               } else if (await refreshButton.isDisabled()) {
-                throw new Error('Re-audit remained disabled after the Store Day close gate cleared');
+                throw new Error(
+                  'Re-audit remained disabled after the Store Day close gate cleared'
+                );
               }
             }
           }
@@ -11229,6 +13076,10 @@ function mockResponse(url) {
             .locator('input[type="date"]')
             .first()
             .fill(selectedSource.business_date || '2026-10-01');
+          const cashPosition = page.getByRole('region', { name: 'Store day cash position' });
+          await cashPosition
+            .getByText('No cash declared for this store day yet. Declare cash to see the position.')
+            .waitFor();
           await page.getByRole('combobox', { name: 'Register' }).fill('R1');
           await page.getByRole('option', { name: /R1/ }).click();
           await page.getByRole('combobox', { name: 'Cashier' }).fill('C1');
@@ -11236,8 +13087,20 @@ function mockResponse(url) {
           await page.getByLabel('Declared cash').fill('70.00');
           await page.getByLabel('Paid-out').fill('3.00');
           await page.getByLabel('Safe drop').fill('5.00');
+          await page.screenshot({
+            path: path.join(OUTPUT, 'screens', 'cash-office-declaration-entry_desktop.png'),
+            fullPage: false,
+          });
           await page.getByRole('button', { name: 'Calculate control' }).click();
           await page.getByText(/Over\/Short: drawer variance/).waitFor({ timeout: 5000 });
+          await page.waitForFunction(
+            () =>
+              document
+                .querySelector('[aria-label="Store day cash position"]')
+                ?.innerText.includes('Accounted for') ?? false
+          );
+          if (/\bNaN\b/.test(await cashPosition.innerText()))
+            throw new Error('Cash position displayed a non-numeric amount after declaration');
           if (
             cashDeclarationSubmission?.store_id !== demoStoreId ||
             cashDeclarationSubmission?.register_id !== 'R1' ||
@@ -11250,6 +13113,10 @@ function mockResponse(url) {
             throw new Error(
               `Unexpected cash declaration: ${JSON.stringify(cashDeclarationSubmission)}`
             );
+          await page.screenshot({
+            path: path.join(OUTPUT, 'screens', 'cash-office-declaration-result_desktop.png'),
+            fullPage: false,
+          });
           await page.getByLabel('Deposit reference').fill('DEP-UI-1001');
           await page.getByLabel('Deposited amount').fill('75.00');
           await page.getByLabel('Bank account (optional)').fill('OPERATING-01');
@@ -11278,6 +13145,10 @@ function mockResponse(url) {
           if ((await depositRow.getByText('$75.00', { exact: true }).count()) !== 2)
             throw new Error('The banked deposit row must show expected and deposited amounts');
           await depositRow.getByText('$0.00', { exact: true }).waitFor({ timeout: 5000 });
+          await page.screenshot({
+            path: path.join(OUTPUT, 'screens', 'cash-office-deposit-result_desktop.png'),
+            fullPage: false,
+          });
           await page.getByRole('tab', { name: 'Over / short & vouchers' }).click();
           await page.getByRole('heading', { name: 'Over / short' }).waitFor();
           await page.getByText('Short · USD').waitFor({ timeout: 5000 });
@@ -11380,17 +13251,18 @@ function mockResponse(url) {
           if (await page.getByRole('button', { name: 'Sign off audit', exact: true }).count())
             throw new Error('Audit sign-off appeared while a case was still open');
           await page.getByRole('tab', { name: /Closure/ }).click();
-          const evidenceBasis = page.getByLabel('Evidence basis');
-          const closeRequest = page.getByRole('button', {
-            name: 'Request operational close',
-            exact: true,
-          });
-          await evidenceBasis.fill('Checked the source close marker and current totals.');
-          if (!(await closeRequest.isDisabled()))
-            throw new Error('Operational close became available before the source close boundary');
+          await page.getByText('Operational close is not ready.', { exact: true }).waitFor();
           await page
-            .getByText('Waiting for the configured source boundary and current totals.')
+            .getByText('Source boundary: Awaiting source close event', { exact: true })
             .waitFor();
+          if (
+            await page
+              .getByRole('button', { name: 'Request operational close', exact: true })
+              .count()
+          )
+            throw new Error('Operational close request appeared before the source close boundary');
+          if (await page.getByLabel('Evidence basis').count())
+            throw new Error('The blocked close gate exposed an evidence-entry form');
         }
         if (process.env.UI_AUDIT_VERIFY_MANUAL_REVIEW) {
           const approve = page.getByRole('button', { name: 'Approve manual review', exact: true });
@@ -11401,6 +13273,28 @@ function mockResponse(url) {
           await page.getByText('Add a rationale before approving or escalating.').waitFor();
           await page.getByLabel(/Decision rationale/).fill(demoManualReviewRationale);
           await approve.click();
+          if (manualDecisionConfigFailure) {
+            const unavailable = page.getByText(
+              'Decision was not recorded because Sales Audit configuration could not be verified. Resolve the configuration issue, then try again.',
+              { exact: true }
+            );
+            await unavailable.waitFor({ timeout: 5000 });
+            const systemHealth = page.getByRole('link', { name: 'Review System Health' });
+            if ((await systemHealth.getAttribute('href')) !== '/diagnostics/health')
+              throw new Error('Configuration failure did not link to System Health');
+            if (
+              (await page.getByLabel(/Decision rationale/).inputValue()) !==
+              demoManualReviewRationale
+            )
+              throw new Error('The Finance rationale was lost after the configuration failure');
+            if (manualReviewStatus !== 'Proposed' || decisionSubmission !== null)
+              throw new Error('The failed decision was presented as recorded');
+            await page.screenshot({
+              path: path.join(OUTPUT, 'screens', 'decision-config-unavailable_desktop.png'),
+              fullPage: true,
+            });
+            await approve.click();
+          }
           const approvalNotice = page.getByText('Recommendation approved.', { exact: true });
           await approvalNotice.waitFor({ timeout: 5000 });
           if (
@@ -11432,11 +13326,23 @@ function mockResponse(url) {
             throw new Error(
               `Unexpected manual-review decision: ${JSON.stringify(decisionSubmission)}`
             );
+          if (manualDecisionConfigFailure && manualDecisionConfigFailureCount !== 1)
+            throw new Error('The configuration failure recovery did not run exactly once');
         }
         if (
           storeDayAgentTraceFlow &&
           (item.route === '/store-days' || item.route.startsWith('/store-days/'))
         ) {
+          const progress = page.getByRole('list', { name: 'Store Day progress' });
+          await progress.getByText('Audited · v1', { exact: true }).waitFor();
+          await progress.getByText('Open', { exact: true }).waitFor();
+          const readinessTable = page.getByRole('table', { name: 'Store Day readiness' });
+          await readinessTable
+            .getByRole('row', { name: /Audit completion Sales audit complete/i })
+            .waitFor();
+          await readinessTable
+            .getByRole('row', { name: /Operational close boundary Waiting/ })
+            .waitFor();
           await page.getByRole('tab', { name: /Closure/ }).click();
           await page.getByRole('heading', { name: /Store Day Agent activity \(3\)/ }).waitFor();
           const activity = page.getByRole('region', { name: /Store Day Agent activity/ });
@@ -11461,6 +13367,92 @@ function mockResponse(url) {
           await activity.scrollIntoViewIfNeeded();
           await page.screenshot({
             path: path.join(OUTPUT, 'screens', 'store-day-agent-missing-boundary_desktop.png'),
+            fullPage: true,
+          });
+          const readiness = page.getByRole('table', { name: 'Store Day readiness' });
+          const sourceControlsAction = readiness.getByRole('button', {
+            name: 'Review source controls',
+          });
+          await sourceControlsAction.waitFor();
+          await sourceControlsAction.click();
+          await page.getByRole('heading', { name: 'Source control totals' }).waitFor();
+          await page.getByRole('heading', { name: 'Import log' }).waitFor();
+          const sourceControlSection = page
+            .locator('section')
+            .filter({ has: page.getByRole('heading', { name: 'Source control totals' }) });
+          const agentControlRow = sourceControlSection
+            .getByRole('row')
+            .filter({ hasText: 'POS-CONTROL-AGENT-DAY-001' });
+          const agentControlText = await agentControlRow.innerText();
+          for (const expected of ['POS-CONTROL-AGENT-DAY-001', '5', 'USD 100', 'Reconciled']) {
+            if (!agentControlText.includes(expected))
+              throw new Error(`Store Day trace omitted matched source control value ${expected}`);
+          }
+          if (
+            await page.getByText('No source control totals for this day', { exact: true }).count()
+          )
+            throw new Error('Store Day readiness reported complete without a source control total');
+          await page.screenshot({
+            path: path.join(OUTPUT, 'screens', 'store-day-agent-source-controls_desktop.png'),
+            fullPage: true,
+          });
+          const boundary = readinessTable.getByRole('row', {
+            name: /Operational close boundary Waiting/,
+          });
+          const registerEventsLink = boundary.getByRole('link', {
+            name: 'Review register events',
+          });
+          const registerEventsHref = await registerEventsLink.getAttribute('href');
+          if (
+            !registerEventsHref?.startsWith('/register-events?') ||
+            !registerEventsHref.includes('event_type=day_close') ||
+            !registerEventsHref.includes('register_id=R2') ||
+            !registerEventsHref.includes('store_id=DEMO-010A574886ABB579') ||
+            !registerEventsHref.includes('date_from=2026-10-01') ||
+            !registerEventsHref.includes('date_to=2026-10-01')
+          )
+            throw new Error(
+              `Missing POS Day Close link was not scoped to its source: ${registerEventsHref}`
+            );
+          const registerEventsResponse = page.waitForResponse((response) => {
+            const url = new URL(response.url());
+            return (
+              url.pathname === '/api/register-events' &&
+              url.searchParams.get('event_type') === 'day_close' &&
+              url.searchParams.get('register_id') === 'R2'
+            );
+          });
+          await registerEventsLink.click();
+          await page.getByRole('heading', { name: 'Register Events' }).waitFor();
+          await page.getByLabel('Store').waitFor();
+          await registerEventsResponse;
+          await page.waitForFunction(() => {
+            const value = (label) => document.querySelector(`[aria-label="${label}"]`)?.value;
+            return (
+              value('Store') === 'DEMO-010A574886ABB579' &&
+              value('Register ID') === 'R2' &&
+              value('From business date') === '2026-10-01' &&
+              value('To business date') === '2026-10-01'
+            );
+          });
+          if (
+            (await page.getByLabel('Store').inputValue()) !== 'DEMO-010A574886ABB579' ||
+            (await page.getByLabel('Register ID').inputValue()) !== 'R2' ||
+            (await page.getByLabel('From business date').inputValue()) !== '2026-10-01' ||
+            (await page.getByLabel('To business date').inputValue()) !== '2026-10-01'
+          )
+            throw new Error('Register Events did not retain the Store Day source-boundary filters');
+          if (
+            !apiCalls.some(
+              (call) =>
+                call.startsWith('GET /api/register-events?') &&
+                call.includes('event_type=day_close') &&
+                call.includes('register_id=R2')
+            )
+          )
+            throw new Error('Register Events did not query the missing Day Close source');
+          await page.screenshot({
+            path: path.join(OUTPUT, 'screens', 'store-day-agent-register-events_desktop.png'),
             fullPage: true,
           });
         }
@@ -11671,7 +13663,7 @@ function mockResponse(url) {
           await page.goto(`${BASE}/transactions/${selectedTransaction.transaction_id}`, {
             waitUntil: 'domcontentloaded',
           });
-          await page.getByRole('tab', { name: 'Overview' }).click();
+          await page.getByRole('link', { name: 'Overview', exact: true }).click();
           const correctedTaxRow = page.getByRole('row').filter({ hasText: 'Sales tax' }).first();
           const correctedTaxText = await correctedTaxRow.innerText();
           if (!correctedTaxText.includes('$7.50') || correctedTaxText.includes('$2.50'))
@@ -11680,7 +13672,9 @@ function mockResponse(url) {
             );
           await page.getByRole('button', { name: 'Refresh audit errors' }).click();
           await page
-            .getByText(/Reconciled 0 unmatched transaction\(s\); checked detail rules on 1/)
+            .getByText(
+              /Audit refreshed: 0 unmatched transactions; 1 exception transaction checked; 0 new cases created/
+            )
             .waitFor({ timeout: 5000 });
           if (!taxAuditRefreshed || demoTransactionError !== null)
             throw new Error('The approved tax detail was not re-audited');
@@ -11693,6 +13687,19 @@ function mockResponse(url) {
           const oldTaxTotal = page.getByRole('row').filter({ hasText: 'Tax' }).first();
           if (!(await oldTaxTotal.innerText()).includes('$2.50'))
             throw new Error('The pre-correction Store Day tax total was not preserved as stale');
+          activeUiAuditUser = 'finance.tax-day-reopener';
+          activeUiAuditRole = 'finance';
+          await page.getByRole('button', { name: 'Reopen…', exact: true }).click();
+          await page.getByRole('tab', { name: /Closure/ }).click();
+          const reopenRationale = 'Approved tax correction requires current Store Day totals.';
+          const reopenButton = page.getByRole('button', { name: 'Reopen', exact: true });
+          if (!(await reopenButton.isDisabled()))
+            throw new Error('Store Day reopen was enabled before its rationale was entered');
+          await page.getByLabel('Reopen rationale').fill(reopenRationale);
+          await reopenButton.click();
+          await page.locator('.title-with-status').getByText('Reopened', { exact: true }).waitFor();
+          if (!dayReopened || reopenSubmission?.rationale !== reopenRationale)
+            throw new Error('Finance did not reopen the Store Day with the required rationale');
           await page.getByRole('button', { name: 'Re-total', exact: true }).click();
           const retotalDialog = page.getByRole('dialog', { name: 'Re-total Store Day' });
           await retotalDialog.waitFor();
@@ -11703,11 +13710,12 @@ function mockResponse(url) {
           await retotalDialog.getByLabel('Reason').fill(retotalReason);
           await retotalButton.click();
           await page
-            .getByText(`Re-totaled ${demoTransactionCount} transaction(s); 3 totals created.`)
+            .getByText(`Re-totaled ${demoTransactionCount} transaction; 3 totals created.`)
             .waitFor({ timeout: 5000 });
           await page
             .getByText(`Totals version ${currentDemoAuditVersion()}`, { exact: true })
             .waitFor();
+          await page.getByRole('tab', { name: /^Totals/ }).click();
           const newTaxTotal = page.getByRole('row').filter({ hasText: 'Tax' }).first();
           if (!(await newTaxTotal.innerText()).includes('$7.50'))
             throw new Error('The re-totaled Store Day did not include the approved $7.50 tax');
@@ -11723,6 +13731,9 @@ function mockResponse(url) {
             throw new Error(
               'The approved tax correction did not create one reasoned Store Day re-total'
             );
+          await newTaxTotal.scrollIntoViewIfNeeded();
+          const dismissToasts = page.getByRole('button', { name: 'Dismiss' });
+          while (await dismissToasts.count()) await dismissToasts.first().click();
           await page.screenshot({
             path: path.join(OUTPUT, 'screens', 'tax-correction-retotaled-store-day_desktop.png'),
             fullPage: true,
@@ -11772,24 +13783,46 @@ function mockResponse(url) {
           const rationale =
             'Receipt and register journal confirm a cash payment of $10.00 was accepted.';
           await page.goto(`${BASE}/cases/${demoCaseId}`, { waitUntil: 'domcontentloaded' });
+          await page.locator('.case-tabs button').filter({ hasText: 'Overview' }).first().click();
+          const evidenceMeter = page.getByRole('progressbar', { name: 'Evidence completeness' });
+          if ((await evidenceMeter.getAttribute('aria-valuenow')) === '100')
+            throw new Error('The missing-tender case was incorrectly presented as fully evidenced');
           await page
-            .locator('.case-tabs button')
-            .filter({ hasText: 'Records & evidence' })
-            .first()
-            .click();
+            .getByLabel('Required evidence gaps')
+            .getByText(/Tender\/payment evidence/)
+            .waitFor({ timeout: 5000 });
           await page
             .getByText('Selling system omitted tender rows from the sale', { exact: true })
             .waitFor({ timeout: 5000 });
           await page
             .getByText('Tender detail was delivered separately from the sale', { exact: true })
             .waitFor({ timeout: 5000 });
-          await page
-            .getByText(/do not infer a tender type or amount from the sale total/i)
-            .waitFor({ timeout: 5000 });
+          await page.getByText(/do not infer a tender/i).waitFor({ timeout: 5000 });
           await page.screenshot({
             path: path.join(OUTPUT, 'screens', 'missing-tender-agent-findings_desktop.png'),
             fullPage: true,
           });
+          await page
+            .locator('.case-tabs button')
+            .filter({ hasText: 'Records & evidence' })
+            .first()
+            .click();
+          await page.getByText('No tender rows were received.', { exact: true }).waitFor();
+          const evidenceTable = page.locator('.case-evidence-table');
+          await evidenceTable
+            .getByRole('row')
+            .filter({ hasText: 'POS journal' })
+            .getByText('Complete', { exact: true })
+            .waitFor();
+          const tenderEvidenceRow = evidenceTable
+            .getByRole('row')
+            .filter({ hasText: 'Tender/payment evidence' });
+          await tenderEvidenceRow.getByText('Unavailable', { exact: true }).first().waitFor();
+          await tenderEvidenceRow
+            .getByText('No tender rows or independent payment record were returned for this sale.')
+            .waitFor();
+          if (await page.getByRole('button', { name: /request evidence/i }).count())
+            throw new Error('The case still offers a manual evidence-request action');
           await page.goto(`${BASE}/transactions/${selectedTransaction.transaction_id}`, {
             waitUntil: 'domcontentloaded',
           });
@@ -11881,7 +13914,9 @@ function mockResponse(url) {
           await page.getByText('CASH', { exact: true }).waitFor({ timeout: 5000 });
           await page.getByRole('button', { name: 'Refresh audit errors' }).click();
           await page
-            .getByText(/Reconciled 0 unmatched transaction\(s\); checked detail rules on 1/)
+            .getByText(
+              /Audit refreshed: 0 unmatched transactions; 1 exception transaction checked; 0 new cases created/
+            )
             .waitFor({ timeout: 5000 });
           if (!missingTenderAuditRefreshed || demoTransactionError !== null)
             throw new Error(
@@ -11893,16 +13928,36 @@ function mockResponse(url) {
             { waitUntil: 'domcontentloaded' }
           );
           await page.getByText('New data arrived after these totals were calculated.').waitFor();
+          activeUiAuditUser = 'finance.tender-day-reopener';
+          activeUiAuditRole = 'finance';
+          await page.getByRole('button', { name: 'Reopen…', exact: true }).click();
+          await page.getByRole('tab', { name: /Closure/ }).click();
+          const reopenRationale =
+            'Approved missing-tender correction requires current Store Day totals.';
+          const reopenButton = page.getByRole('button', { name: 'Reopen', exact: true });
+          if (!(await reopenButton.isDisabled()))
+            throw new Error('Store Day reopen was enabled before its rationale was entered');
+          await page.getByLabel('Reopen rationale').fill(reopenRationale);
+          await reopenButton.click();
+          await page.locator('.title-with-status').getByText('Reopened', { exact: true }).waitFor();
+          if (!dayReopened || reopenSubmission?.rationale !== reopenRationale)
+            throw new Error('Finance did not reopen the Store Day with the required rationale');
           await submitRetotalWithReason(
             page,
             'Approved tender correction verified against receipt.'
           );
           await page
-            .getByText(`Re-totaled ${demoTransactionCount} transaction(s); 3 totals created.`)
+            .getByText(`Re-totaled ${demoTransactionCount} transaction; 3 totals created.`)
             .waitFor({ timeout: 5000 });
           await page
             .getByText(`Totals version ${currentDemoAuditVersion()}`, { exact: true })
             .waitFor();
+          await page.getByRole('tab', { name: /^Totals/ }).click();
+          const cashTenderTotal = page.getByRole('row').filter({ hasText: 'CASH' }).first();
+          if (!(await cashTenderTotal.innerText()).includes('$10.00'))
+            throw new Error(
+              'The re-totaled Store Day does not include the approved $10.00 Cash tender'
+            );
           if (!retotalCompleted || !missingTenderAuditRefreshed)
             throw new Error('Missing tender correction did not refresh and re-total the Store Day');
 
@@ -11922,8 +13977,58 @@ function mockResponse(url) {
             !missingTenderAuditRefreshed
           )
             throw new Error('Finance did not close the fully revalidated missing tender case');
+          if (!(await page.locator('.case-hero').innerText()).includes('Investigation: Resolved'))
+            throw new Error('The case kept a stale investigation status after Finance closed it');
           await page.screenshot({
             path: path.join(OUTPUT, 'screens', 'missing-tender-lifecycle_closed-case_desktop.png'),
+            fullPage: true,
+          });
+          await page
+            .getByText('Remaining gaps reflect source records on file at closure.', { exact: true })
+            .waitFor({ timeout: 5000 });
+          await page
+            .locator('.case-tabs button')
+            .filter({ hasText: 'Records & evidence' })
+            .first()
+            .click();
+          const closedTenderEvidence = page
+            .locator('.case-evidence-table')
+            .getByRole('row')
+            .filter({ hasText: 'Tender/payment evidence' });
+          await closedTenderEvidence
+            .getByRole('cell')
+            .nth(1)
+            .getByText('Unavailable', { exact: true })
+            .waitFor();
+          await closedTenderEvidence
+            .getByText(
+              'Tender issue resolved by the approved correction and audit recheck; original source evidence remains unavailable.',
+              { exact: true }
+            )
+            .waitFor();
+          if (
+            selectedTransaction?.source_record_id &&
+            (await page
+              .getByRole('link', {
+                name: `Propose correction for ${selectedTransaction.source_record_id}`,
+              })
+              .count())
+          )
+            throw new Error('The closed case still offers a transaction correction action');
+          if (
+            (await closedTenderEvidence.innerText()).includes(
+              'Await the matching payment record from source synchronization'
+            )
+          )
+            throw new Error(
+              'The closed tender finding still asks the auditor to wait for payment data'
+            );
+          await page.screenshot({
+            path: path.join(
+              OUTPUT,
+              'screens',
+              'missing-tender-lifecycle_closed-case-evidence_desktop.png'
+            ),
             fullPage: true,
           });
         }
@@ -11952,6 +14057,11 @@ function mockResponse(url) {
               .filter({ hasText: 'Receipt line detail' });
             await receiptEvidenceRow.getByText('Complete', { exact: true }).waitFor();
             await receiptEvidenceRow.getByText('POS-RECEIPT-LINE-17', { exact: false }).waitFor();
+            await receiptEvidenceRow.locator('a[href^="/transactions/"]').waitFor();
+            if ((await receiptEvidenceRow.innerText()).includes('no transaction link'))
+              throw new Error(
+                'Receipt evidence appears complete but is not linked to its transaction'
+              );
           }
           await page
             .locator('.case-tabs button')
@@ -12028,9 +14138,7 @@ function mockResponse(url) {
             await page.getByRole('button', { name: 'Approve', exact: true }).click();
             await page.getByText('Correction approved.').waitFor({ timeout: 5000 });
             await page
-              .getByText(
-                'Re-audit the affected transaction and re-total its Store Day.'
-              )
+              .getByText('Re-audit the affected transaction and re-total its Store Day.')
               .waitFor({ timeout: 5000 });
             await page
               .getByText('Review any linked cases against the updated evidence.')
@@ -12171,7 +14279,9 @@ function mockResponse(url) {
             );
             await page.getByRole('button', { name: 'Refresh audit errors' }).click();
             await page
-              .getByText(/Reconciled 0 unmatched transaction\(s\); checked detail rules on 1/)
+              .getByText(
+                /Audit refreshed: 0 unmatched transactions; 1 exception transaction checked; 0 new cases created\./
+              )
               .waitFor({ timeout: 5000 });
             await page.getByText(reportedCode, { exact: true }).waitFor({ timeout: 5000 });
             if (!productAuditRefreshed || demoTransactionError !== null)
@@ -12205,9 +14315,8 @@ function mockResponse(url) {
               page,
               'ERP Product sync applied with sale-date validity; recalculate audited totals.'
             );
-            await page
-              .getByText(`Re-totaled ${demoTransactionCount} transaction(s); 3 totals created.`)
-              .waitFor({ timeout: 5000 });
+            const expectedRetotalToast = `Re-totaled ${demoTransactionCount} ${demoTransactionCount === 1 ? 'transaction' : 'transactions'}; 3 totals created.`;
+            await page.getByText(expectedRetotalToast).waitFor({ timeout: 5000 });
             await page
               .getByText(`Totals version ${currentDemoAuditVersion()}`, { exact: true })
               .waitFor();
@@ -12264,10 +14373,12 @@ function mockResponse(url) {
             });
             await page.getByRole('button', { name: 'Refresh audit errors' }).click();
             await page
-              .getByText(/Reconciled 0 unmatched transaction\(s\); checked detail rules on 1/)
+              .getByText(
+                /Audit refreshed: 0 unmatched transactions; 1 exception transaction checked; 0 new cases created/
+              )
               .waitFor({ timeout: 5000 });
             await page.getByText('SKU-REPLACEMENT-17', { exact: true }).waitFor({ timeout: 5000 });
-            await page.getByLabel('Source reconciliation: Matched').waitFor({ timeout: 5000 });
+            await page.getByLabel('Transaction status: Matched').waitFor({ timeout: 5000 });
             if (!productAuditRefreshed || demoTransactionError !== null)
               throw new Error(
                 'The approved Product correction was not revalidated by audit refresh'
@@ -12302,7 +14413,7 @@ function mockResponse(url) {
               'Approved Product line correction verified against receipt evidence.'
             );
             await page
-              .getByText(`Re-totaled ${demoTransactionCount} transaction(s); 3 totals created.`)
+              .getByText(`Re-totaled ${demoTransactionCount} transaction; 3 totals created.`)
               .waitFor({ timeout: 5000 });
             await page
               .getByText(`Totals version ${currentDemoAuditVersion()}`, { exact: true })
@@ -12362,7 +14473,10 @@ function mockResponse(url) {
                 name: 'Corrected detail recheck outcome',
               });
               await recheckOutcome
-                .getByText('1 linked transaction(s) passed Product validation.', { exact: true })
+                .getByText(
+                  `${demoTransactionCount} linked transaction${demoTransactionCount === 1 ? '' : 's'} passed Product validation.`,
+                  { exact: true }
+                )
                 .waitFor();
               const expectedProduct =
                 correctionSubmission?.proposed_values?.item ||
@@ -12468,17 +14582,22 @@ function mockResponse(url) {
         ) {
           await page.getByRole('tab', { name: /Closure/ }).click();
           await page.getByText('Awaiting source close event', { exact: true }).waitFor();
+          await page.getByText('Operational close is not ready.', { exact: true }).waitFor();
           await page
-            .getByText('Waiting for the configured source boundary and current totals.', {
-              exact: true,
-            })
+            .getByText('Source boundary: Awaiting source close event', { exact: true })
             .waitFor();
-          const closeRequest = page.getByRole('button', {
-            name: 'Request operational close',
-            exact: true,
-          });
-          if (!(await closeRequest.isDisabled()))
-            throw new Error('Operational close became available before the source boundary');
+          if (
+            await page
+              .getByRole('button', { name: 'Request operational close', exact: true })
+              .count()
+          )
+            throw new Error('Operational close request appeared before the source boundary');
+          if (
+            await page
+              .getByRole('button', { name: 'Approve operational close', exact: true })
+              .count()
+          )
+            throw new Error('Finance approval appeared before the source boundary');
           if (
             await page
               .getByRole('button', { name: 'Approve operational close', exact: true })
@@ -12601,7 +14720,15 @@ function mockResponse(url) {
             });
           }
         }
-        if (process.env.UI_AUDIT_VERIFY_AUTOMATIC_CLOSE && item.route.startsWith('/store-days/')) {
+        if (
+          process.env.UI_AUDIT_VERIFY_AUTOMATIC_CLOSE &&
+          (item.route.startsWith('/store-days/') || routePathOverride?.startsWith('/store-days/'))
+        ) {
+          const netSalesTotal = page.getByRole('row').filter({ hasText: 'Net Sales' }).first();
+          await netSalesTotal.getByText('$20.00', { exact: true }).first().waitFor();
+          const sourceControlsRow = page.getByRole('row').filter({ hasText: 'Source controls' });
+          await sourceControlsRow.getByText('Complete', { exact: true }).waitFor();
+          await page.getByText('Sales audit complete', { exact: true }).waitFor();
           await page.getByRole('tab', { name: /Closure/ }).click();
           await page.getByRole('heading', { name: 'Closure requests (1)' }).waitFor();
           const agentRequest = page.locator('.case-note').filter({
@@ -12610,6 +14737,14 @@ function mockResponse(url) {
           await agentRequest.getByText('Approved', { exact: true }).waitFor();
           await agentRequest.getByText('Store Day Agent', { exact: false }).waitFor();
           await agentRequest.getByText('totals version 1 current', { exact: false }).waitFor();
+          await agentRequest.scrollIntoViewIfNeeded();
+          await agentRequest.screenshot({
+            path: path.join(
+              OUTPUT,
+              'screens',
+              'store-day-agent-approved-close-request_desktop.png'
+            ),
+          });
           await page.getByText('Operationally closed', { exact: true }).waitFor();
           if (
             await page
@@ -12623,6 +14758,7 @@ function mockResponse(url) {
             path: path.join(OUTPUT, 'screens', 'store-day-agent-close-evidence_desktop.png'),
             fullPage: true,
           });
+          automatedCloseFlowExercised = true;
         }
         if (process.env.UI_AUDIT_REOPEN_FLOW && item.route.startsWith('/store-days/')) {
           if (process.env.UI_AUDIT_ROLE !== 'finance')
@@ -12744,13 +14880,55 @@ function mockResponse(url) {
                   path: path.join(OUTPUT, 'screens', 'sa-039-case-reassignment_desktop.png'),
                   fullPage: true,
                 });
+                if (reassignmentOnly) {
+                  await page.getByRole('button', { name: `Open ${bulkCaseNumber}` }).click();
+                  await page.waitForURL(`**/cases/${demoCaseId}`);
+                  const activityTab = page.getByRole('button', { name: /Activity & notes/ });
+                  await activityTab.click();
+                  if ((await activityTab.getAttribute('aria-pressed')) !== 'true')
+                    throw new Error('Case activity tab did not become active after reassignment');
+                  const caseTimeline = page.getByRole('list', {
+                    name: 'Case activity timeline',
+                  });
+                  await caseTimeline
+                    .getByText(
+                      'Case assignment changed from alice@example.test to marcus.auditor@example.test.'
+                    )
+                    .waitFor();
+                  await page.screenshot({
+                    path: path.join(
+                      OUTPUT,
+                      'screens',
+                      'sa-039-case-assignment-activity_desktop.png'
+                    ),
+                    fullPage: true,
+                  });
+                }
               }
             }
-          } else {
+          }
+          if (!reassignmentOnly) {
+            const bulkSelection = page.getByLabel(`Select ${bulkCaseNumber}`);
+            if (!(await bulkSelection.isChecked())) await bulkSelection.check();
             await page.getByRole('button', { name: 'Investigate', exact: true }).click();
+            const investigationDialog = page.getByRole('dialog');
+            const investigationGuidance = await investigationDialog.innerText();
+            if (
+              !/completed cases save independently/i.test(investigationGuidance) ||
+              !/failed cases are listed for individual retry/i.test(investigationGuidance)
+            ) {
+              throw new Error(
+                `Investigation confirmation omitted its partial-result behavior: ${investigationGuidance}`
+              );
+            }
+            if (/\$5,000|policy pass/i.test(investigationGuidance)) {
+              throw new Error(
+                `Investigation confirmation showed approval-only limits: ${investigationGuidance}`
+              );
+            }
             await page.getByRole('button', { name: 'Confirm', exact: true }).click();
-            await page.getByRole('button', { name: 'Applying…' }).waitFor();
-            if (!(await page.getByRole('button', { name: 'Applying…' }).isDisabled()))
+            await page.getByRole('button', { name: 'Investigating…' }).waitFor();
+            if (!(await page.getByRole('button', { name: 'Investigating…' }).isDisabled()))
               throw new Error('Bulk action remained enabled');
             const skippedCases = page.getByRole('region', { name: 'Skipped cases' });
             await skippedCases.waitFor({ state: 'visible' });
@@ -12885,6 +15063,35 @@ function mockResponse(url) {
           if ((await activityTab.getAttribute('aria-pressed')) !== 'true')
             throw new Error('Demo scenario link did not open the case Activity & notes tab');
         }
+        if (process.env.UI_AUDIT_CASE_PACK_RETRY === '1' && item.route.startsWith('/cases/')) {
+          const unavailablePack = page.getByRole('alert', { name: 'Review pack' });
+          await unavailablePack
+            .getByText('Agent review summary unavailable.', { exact: true })
+            .waitFor();
+          const initialCasePackRequests = casePackRetryRequests;
+          if (initialCasePackRequests < 1) {
+            throw new Error('The review summary did not make an initial load attempt');
+          }
+          casePackRetryEnabled = true;
+          await unavailablePack.getByRole('button', { name: 'Retry' }).click();
+          const reviewPack = page.getByRole('region', { name: 'Review pack' });
+          await reviewPack.getByText('Finance approval required', { exact: true }).waitFor();
+          await reviewPack.getByText('A Finance user must decide', { exact: true }).waitFor();
+          await reviewPack
+            .getByText('Finance approval is required because: Evidence is incomplete.', {
+              exact: true,
+            })
+            .waitFor();
+          if (casePackRetryRequests !== initialCasePackRequests + 1) {
+            throw new Error(
+              `Expected exactly one explicit retry after ${initialCasePackRequests} initial loads; saw ${casePackRetryRequests}`
+            );
+          }
+          await page.screenshot({
+            path: path.join(OUTPUT, 'screens', 'case-review-pack-retry_desktop.png'),
+            fullPage: true,
+          });
+        }
         if (process.env.UI_AUDIT_CASE_TAB && item.route.startsWith('/cases/')) {
           const caseTabNames = {
             overview: /^Overview/,
@@ -12895,6 +15102,17 @@ function mockResponse(url) {
           if (!tabName) throw new Error(`Unknown case tab: ${process.env.UI_AUDIT_CASE_TAB}`);
           await page.getByRole('button', { name: tabName }).click({ timeout: 5000 });
           await page.waitForTimeout(200);
+        }
+        if (process.env.UI_AUDIT_VERIFY_SEQUENCE_CASE === '1' && item.route.startsWith('/cases/')) {
+          await page.getByRole('heading', { name: 'Current register sequence' }).waitFor();
+          await page.getByText(/No numbered POS or register records are available/).waitFor();
+          if (await page.getByText(/No transaction-number gaps remain/).count()) {
+            throw new Error(
+              'The case reported a cleared sequence despite having no numbered records'
+            );
+          }
+          await page.getByRole('link', { name: 'View Store Day gaps' }).waitFor();
+          await page.getByRole('button', { name: 'Refresh sequence status' }).waitFor();
         }
         if (tenderReferenceTraceFlow && item.route.startsWith('/cases/')) {
           await page.getByRole('button', { name: /^Activity & notes/ }).click({ timeout: 5000 });
@@ -12963,13 +15181,13 @@ function mockResponse(url) {
           const activityText = await page.locator('main').innerText();
           if (selectedActivity?.scenario?.endsWith('with-no-evidence')) {
             await page
-              .getByText(/No cause was found\. The system ran read-only evidence checks/)
+              .getByText(/No cause was found\. The system checked available records/)
               .first()
               .waitFor();
             const referenceCheck = page
-              .getByText('Lookup register cashier references', { exact: true })
-              .locator('..')
-              .locator('..');
+              .locator('table.case-agent-steps')
+              .getByRole('row')
+              .filter({ hasText: 'Lookup register cashier references' });
             await referenceCheck.getByText('Not applicable', { exact: true }).first().waitFor();
             if (activityText.includes('Evidence supports The POS record contains a')) {
               throw new Error('The no-source reference case invented a supported cause');
@@ -12977,10 +15195,7 @@ function mockResponse(url) {
           } else {
             const field = isRegisterCase ? 'register ID' : 'cashier ID';
             await page
-              .getByText(
-                'The specialist returned no tool steps. Read-only fallback checks ran; human review is required.',
-                { exact: true }
-              )
+              .getByText('No specialist checks returned; fallback review ran.', { exact: true })
               .first()
               .waitFor();
             await page
@@ -13177,11 +15392,20 @@ function mockResponse(url) {
             throw new Error('The case-role replay must run as Sales Auditor (`analyst`)');
           }
           const caseText = await page.locator('body').innerText();
+          const findingsShown = caseText.includes('Investigation findings');
+          const unavailableFindingShown =
+            (caseText.includes('Agent review unavailable. Automated checks found no cause.') ||
+              caseText.includes(
+                'AI specialist unavailable. Required source data is missing, so the cause remains unconfirmed.'
+              )) &&
+            caseText.includes('Review agent run');
           if (
             !caseText.includes('Product not found') ||
-            !caseText.includes('Investigation findings')
+            !(findingsShown || unavailableFindingShown)
           ) {
-            throw new Error('Sales Auditor could not review the case finding and agent evidence');
+            throw new Error(
+              'Sales Auditor could not review the case exception and the agent finding or no-finding state'
+            );
           }
           const financeApproval = page.getByRole('button', {
             name: /^(Approve|Approve manual review)$/i,
@@ -13217,7 +15441,7 @@ function mockResponse(url) {
           if (demoFindings.length === 0) {
             await page
               .getByText(
-                /No cause confirmed\.|No agent findings yet\.|No findings yet\.|No finding returned\.|No structured finding was returned\./
+                /No cause confirmed\.|No agent findings yet\.|No findings yet\.|No finding returned\.|No conclusion was returned\./
               )
               .first()
               .waitFor();
@@ -13231,8 +15455,7 @@ function mockResponse(url) {
           } else {
             if (!process.env.UI_AUDIT_VERIFY_MANUAL_REVIEW && structuredFindings.length > 0) {
               if (
-                selectedActivity?.scenario ===
-                'sku_not_found-pos-code-absent-from-applied-catalog'
+                selectedActivity?.scenario === 'sku_not_found-pos-code-absent-from-applied-catalog'
               ) {
                 await page
                   .getByRole('region', { name: 'Product resolution paths' })
@@ -13298,7 +15521,7 @@ function mockResponse(url) {
           }
           await page
             .getByText(
-              'Tax pricing unavailable. Deterministic review remains active; no cause was confirmed.',
+              'The Tax pricing specialist could not complete its review. Automated checks found no confirmed cause.',
               { exact: true }
             )
             .waitFor();
@@ -13421,7 +15644,7 @@ function mockResponse(url) {
             });
           }
           await page
-            .getByText(/Deterministic review recorded cited findings; review them before deciding/i)
+            .getByText(/Automated checks recorded cited findings; review them before deciding/i)
             .waitFor();
           if (await page.getByText(/No cause was confirmed\./).count()) {
             throw new Error(
@@ -13795,9 +16018,7 @@ function mockResponse(url) {
             .filter({ hasText: 'Tender reference updated after case detection' })
             .first();
           await finding.getByText('Supported finding').waitFor();
-          const rationale = (await page.locator('.case-finding-rationale').allTextContents())
-            .join(' ')
-            .replace(/\s+/g, ' ');
+          const rationale = (await finding.innerText()).replace(/\s+/g, ' ');
           if (
             !rationale.includes('active in the current reference data') ||
             !rationale.includes(
@@ -13834,8 +16055,8 @@ function mockResponse(url) {
           }
           const relatedCaseLabel =
             selectedExceptionType === 'TAX_MISMATCH' ? 'Tax mismatch' : displayCaseType;
-          const baseFinding = rows.filter({ hasText: relatedCaseLabel }).first();
           const baseCaseNumber = selectedActivity?.case_number || 'DEMO-CASE';
+          const baseFinding = rows.filter({ hasText: baseCaseNumber }).first();
           const baseSignoffStatus = multiExceptionBaseResolved
             ? 'No audit hold'
             : 'Holds audit completion';
@@ -13874,7 +16095,7 @@ function mockResponse(url) {
           ) {
             throw new Error('The transaction did not distinguish resolved and blocking findings');
           }
-          if (!(await page.getByLabel('Reconciliation: Exception').count())) {
+          if (!(await page.getByLabel('Transaction status: Exception').count())) {
             throw new Error(
               'The transaction appeared clean while an independent case remained open'
             );
@@ -13940,6 +16161,7 @@ function mockResponse(url) {
           await flagged.screenshot({
             path: path.join(OUTPUT, 'screens', 'independent-transaction-findings.png'),
           });
+          independentTransactionFindingsFlowExercised = true;
         }
         if (
           process.env.UI_AUDIT_VERIFY_TRANSACTION_CASE_CONTEXT &&
@@ -14030,7 +16252,7 @@ function mockResponse(url) {
           await flagged
             .getByText(`Open case ${selectedActivity?.case_number}`, { exact: true })
             .waitFor({ timeout: 5000 });
-          await page.getByText('Source reconciliation · Exception', { exact: true }).waitFor({
+          await page.getByText('Transaction status · Exception', { exact: true }).waitFor({
             timeout: 5000,
           });
           if (
@@ -14074,7 +16296,7 @@ function mockResponse(url) {
           if (selectedActivity?.scenario === 'tender_not_found-current-reference-statuses') {
             await page
               .getByText(
-                /No structured finding was returned\. The read-only evidence fallback ran; human review is still required\./
+                /No conclusion was returned\. The system checked available records; a human still needs to review the recommendation\./
               )
               .waitFor();
             await page.getByText(/Recommendation disposition: Escalation\./).waitFor();
@@ -14084,13 +16306,23 @@ function mockResponse(url) {
           await page.getByRole('heading', { name: 'Agents', exact: true }).waitFor();
           await page
             .getByText(
-              'No model provider configured. Case investigations use deterministic evidence checks; configured audit, validation and reconciliation controls remain active.',
+              'AI-assisted investigations are unavailable: IT Admin must configure the provider in deployment settings. Rule-based evidence checks remain active.',
               {
                 exact: true,
               }
             )
             .waitFor();
           await page.getByRole('button', { name: 'All agents (7)' }).waitFor();
+          await page
+            .getByText(
+              'Checks source readiness, human approval, and whether policy permits a recommendation.',
+              { exact: true }
+            )
+            .waitFor();
+          await page.getByText('Mark Awaiting Source Data', { exact: true }).waitFor();
+          if (/request evidence|require evidence/i.test(await page.locator('body').innerText())) {
+            throw new Error('The Agents hub still describes an evidence-request action');
+          }
           const agentCards = page.locator('.ag-agent-list > .ag-agent-card');
           if ((await agentCards.count()) !== 7) {
             throw new Error('The Agents hub did not display the seven configured agent roles');
@@ -14100,8 +16332,7 @@ function mockResponse(url) {
           }
         }
         if (process.env.UI_AUDIT_VERIFY_AGENT_PROMPTS && item.route === '/agents') {
-          // Business roles can inspect prompt guidance, but only platform Administrators
-          // can propose and approve changes.
+          // IT Admins manage prompt changes; Finance and Sales Auditors can inspect only.
           for (const [user, businessRole, label] of [
             ['it.admin', 'it', 'IT Admin'],
             ['finance.reviewer', 'finance', 'Finance'],
@@ -14119,18 +16350,21 @@ function mockResponse(url) {
             const readOnlyProposal = page.getByRole('button', {
               name: 'Propose a change to Investigation agent: standing instructions',
             });
-            if (await readOnlyProposal.count())
-              throw new Error(`${label} received the platform Administrator prompt-change control`);
+            if (businessRole === 'it') {
+              await readOnlyProposal.waitFor({ state: 'visible' });
+            } else if (await readOnlyProposal.count()) {
+              throw new Error(`${label} received an IT Admin prompt-change control`);
+            }
           }
 
-          activeUiAuditUser = 'admin.one';
-          activeUiAuditRole = 'admin';
+          activeUiAuditUser = 'it.admin';
+          activeUiAuditRole = 'it';
           await page.reload();
-          await page.getByText('Administrator', { exact: true }).first().waitFor();
+          await page.getByText('IT Admin', { exact: true }).first().waitFor();
           await page.getByRole('tab', { name: 'Prompts' }).click();
           await page
             .getByRole('note')
-            .getByText(/Prompt versions apply only to model-assisted responses/)
+            .getByText(/Prompt versions guide AI-generated case explanations/)
             .waitFor();
           await page
             .getByRole('button', {
@@ -14166,11 +16400,11 @@ function mockResponse(url) {
             uiAuditPromptActiveVersion !== 1 ||
             !(await page.getByRole('button', { name: 'Withdraw' }).count())
           ) {
-            throw new Error('A prompt edit activated before a second administrator approved it');
+            throw new Error('A prompt edit activated before a second IT Admin approved it');
           }
 
-          activeUiAuditUser = 'admin.two';
-          activeUiAuditRole = 'admin';
+          activeUiAuditUser = 'it.admin.two';
+          activeUiAuditRole = 'it';
           await page.reload();
           await page.getByRole('tab', { name: 'Prompts' }).click();
           const editReview = page.getByRole('region', {
@@ -14184,9 +16418,9 @@ function mockResponse(url) {
             !(await promptVersionLabel.innerText()).includes('v2') ||
             uiAuditPromptActiveVersion !== 2 ||
             uiAuditPromptPending !== null ||
-            uiAuditPromptApprovalActor !== 'admin.two'
+            uiAuditPromptApprovalActor !== 'it.admin.two'
           )
-            throw new Error('The second administrator did not activate prompt version 2');
+            throw new Error('The second IT Admin did not activate prompt version 2');
 
           await page
             .getByRole('button', {
@@ -14216,8 +16450,8 @@ function mockResponse(url) {
             throw new Error('A prompt restore changed the active version before approval');
           }
 
-          activeUiAuditUser = 'admin.one';
-          activeUiAuditRole = 'admin';
+          activeUiAuditUser = 'it.admin';
+          activeUiAuditRole = 'it';
           await page.reload();
           await page.getByRole('tab', { name: 'Prompts' }).click();
           await page
@@ -14234,7 +16468,7 @@ function mockResponse(url) {
             uiAuditPromptHistory.find((version) => version.version === 3)?.text !==
               uiAuditPromptText ||
             uiAuditPromptActiveVersion !== 3 ||
-            uiAuditPromptApprovalActor !== 'admin.one' ||
+            uiAuditPromptApprovalActor !== 'it.admin' ||
             !apiCalls.some(
               (call) => call === 'POST /api/agent/prompts/investigator_system/proposals'
             ) ||
@@ -14255,6 +16489,26 @@ function mockResponse(url) {
             fullPage: true,
           });
         }
+        if (process.env.UI_AUDIT_AGENT_RATE_LIMIT_GUIDANCE === '1' && item.route === '/agents') {
+          await page.getByRole('tab', { name: 'Observability' }).click();
+          await page.getByText('Why runs failed', { exact: true }).waitFor();
+          await page.getByRole('row', { name: 'Provider rate limit 1' }).waitFor();
+          await page.getByRole('row', { name: 'Turn limit 1' }).waitFor();
+          await page
+            .getByText(/Rate limits affected 1 run of 2 failed runs\./, { exact: false })
+            .waitFor();
+          await page
+            .getByText(/Have the IT Admin check provider quota, rate limits, and service health/)
+            .waitFor();
+          const failedRateLimitRun = page.getByRole('row').filter({ hasText: 'CASE-RATE-LIMIT' });
+          if (!(await failedRateLimitRun.innerText()).includes('Failed')) {
+            throw new Error('The recent rate-limited run was not shown as failed');
+          }
+          await page.screenshot({
+            path: path.join(OUTPUT, 'screens', 'agent-provider-rate-limit-guidance_desktop.png'),
+            fullPage: true,
+          });
+        }
         if (process.env.UI_AUDIT_VERIFY_AGENT_RUN_HISTORY && item.route === '/agents') {
           if (role === 'analyst') {
             await page.getByText('Sales Auditor', { exact: true }).first().waitFor();
@@ -14262,6 +16516,19 @@ function mockResponse(url) {
           await page.getByRole('tab', { name: 'Observability' }).click();
           await page.getByText('DEMO-AGENT-NEWEST', { exact: true }).waitFor();
           await page.getByText('Showing 1 of 2 runs', { exact: true }).waitFor();
+          const dailyRunsTable = page.getByRole('table').filter({
+            has: page.getByRole('columnheader', { name: 'Business date' }),
+          });
+          await dailyRunsTable.getByRole('row', { name: '2026-12-05 2 0 2' }).waitFor();
+          const evidenceToolTable = page.getByRole('table').filter({
+            has: page.getByRole('columnheader', { name: 'Agent check' }),
+          });
+          await evidenceToolTable.getByRole('row', { name: 'Find transactions 2 0' }).waitFor();
+          await evidenceToolTable.getByRole('row', { name: 'Check Product records 2 0' }).waitFor();
+          await page.screenshot({
+            path: path.join(OUTPUT, 'screens', 'agent-observability-daily-runs_desktop.png'),
+            fullPage: true,
+          });
           await page.getByRole('button', { name: 'Load earlier runs', exact: true }).click();
           await page.getByText('DEMO-AGENT-EARLIER', { exact: true }).waitFor();
           await page.getByText('Showing 2 of 2 runs', { exact: true }).waitFor();
@@ -14286,8 +16553,8 @@ function mockResponse(url) {
           await page.getByRole('link', { name: 'Open case evidence' }).waitFor();
           await page.getByRole('heading', { name: 'Agent steps (2)' }).waitFor();
           const trace = page.getByRole('table', { name: 'Agent steps' });
-          await trace.getByRole('row', { name: /list transactions/ }).waitFor();
-          await trace.getByRole('row', { name: /lookup item catalog/ }).waitFor();
+          await trace.getByRole('row', { name: /Find transactions/ }).waitFor();
+          await trace.getByRole('row', { name: /Check Product records/ }).waitFor();
           await page.getByText('POS-RECORD-1', { exact: true }).waitFor();
           await page.getByText('PRODUCT-SNAPSHOT-4', { exact: true }).waitFor();
           const evidenceLink = page.getByRole('link', { name: 'Open case evidence' });
@@ -14298,17 +16565,17 @@ function mockResponse(url) {
             fullPage: true,
           });
           await page
-            .getByRole('dialog', { name: 'Run on case DEMO-AGENT-EARLIER' })
+            .getByRole('dialog', { name: 'Agent run · DEMO-AGENT-EARLIER' })
             .press('Escape');
           await page
-            .getByRole('dialog', { name: 'Run on case DEMO-AGENT-EARLIER' })
+            .getByRole('dialog', { name: 'Agent run · DEMO-AGENT-EARLIER' })
             .waitFor({ state: 'detached' });
         }
         if (process.env.UI_AUDIT_VERIFY_AGENT_MODE_BOUNDARY && item.route === '/agents') {
           await page.getByRole('tab', { name: 'Agents', exact: true }).click();
           await page
             .getByText(
-              'No model provider configured. Case investigations use deterministic evidence checks; configured audit, validation and reconciliation controls remain active.',
+              'AI-assisted investigations are unavailable: IT Admin must configure the provider in deployment settings. Rule-based evidence checks remain active.',
               { exact: true }
             )
             .waitFor();
@@ -14392,7 +16659,7 @@ function mockResponse(url) {
           if (await page.getByText('No tool calls', { exact: true }).count()) {
             throw new Error('The evidence-tool summary omitted calls shown in the run trace');
           }
-          for (const label of ['Investigation Agent', 'claude-sonnet-5-5', 'get source record']) {
+          for (const label of ['Investigation Agent', 'claude-sonnet-5-5', 'Read source record']) {
             await page.getByText(label, { exact: false }).first().waitFor();
           }
           const summaryRun = page.getByRole('row').filter({ hasText: 'CASE-TRACE' }).first();
@@ -14412,28 +16679,30 @@ function mockResponse(url) {
             )
             .waitFor();
           await page.getByRole('heading', { name: 'Agent steps (3)' }).waitFor();
+          await page.getByRole('heading', { name: 'Source data gaps' }).waitFor();
+          await page.getByText('Complete POS receipt payload', { exact: true }).waitFor();
           await page
             .getByText(
-              /Product absence from applied snapshot — inconclusive\. The partial catalog result does not establish that the Product code is absent\./
+              /Unverified possibility: Product absence from applied snapshot\. The partial catalog result does not establish that the Product code is absent\./
             )
             .waitFor();
           await page.getByRole('link', { name: 'Open case evidence' }).waitFor();
           await page.getByText('POS-RECEIPT-44', { exact: true }).waitFor();
           await page.getByText('catalog-snapshot-7', { exact: true }).waitFor();
           if (
-            !(await trace.getByRole('row', { name: /list transactions/ }).innerText()).includes(
+            !(await trace.getByRole('row', { name: /Find transactions/ }).innerText()).includes(
               'Case store and business date; Source system: POS'
             ) ||
-            !(await trace.getByRole('row', { name: /list transactions/ }).innerText()).includes(
+            !(await trace.getByRole('row', { name: /Find transactions/ }).innerText()).includes(
               '1 record · Complete response'
             ) ||
-            !(await trace.getByRole('row', { name: /lookup item catalog/ }).innerText()).includes(
+            !(await trace.getByRole('row', { name: /Check Product records/ }).innerText()).includes(
               'Partial result'
             ) ||
-            !(await trace.getByRole('row', { name: /get source record/ }).innerText()).includes(
+            !(await trace.getByRole('row', { name: /Read source record/ }).innerText()).includes(
               'Source record ID: POS-RECEIPT-44'
             ) ||
-            !(await trace.getByRole('row', { name: /get source record/ }).innerText()).includes(
+            !(await trace.getByRole('row', { name: /Read source record/ }).innerText()).includes(
               'Lookup failed; no evidence was used.'
             )
           ) {
@@ -14445,9 +16714,9 @@ function mockResponse(url) {
             path: path.join(OUTPUT, 'screens', 'agent-evidence-trace_desktop.png'),
             fullPage: true,
           });
-          await page.getByRole('dialog', { name: 'Run on case CASE-TRACE' }).press('Escape');
+          await page.getByRole('dialog', { name: 'Agent run · CASE-TRACE' }).press('Escape');
           await page
-            .getByRole('dialog', { name: 'Run on case CASE-TRACE' })
+            .getByRole('dialog', { name: 'Agent run · CASE-TRACE' })
             .waitFor({ state: 'detached' });
         }
         if (process.env.UI_AUDIT_VERIFY_AGENT_EVALUATION && item.route === '/agents') {
@@ -14457,7 +16726,7 @@ function mockResponse(url) {
           await page.getByRole('tab', { name: 'Evaluation' }).click();
           await page
             .getByText(
-              'These results cover the selected period. No model provider is configured now; earlier model-assisted runs may still appear.',
+              'These results cover the selected period. AI assistance is unavailable now; earlier AI-assisted runs may still appear.',
               { exact: true }
             )
             .waitFor();
@@ -14491,8 +16760,18 @@ function mockResponse(url) {
           if (await page.getByText('No runs yet', { exact: true }).count())
             throw new Error('Agent summary tables omitted the run in the recent-run table');
           await page.getByText('CASE-TURN-LIMIT', { exact: true }).click();
-          const failedRunDrawer = page.getByRole('dialog', { name: 'Run on case CASE-TURN-LIMIT' });
-          await failedRunDrawer.getByText('Stopped: Max turns', { exact: true }).waitFor();
+          const failedRunDrawer = page.getByRole('dialog', { name: 'Agent run · CASE-TURN-LIMIT' });
+          await failedRunDrawer
+            .getByText(
+              'Automatic investigation stopped before returning findings. The case remains open for review.',
+              { exact: true }
+            )
+            .waitFor();
+          if (await failedRunDrawer.getByText('Stopped: Max turns', { exact: true }).count())
+            throw new Error('A provider attempt failure was presented as the overall run failure');
+          await failedRunDrawer
+            .getByText('Failure context · Initial investigation · IntegrityError', { exact: true })
+            .waitFor();
           if (
             !(await failedRunDrawer.innerText()).includes(
               'Turns not recorded · Token usage not recorded'
@@ -14501,32 +16780,31 @@ function mockResponse(url) {
             throw new Error(
               'An unmeasured failed run displayed fabricated zero usage or turn counts'
             );
-          await page
+          await failedRunDrawer
             .getByText('Agent reached its turn limit before submitting findings.', { exact: true })
-            .first()
             .waitFor();
           if (await page.getByText('ResultMessage', { exact: true }).count())
             throw new Error('The run drawer exposed the generic SDK error class to the reviewer');
           const attempts = page.getByRole('table', { name: 'Provider attempts' });
           if (
             !(await attempts.getByRole('row', { name: /Claude Agent SDK/ }).innerText()).includes(
-              'Max turns'
+              'Agent reached its turn limit before submitting findings.'
             )
           )
             throw new Error('The provider attempt did not retain its turn-limit outcome');
           const evidenceTrace = page.getByRole('table', { name: 'Agent steps' });
           await page.getByText('Agent steps (2)', { exact: true }).waitFor();
           if (
-            (await evidenceTrace.getByRole('row', { name: /list transactions/ }).count()) !== 1 ||
-            (await evidenceTrace.getByRole('row', { name: /lookup item catalog/ }).count()) !== 1
+            (await evidenceTrace.getByRole('row', { name: /Find transactions/ }).count()) !== 1 ||
+            (await evidenceTrace.getByRole('row', { name: /Check Product records/ }).count()) !== 1
           )
             throw new Error('The failure trace did not list both completed evidence lookups');
           if (
             !(
-              await evidenceTrace.getByRole('row', { name: /list transactions/ }).innerText()
+              await evidenceTrace.getByRole('row', { name: /Find transactions/ }).innerText()
             ).includes('Source system: POS') ||
             !(
-              await evidenceTrace.getByRole('row', { name: /lookup item catalog/ }).innerText()
+              await evidenceTrace.getByRole('row', { name: /Check Product records/ }).innerText()
             ).includes('1 item code selected')
           )
             throw new Error(
@@ -14713,7 +16991,9 @@ function mockResponse(url) {
               .getByText(/Current evidence conflicts with the historical Product finding/)
               .waitFor();
             await page
-              .getByText(/Treat Product absence as unverified; confirm the receipt and approved mapping/)
+              .getByText(
+                /Treat Product absence as unverified; confirm the receipt and approved mapping/
+              )
               .waitFor();
             const caseText = await page.locator('.case-workspace').innerText();
             if (
@@ -14730,9 +17010,14 @@ function mockResponse(url) {
               .first()
               .waitFor();
           } else {
-            if (!activityText.includes('No model agent returned tool steps for this case.')) {
+            if (
+              !activityText.includes(
+                'Agent unavailable; deterministic investigation remains active'
+              ) ||
+              !activityText.includes('No structured finding returned; fallback review ran.')
+            ) {
               throw new Error(
-                'The no-evidence case did not explain that agent tool steps were absent'
+                'The no-evidence case did not explain the unavailable specialist and deterministic fallback'
               );
             }
             if (
@@ -14865,6 +17150,48 @@ function mockResponse(url) {
             throw new Error('The legacy Exports route did not show the expected role restriction');
           }
         }
+        if (adminVisibilityFlow && item.route === '/settings/admin') {
+          await page.getByRole('heading', { name: 'Admin', exact: true }).first().waitFor();
+          const protectedScreen = page.getByRole('switch', { name: 'Admin' });
+          if (!(await protectedScreen.isDisabled()))
+            throw new Error('The Admin screen was not protected from visibility changes');
+          const workspace = page.getByRole('switch', { name: 'Workspace module' });
+          await workspace.click();
+          if ((await workspace.getAttribute('aria-checked')) !== 'false')
+            throw new Error('The Workspace module did not switch off');
+          const saveBar = page.getByRole('region', { name: 'Unsaved changes' });
+          await saveBar.waitFor();
+          const saveButton = saveBar.getByRole('button', { name: 'Save changes' });
+          if (!(await saveButton.isDisabled()))
+            throw new Error('Admin visibility saved without a reason');
+          if (process.env.UI_AUDIT_SCREENSHOTS !== '0')
+            await page.screenshot({
+              path: path.join(OUTPUT, 'screens', 'admin-visibility-unsaved_desktop.png'),
+              fullPage: true,
+            });
+          const reason = 'Simplify navigation for the pilot team';
+          await saveBar.getByRole('textbox', { name: 'Reason for change' }).fill(reason);
+          await saveButton.click();
+          await saveBar.waitFor({ state: 'detached' });
+          const hiddenPagesMetric = page.locator('.cc-kpi').filter({ hasText: 'Pages hidden' });
+          await hiddenPagesMetric.getByText('3', { exact: true }).waitFor();
+          if (await page.getByText('Unsaved', { exact: true }).count())
+            throw new Error('Saved Admin visibility changes still appear unsaved');
+          if (
+            adminVisibilitySubmission?.reason !== reason ||
+            !['guided-tasks', 'actions', 'cases'].every((key) =>
+              adminVisibilitySubmission.hidden?.includes(key)
+            )
+          )
+            throw new Error(
+              `Admin visibility save was incomplete: ${JSON.stringify(adminVisibilitySubmission)}`
+            );
+          if (process.env.UI_AUDIT_SCREENSHOTS !== '0')
+            await page.screenshot({
+              path: path.join(OUTPUT, 'screens', 'admin-visibility-saved_desktop.png'),
+              fullPage: true,
+            });
+        }
         if (
           process.env.UI_AUDIT_OPEN_REGISTER_EVENT &&
           !process.env.UI_AUDIT_REGISTER_EVENT_CORRECTION &&
@@ -14945,6 +17272,39 @@ function mockResponse(url) {
             element.scrollTop = element.scrollHeight;
           });
         }
+        if (storeDayAuditFailedAudit && item.route.startsWith('/store-days/')) {
+          const reconcileButton = page.getByRole('button', {
+            name: 'Run sales & source reconciliation',
+          });
+          await reconcileButton.waitFor();
+          if (!(await reconcileButton.isDisabled())) {
+            throw new Error('Failed audit state left sales/source reconciliation enabled');
+          }
+          if (!(await reconcileButton.getAttribute('title'))?.includes('last audit job failed')) {
+            throw new Error('Disabled reconciliation action omitted the audit failure reason');
+          }
+          const healthLink = page.getByRole('note').getByRole('link', {
+            name: 'Open System Health',
+          });
+          if ((await healthLink.getAttribute('href')) !== '/diagnostics/health') {
+            throw new Error('Failed audit guidance omitted the System Health route');
+          }
+          if (apiCalls.some((call) => call.startsWith('POST /api/reconcile/refresh-errors'))) {
+            throw new Error('Failed audit state submitted a reconciliation request');
+          }
+        }
+        if (deferredAiReviewAudit && item.route.startsWith('/cases/')) {
+          await page.locator('.case-tabs button').filter({ hasText: 'Activity & notes' }).click();
+          const timelineEvent = page
+            .locator('.case-timeline > li')
+            .filter({ hasText: 'AI review deferred' });
+          await timelineEvent.waitFor();
+          await timelineEvent.getByText(/automatic batch hit a provider rate limit/i).waitFor();
+          await timelineEvent.getByText(/Deterministic checks remained active/i).waitFor();
+          await timelineEvent
+            .getByText(/rerun its investigation after provider recovery/i)
+            .waitFor();
+        }
         const layout = await page.evaluate(() => ({
           width: window.innerWidth,
           bodyFontFamily: getComputedStyle(document.body).fontFamily,
@@ -15006,6 +17366,37 @@ function mockResponse(url) {
           );
         }
         if (
+          process.env.UI_AUDIT_VERIFY_IMPORT_SOURCE_TABLE === '1' &&
+          item.route === '/imports' &&
+          viewport.name === 'desktop'
+        ) {
+          const sourceTable = page.locator('.imports-source-table');
+          await sourceTable.getByRole('columnheader', { name: 'Quarantined' }).waitFor();
+          for (const heading of [
+            'Accept data',
+            'Nightly batch',
+            'Manual sync / upload',
+            'Require Day Close',
+            'Expected POS deliveries',
+            'Last delivery',
+            'Quarantined',
+          ]) {
+            await sourceTable.getByRole('columnheader', { name: heading }).waitFor();
+          }
+          await sourceTable.getByRole('switch', { name: 'Accept data for POS' }).waitFor();
+          await sourceTable.getByRole('switch', { name: 'Nightly batch for POS' }).waitFor();
+          await sourceTable.getByRole('switch', { name: 'Manual sync / upload for POS' }).waitFor();
+          await sourceTable.getByRole('switch', { name: 'Require POS Day Close marker' }).waitFor();
+          await sourceTable.getByLabel('Expected POS delivery count').waitFor();
+          await sourceTable.getByLabel('POS delivery mode').waitFor();
+          await sourceTable.getByLabel('POS polling interval in minutes').waitFor();
+          await sourceTable.getByText('2', { exact: true }).waitFor();
+          await page.getByRole('button', { name: 'Add store' }).waitFor();
+          if (await sourceTable.locator('.data-table-overflow-hint').count()) {
+            throw new Error('The desktop source configuration table requires horizontal scrolling');
+          }
+        }
+        if (
           process.env.UI_AUDIT_SCREENSHOTS !== '0' &&
           !(
             process.env.UI_AUDIT_CLICK_REGISTER_IMPORTS === '1' && item.route === '/register-events'
@@ -15019,6 +17410,30 @@ function mockResponse(url) {
             ),
             fullPage: true,
           });
+        }
+        if (
+          healthReadinessBlocked &&
+          item.route === '/diagnostics/health' &&
+          viewport.name === 'desktop'
+        ) {
+          await page.getByRole('link', { name: 'Refresh approved policy' }).click();
+          await page.waitForURL('**/settings/integrations');
+          await page
+            .getByText(/Nimbus reads approved Sales Audit rules from Ontology Studio/)
+            .waitFor();
+          await page.getByText('Ontology policy').waitFor();
+          await page.getByRole('button', { name: 'Refresh approved policy' }).waitFor();
+          if (
+            apiCalls.some(
+              (call) =>
+                call.startsWith('POST /api/ontology/') || call.startsWith('POST /api/rules/')
+            )
+          )
+            throw new Error(
+              'Opening policy status unexpectedly attempted to author or publish rules'
+            );
+          await page.goBack({ waitUntil: 'domcontentloaded' });
+          await page.waitForURL('**/diagnostics/health**');
         }
         await Promise.all(consoleArgumentCaptures);
         entry.viewports[viewport.name] = {
@@ -15070,9 +17485,46 @@ function mockResponse(url) {
     return acc;
   }, {});
   console.log('SUMMARY', JSON.stringify({ routeCount: routes.length, summary }));
-  const failed = Object.values(summary).some(
-    (viewport) => viewport.errors > 0 || viewport.badHttp > 0 || viewport.overflows > 0
-  );
+  const failed =
+    Object.values(summary).some(
+      (viewport) => viewport.errors > 0 || viewport.badHttp > 0 || viewport.overflows > 0
+    ) ||
+    (process.env.UI_AUDIT_VERIFY_INDEPENDENT_TRANSACTION_FINDINGS === '1' &&
+      !independentTransactionFindingsFlowExercised) ||
+    (validSaleLifecycleFlow && !validSaleLifecycleFlowExercised) ||
+    (automatedCloseFixture && !automatedCloseFlowExercised) ||
+    (process.env.UI_AUDIT_VERIFY_STORE_DAY_SOURCE_INTAKE === '1' && !sourceIntakeFlowExercised) ||
+    (process.env.UI_AUDIT_AGENT_PROPOSALS === '1' && !agentProposalFlowExercised) ||
+    (process.env.UI_AUDIT_SUBMIT_AGENT_PROPOSAL_APPROVAL === '1' &&
+      !agentProposalApprovalFlowExercised);
+  if (
+    process.env.UI_AUDIT_VERIFY_INDEPENDENT_TRANSACTION_FINDINGS === '1' &&
+    !independentTransactionFindingsFlowExercised
+  ) {
+    console.error(
+      'The independent transaction-findings assertion did not run on transaction detail'
+    );
+  }
+  if (validSaleLifecycleFlow && !validSaleLifecycleFlowExercised) {
+    console.error('The valid-sale lifecycle assertion did not reach its linked Store Day totals');
+  }
+  if (automatedCloseFixture && !automatedCloseFlowExercised) {
+    console.error('The automatic-close assertion did not inspect the Store Day closure evidence');
+  }
+  if (process.env.UI_AUDIT_VERIFY_STORE_DAY_SOURCE_INTAKE === '1' && !sourceIntakeFlowExercised) {
+    console.error('The source-intake assertion did not inspect the Store Day source controls');
+  }
+  if (process.env.UI_AUDIT_AGENT_PROPOSALS === '1' && !agentProposalFlowExercised) {
+    console.error(
+      'The agent-proposal assertion did not inspect the Finance proposal evidence table'
+    );
+  }
+  if (
+    process.env.UI_AUDIT_SUBMIT_AGENT_PROPOSAL_APPROVAL === '1' &&
+    !agentProposalApprovalFlowExercised
+  ) {
+    console.error('The agent-proposal approval assertion did not verify the recorded decision');
+  }
   if (failed) process.exitCode = 1;
 })().catch((error) => {
   console.error(error);
