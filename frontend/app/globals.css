@@ -3038,6 +3038,77 @@ div.ac-tile {
 .as-md code {
   font-size: 0.875rem;
 }
+.as-md h3,
+.as-md h4,
+.as-md h5,
+.as-md h6 {
+  margin: 0.6rem 0 0.35rem;
+  color: var(--fg);
+  font-weight: 700;
+  line-height: 1.3;
+}
+.as-md h3 {
+  font-size: 1.05rem;
+}
+.as-md h4 {
+  font-size: 1rem;
+}
+.as-md h5,
+.as-md h6 {
+  font-size: 0.9rem;
+}
+.as-md ul ul,
+.as-md ol ol,
+.as-md ul ol,
+.as-md ol ul {
+  margin: 0.25rem 0 0;
+}
+.as-md pre {
+  margin: 0 0 0.5rem;
+  padding: var(--space-sm) var(--space-md);
+  overflow-x: auto;
+  border: 1px solid var(--border-light);
+  border-radius: 0.5rem;
+  background: var(--bg-tertiary, var(--bg-secondary));
+}
+.as-md pre code {
+  font-size: 0.8rem;
+  white-space: pre;
+}
+.as-md blockquote {
+  margin: 0 0 0.5rem;
+  padding-left: var(--space-md);
+  border-left: 3px solid var(--primary-light);
+  color: var(--fg-secondary);
+}
+.as-md blockquote p {
+  color: var(--fg-secondary);
+}
+.as-md hr {
+  margin: 0.6rem 0;
+  border: 0;
+  border-top: 1px solid var(--border-light);
+}
+.as-table {
+  margin: 0 0 0.5rem;
+  overflow-x: auto;
+}
+.as-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+.as-table th,
+.as-table td {
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--border-light);
+  text-align: left;
+  vertical-align: top;
+}
+.as-table th {
+  background: var(--bg-secondary);
+  font-weight: 600;
+}
 .as-md > :last-child {
   margin-bottom: 0;
 }

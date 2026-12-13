@@ -14,6 +14,7 @@ import { usePathname } from 'next/navigation';
 import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/preferences';
 import { Button } from '@/components/ui';
+import { Markdown } from '@/components/ChatMarkdown';
 
 /* ---------- types ---------- */
 interface Source {
@@ -190,76 +191,6 @@ const Icon = ({ n, s = 15 }: { n: string; s?: number }) => (
     <path d={PATHS[n]} />
   </svg>
 );
-
-/* ---------- tiny, safe markdown (no HTML injection) ---------- */
-function inline(text: string, key: string): React.ReactNode[] {
-  const out: React.ReactNode[] = [];
-  const re = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g;
-  let last = 0,
-    i = 0,
-    m: RegExpExecArray | null;
-  while ((m = re.exec(text))) {
-    if (m.index > last) out.push(text.slice(last, m.index));
-    const t = m[0];
-    if (t.startsWith('**')) out.push(<strong key={`${key}b${i}`}>{t.slice(2, -2)}</strong>);
-    else if (t.startsWith('`')) out.push(<code key={`${key}c${i}`}>{t.slice(1, -1)}</code>);
-    else {
-      const mm = /\[([^\]]+)\]\(([^)]+)\)/.exec(t)!;
-      out.push(
-        /^\/(?!\/)/.test(mm[2]) ? (
-          <Link key={`${key}l${i}`} href={mm[2]}>
-            {mm[1]}
-          </Link>
-        ) : (
-          mm[1]
-        )
-      );
-    }
-    last = m.index + t.length;
-    i++;
-  }
-  if (last < text.length) out.push(text.slice(last));
-  return out;
-}
-function Markdown({ text }: { text: string }) {
-  const blocks: React.ReactNode[] = [];
-  let list: { ordered: boolean; items: string[] } | null = null;
-  const flush = () => {
-    if (!list) return;
-    const Tag = list.ordered ? 'ol' : 'ul';
-    blocks.push(
-      <Tag key={`l${blocks.length}`}>
-        {list.items.map((it, j) => (
-          <li key={j}>{inline(it, `li${blocks.length}${j}`)}</li>
-        ))}
-      </Tag>
-    );
-    list = null;
-  };
-  text.split('\n').forEach((raw, idx) => {
-    const line = raw.trimEnd();
-    const bullet = /^\s*[-*]\s+(.*)$/.exec(line),
-      num = /^\s*\d+[.)]\s+(.*)$/.exec(line),
-      head = /^#{1,4}\s+(.*)$/.exec(line);
-    if (bullet || num) {
-      const ordered = !!num;
-      if (list && list.ordered !== ordered) flush();
-      list = list ?? { ordered, items: [] };
-      list.items.push((bullet ?? num)![1]);
-    } else {
-      flush();
-      if (head)
-        blocks.push(
-          <p key={idx}>
-            <strong>{inline(head[1], `h${idx}`)}</strong>
-          </p>
-        );
-      else if (line.trim()) blocks.push(<p key={idx}>{inline(line, `p${idx}`)}</p>);
-    }
-  });
-  flush();
-  return <div className="as-md">{blocks}</div>;
-}
 
 const CAPABILITIES = [
   ['Cases & exposure', 'What needs a decision, the largest exposure, SLA status.'],
