@@ -66,15 +66,24 @@ describe('navSections', () => {
       'Transactions',
       'Foundation Data',
     ]);
-    expect(labels(sections, 'Diagnostics')).toEqual(['System health', 'Audit integrity', 'Agent Activity']);
+    expect(labels(sections, 'Diagnostics')).toEqual([
+      'System health',
+      'Audit integrity',
+      'Agent Activity',
+    ]);
     expect(labels(sections, 'Reports')).toEqual(['Total variances', 'Tax / VAT']);
     expect(labels(sections, 'Workspace')).not.toContain('Agent Activity');
   });
 
   it('shows previously hidden screens when allowed', () => {
-    const paths = ['/totals', '/summaries', '/register-events', '/ach', '/tasks'];
+    const paths = ['/totals', '/summaries', '/register-events', '/ach'];
     const sections = navSections(paths.map((path) => screen(path, path, 'Workspace')));
     expect(sections.flatMap((section) => section.items.map((item) => item.href))).toEqual(paths);
+  });
+
+  it('keeps the User Guide out of the menu; it opens from the account menu and help', () => {
+    const sections = navSections([screen('/user-guide', 'User Guide', 'Workspace')]);
+    expect(sections.flatMap((section) => section.items)).toEqual([]);
   });
 
   it('leaves Configuration out of the menu', () => {
@@ -86,9 +95,7 @@ describe('navSections', () => {
 
   it('shows only the screens the role may open, and drops a group left empty', () => {
     const limited = SERVER.map((s) =>
-      ['/store-days', '/activity', '/imports'].includes(s.path)
-        ? s
-        : { ...s, allowed: false }
+      ['/store-days', '/activity', '/imports'].includes(s.path) ? s : { ...s, allowed: false }
     );
     const sections = navSections(limited);
     expect(titles(sections)).toEqual(['Store Day Audit', 'Data & Integrations', 'Diagnostics']);

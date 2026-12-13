@@ -5046,7 +5046,7 @@ describe('Case detail: validation agent UI', () => {
     ).toBeVisible();
   });
 
-  it('records a user-reported action and states that ZeTSA did not execute it', async () => {
+  it('records a user-reported action and states that Sales Audit Studio did not execute it', async () => {
     const caseId = 'case-action-completion-report';
     const routes: Routes = {
       ...pendingValidationScenario(caseId),
@@ -5077,7 +5077,7 @@ describe('Case detail: validation agent UI', () => {
     );
 
     expect(await screen.findByText('Record completion: Correction')).toBeInTheDocument();
-    expect(screen.getByText(/ZeTSA does not perform that external action/)).toBeInTheDocument();
+    expect(screen.getByText(/Sales Audit Studio does not perform that external action/)).toBeInTheDocument();
     expect(screen.getByText(/Fresh, in-scope evidence is still required/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Mark action complete' }));
     await waitFor(() =>

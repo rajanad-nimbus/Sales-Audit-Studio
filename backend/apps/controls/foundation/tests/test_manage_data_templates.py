@@ -1,4 +1,4 @@
-"""The sales audit Manage Data catalog is explicit about ZeTSA CSV boundaries."""
+"""The sales audit Manage Data catalog is explicit about Sales Audit Studio CSV boundaries."""
 
 import asyncio
 

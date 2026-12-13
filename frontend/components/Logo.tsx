@@ -1,12 +1,9 @@
 'use client';
 
-import { useId } from 'react';
-
 /**
- * Sales Audit Studio Emblem:
- * Precision faceted audit shield with radiant gradient contour,
- * ledger transaction strata, dynamic verification vector (checkmark),
- * and luminous certification nodes.
+ * Sales Audit Studio emblem: a flat navy audit shield with ledger lines and a
+ * white verification check. Navy only, per the brand theme, so it reads on
+ * light surfaces.
  */
 export function Logo({
   size = 20,
@@ -17,9 +14,6 @@ export function Logo({
   title?: string;
   className?: string;
 }) {
-  const rawId = useId();
-  const id = rawId.replace(/[^a-zA-Z0-9]/g, '');
-
   return (
     <svg
       width={size}
@@ -32,81 +26,35 @@ export function Logo({
       aria-label={title}
       aria-hidden={title ? undefined : true}
     >
-      <defs>
-        <linearGradient
-          id={`sas-p-${id}`}
-          x1="4"
-          y1="2"
-          x2="28"
-          y2="30"
-          gradientUnits="userSpaceOnUse"
-        >
-          <stop offset="0%" stopColor="#38bdf8" />
-          <stop offset="55%" stopColor="#3b82f6" />
-          <stop offset="100%" stopColor="#1d4ed8" />
-        </linearGradient>
-        <linearGradient
-          id={`sas-chk-${id}`}
-          x1="8"
-          y1="18"
-          x2="25"
-          y2="9"
-          gradientUnits="userSpaceOnUse"
-        >
-          <stop offset="0%" stopColor="#38bdf8" />
-          <stop offset="45%" stopColor="#22d3ee" />
-          <stop offset="100%" stopColor="#34d399" />
-        </linearGradient>
-        <linearGradient
-          id={`sas-fill-${id}`}
-          x1="16"
-          y1="2"
-          x2="16"
-          y2="30"
-          gradientUnits="userSpaceOnUse"
-        >
-          <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.12" />
-          <stop offset="100%" stopColor="#1e3a8a" stopOpacity="0.28" />
-        </linearGradient>
-        <radialGradient id={`sas-glow-${id}`} cx="16" cy="16" r="11" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.22" />
-          <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      <circle cx="16" cy="16" r="11" fill={`url(#sas-glow-${id})`} />
       <path
-        d="M16 2.5L27.5 8.2V20.8L16 29.5L4.5 20.8V8.2L16 2.5Z"
-        fill={`url(#sas-fill-${id})`}
-        stroke={`url(#sas-p-${id})`}
-        strokeWidth="1.8"
-        strokeLinejoin="round"
+        d="M16 2.5L27.5 7.5V16.5C27.5 22.6 22.8 27.4 16 29.5C9.2 27.4 4.5 22.6 4.5 16.5V7.5L16 2.5Z"
+        fill="#0f2454"
       />
       <path
-        d="M11 9.5H21"
-        stroke="#93c5fd"
-        strokeOpacity="0.75"
-        strokeWidth="1.4"
+        d="M16 5L25 8.9V16.4C25 21.2 21.4 25 16 26.9C10.6 25 7 21.2 7 16.4V8.9L16 5Z"
+        fill="#1e3a8a"
+      />
+      <path
+        d="M11 10.5H21"
+        stroke="#fff"
+        strokeOpacity="0.55"
+        strokeWidth="1.5"
         strokeLinecap="round"
       />
       <path
-        d="M10 13.5H16.5"
-        stroke="#93c5fd"
-        strokeOpacity="0.5"
-        strokeWidth="1.4"
+        d="M11 14H16"
+        stroke="#fff"
+        strokeOpacity="0.35"
+        strokeWidth="1.5"
         strokeLinecap="round"
       />
       <path
-        d="M9.5 17.5L14 22L24 10"
-        stroke={`url(#sas-chk-${id})`}
+        d="M10.5 17.8L14.3 21.5L22 12.8"
+        stroke="#fff"
         strokeWidth="2.6"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <circle cx="16" cy="2.5" r="1.5" fill="#38bdf8" />
-      <circle cx="27.5" cy="8.2" r="1.3" fill="#38bdf8" />
-      <circle cx="24" cy="10" r="1.75" fill="#34d399" />
-      <circle cx="16" cy="29.5" r="1.4" fill="#3b82f6" />
-      <circle cx="4.5" cy="8.2" r="1.3" fill="#38bdf8" />
     </svg>
   );
 }

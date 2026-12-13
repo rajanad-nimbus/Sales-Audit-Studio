@@ -186,7 +186,7 @@ finish() {
 
 TOTAL_STAGES=6
 
-banner "Shopify test store setup for ZeTSA"
+banner "Shopify test store setup for Sales Audit Studio"
 
 stage "Create a development store"
 say "A development store is a free, fake Shopify store you can fill with test orders."
@@ -203,10 +203,10 @@ write_env SHOPIFY_STORE_URL "https://${SHOPIFY_HANDLE}.myshopify.com"
 write_env SHOPIFY_STORE_ID "SHOPIFY-MAIN"
 
 stage "Turn on custom apps"
-say "ZeTSA reads orders through a 'custom app' that you create inside your store."
+say "Sales Audit Studio reads orders through a 'custom app' that you create inside your store."
 open_url "https://admin.shopify.com/store/${SHOPIFY_HANDLE}/settings/apps/development"
 step "On 'Develop apps', click 'Allow custom app development' if you see it, and confirm."
-step "Click 'Create an app', name it 'ZeTSA', and click Create."
+step "Click 'Create an app', name it 'Sales Audit Studio', and click Create."
 warn "If there is no 'Create an app' option, Shopify may have moved this to the Dev Dashboard."
 note "In that case stop here and tell Claude what you see on screen."
 pause "App created? Press Enter."
@@ -238,10 +238,10 @@ step "Optionally mark one order as fulfilled."
 note "Aim for 5-6 orders created today so a batch for today's date finds them."
 pause "Orders created? Press Enter."
 
-stage "Restart ZeTSA and test"
+stage "Restart Sales Audit Studio and test"
 say "Settings are saved in $ENV_FILE. Now restart the backend so it picks them up:"
 step "docker compose up -d --build backend     (or restart however you run it)"
-step "Log in to the ZeTSA UI and trigger a Shopify sync, or run today's daily batch."
+step "Log in to the Sales Audit Studio UI and trigger a Shopify sync, or run today's daily batch."
 say "API alternative: POST /api/ingest/shopify/sync, then GET /api/ingest/shopify/status."
 note "Then check Transactions, Store Days, Audit errors and Cases for the Shopify store."
 pause "Press Enter to finish."

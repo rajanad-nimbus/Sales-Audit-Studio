@@ -16,7 +16,7 @@ describe('AccessGuard', () => {
       },
       {
         key: 'guided-tasks',
-        path: '/tasks',
+        path: '/user-guide',
         label: 'Guided Tasks',
         group: 'Workspace',
         allowed: true,
@@ -37,7 +37,7 @@ describe('AccessGuard', () => {
     );
     expect(screen.getByRole('link', { name: 'Go to Guided Tasks' })).toHaveAttribute(
       'href',
-      '/tasks'
+      '/user-guide'
     );
     expect(screen.queryByText('Restricted transaction screen')).not.toBeInTheDocument();
   });

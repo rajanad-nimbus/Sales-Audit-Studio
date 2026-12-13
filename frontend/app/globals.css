@@ -10802,3 +10802,20 @@ a.cc-chip:hover {
   border-top: 1px solid var(--border-light);
   font-size: var(--text-sm);
 }
+
+.user-guide-figure {
+  margin: 1rem 0;
+  max-width: 860px;
+}
+.user-guide-figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border, #d8dee8);
+  border-radius: 8px;
+}
+.user-guide-figure figcaption {
+  margin-top: .5rem;
+  color: var(--text-muted, #64748b);
+  font-size: .875rem;
+}

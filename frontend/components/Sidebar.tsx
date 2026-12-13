@@ -188,7 +188,7 @@ export function Sidebar() {
         </button>
         <Link href="/" className="sidebar-brand" title="Sales Audit Studio">
           <div className="brand-mark">
-            <Logo size={22} />
+            <Logo size={28} />
           </div>
           <div className="brand-text">
             <b>Sales Audit</b>

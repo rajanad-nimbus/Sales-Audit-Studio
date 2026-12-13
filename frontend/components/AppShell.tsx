@@ -10,6 +10,8 @@ import { TopBar } from '@/components/TopBar';
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   if (pathname === '/login') return <>{children}</>;
+  // The User Guide is its own documentation area with its own sidebar, outside the app frame.
+  if (pathname.startsWith('/user-guide')) return <AccessGuard>{children}</AccessGuard>;
   return (
     <ChatProvider>
       <div className="app-layout">

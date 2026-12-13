@@ -129,8 +129,8 @@ export function HelpCenter() {
               <h2>Help and guidance</h2>
             </div>
             <div className="cluster">
-              <Link className="btn-secondary btn-sm" href="/tasks" onClick={close}>
-                Browse tasks
+              <Link className="btn-secondary btn-sm" href="/user-guide" onClick={close}>
+                Open user guide
               </Link>
               <button className="command-palette-close" type="button" onClick={close}>
                 Close
@@ -195,8 +195,8 @@ export function HelpCenter() {
               </section>
             )}
             {matchingTopics.length > 0 && (
-              <section className="help-screen-guides" aria-label="Screen guides">
-                <h3>{normalizedQuery ? 'Matching screen guides' : 'Screen guides'}</h3>
+              <section className="help-screen-guides" aria-label="Topics">
+                <h3>{normalizedQuery ? 'Matching topics' : 'Topics'}</h3>
                 {topicSections.map(([section, topics]) => (
                   <div className="help-topic-section" key={section}>
                     <h4>{section}</h4>
@@ -228,7 +228,9 @@ export function HelpCenter() {
             <span>
               Press <kbd>?</kbd> to open help from any page.
             </span>
-            <span>Guidance follows common sales-audit workflows and ZeTSA controls.</span>
+            <span>
+              Guidance follows common sales-audit workflows and Sales Audit Studio controls.
+            </span>
           </footer>
         </div>
       </dialog>

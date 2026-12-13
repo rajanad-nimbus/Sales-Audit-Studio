@@ -90,3 +90,4 @@ TLOG/
 
 # Keep versioned RTLOG test fixtures
 !/fixtures/rtlog/*.DAT
+.pnpm-store/

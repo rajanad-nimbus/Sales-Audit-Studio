@@ -1,4 +1,4 @@
-"""Selectable sales audit reference-data extracts supported by ZeTSA source mappings."""
+"""Selectable sales audit reference-data extracts supported by Sales Audit Studio source mappings."""
 
 import hashlib
 import json

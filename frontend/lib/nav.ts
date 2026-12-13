@@ -29,7 +29,7 @@ const CONFIGURATION = 'Configuration';
 
 const ICONS: Record<string, string> = {
   '/': 'home',
-  '/tasks': 'tasks',
+  '/user-guide': 'tasks',
   '/actions': 'actions',
   '/cases': 'cases',
   '/store-days': 'storeDays',
@@ -63,7 +63,9 @@ export const MENU_ONLY: string[] | null = null;
  * what. Configuration screens are left out of the menu. `only`, when given, narrows it to those paths.
  */
 export function navSections(screens: Screen[], only: string[] | null = null): NavSection[] {
-  const allowed = screens.filter((s) => s.allowed && (!only || only.includes(s.path)));
+  const allowed = screens.filter(
+    (s) => s.allowed && s.path !== '/user-guide' && (!only || only.includes(s.path))
+  );
   const item = (s: Screen): NavItem => ({
     label: s.label,
     href: s.path,

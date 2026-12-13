@@ -136,6 +136,11 @@ export function UserMenu() {
               )}
             </div>
           )}
+          {!signedOut && me !== undefined && (
+            <Link href="/user-guide" className="user-pop-link" onClick={() => setOpen(false)}>
+              {tr('User Guide')}
+            </Link>
+          )}
           {!signedOut && (
             <Link href="/preferences" className="user-pop-link" onClick={() => setOpen(false)}>
               {tr('My preferences')}
