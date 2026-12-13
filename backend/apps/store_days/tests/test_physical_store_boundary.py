@@ -154,3 +154,66 @@ def test_readiness_reads_the_online_flag_from_the_store_reference(monkeypatch):
         assert "Shopify Store Day cutoff" in by_store["7002"]["source_boundary"]["detail"]
 
     run_with_db(scenario)
+
+
+def test_an_informational_case_does_not_make_the_detail_status_differ_from_the_list():
+    """The list ignores a case that does not hold the day back; the detail page must agree."""
+    from apps.store_days import routes
+    from models import Case
+    from models import Exception as DBException
+
+    async def scenario(db):
+        db.add_all(
+            [
+                FoundationReference(
+                    id="s-p", category="Store", code="7001", name="Physical", active=True
+                ),
+            ]
+        )
+        await db.flush()
+        db.add(
+            StoreDay(
+                id="day-7001", store_id="7001", business_date=DAY, status="Open", audit_version=0
+            )
+        )
+        db.add(
+            Case(
+                id="case-info",
+                case_number="CASE-INFO",
+                case_type="Store day with no orders",
+                business_date=DAY,
+                store_id="7001",
+                status="Open",
+                investigation_status="Awaiting Evidence",
+                evidence_completeness=0,
+            )
+        )
+        await db.flush()
+        db.add(
+            DBException(
+                id="ex-info",
+                case_id="case-info",
+                exception_type="NO_ORDERS_DAY",
+                exception_family="Non Transactional",
+                source_system="Configured Rule",
+                detection_origin="Configured Rule",
+                detection_rule_id="NSA-TXN-DAY-NO-ORDERS",
+                exception_amount=0,
+                estimated_exposure=0,
+                severity="Medium",
+                confidence="High",
+                close_impact="No",
+            )
+        )
+        await db.commit()
+        day = (await db.execute(select(StoreDay))).scalars().one()
+        listed = (await readiness(db, [day]))[day.id]["audit"]
+        detail = (
+            await routes.get_store_day(
+                "7001", DAY, db=db, user={"user": "finance", "role": "finance"}
+            )
+        )["readiness"]["audit"]
+        assert listed["open_cases"] == detail["open_cases"] == 0
+        assert listed["state"] == detail["state"]
+
+    run_with_db(scenario)

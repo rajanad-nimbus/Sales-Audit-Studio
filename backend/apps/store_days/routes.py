@@ -45,8 +45,10 @@ from apps.store_days.freshness import lock_configuration, lock_store_day_identit
 from apps.store_days.models import AuditTotal, StoreDay, StoreDayClosureRequest
 from apps.store_days.periods import latest_close, reopen_guards
 from apps.store_days.readiness import (
+    case_blocks_close,
     data_quality,
     late_stores,
+    open_case_counts,
     operational_close_holding_back,
     readiness,
 )
@@ -1197,17 +1199,10 @@ async def store_day_brief(
         .all()
     )
     comparison_evaluations = await variances.evaluate(db, day, list(comparison))
-    open_cases = (
-        await db.execute(
-            select(func.count())
-            .select_from(Case)
-            .where(
-                Case.store_id == store_id,
-                Case.business_date == business_date,
-                Case.status != "Closed",
-            )
-        )
-    ).scalar_one()
+    # Only cases that hold the day back count, as in the list; an informational case does not
+    open_cases = (await open_case_counts(db, [(store_id, business_date)])).get(
+        (store_id, business_date), 0
+    )
     top_cases = (
         (
             await db.execute(
@@ -1360,7 +1355,9 @@ async def store_day_sequence_gaps(
             "observed_registers": len(observed_sequences),
             "observed_numbers": sum(len(numbers) for numbers in observed_sequences.values()),
             "checked_registers": sum(len(numbers) >= 2 for numbers in observed_sequences.values()),
-            "uncheckable_registers": sum(len(numbers) < 2 for numbers in observed_sequences.values()),
+            "uncheckable_registers": sum(
+                len(numbers) < 2 for numbers in observed_sequences.values()
+            ),
         },
         "registers": [registers[key] for key in sorted(registers)],
         "pagination": {"page": page, "page_size": page_size, "total": total, "pages": pages},
@@ -1446,12 +1443,15 @@ async def get_store_day(
             select(
                 func.count(Case.id),
                 func.coalesce(
-                    func.sum(case((Case.status != "Closed", 1), else_=0)),
+                    func.sum(
+                        case((and_(Case.status != "Closed", case_blocks_close()), 1), else_=0)
+                    ),
                     0,
                 ),
             ).where(Case.store_id == store_id, Case.business_date == business_date)
         )
     ).one()
+    # Only cases that hold the day back count, as in the list
     case_count, open_case_count = case_counts
     cases = (
         (
