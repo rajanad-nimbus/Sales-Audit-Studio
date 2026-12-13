@@ -17,7 +17,7 @@ import { Button } from '@/components/ui';
 
 /* ---------- types ---------- */
 interface Source {
-  type: 'case' | 'ontology';
+  type: 'case' | 'ontology' | 'doc';
   label: string;
   href: string | null;
 }
@@ -40,6 +40,8 @@ interface Msg {
   followups?: string[];
   actions?: ProposedAction[];
   via?: 'rules' | 'llm' | 'cache';
+  /** Parallel read-only readers used for a broad question. */
+  readers?: number;
 }
 interface Ctx {
   type: 'portfolio' | 'case';
@@ -413,6 +415,7 @@ export function ChatPanel() {
           state: 'proposed',
         })),
         via: data.source,
+        readers: data.deep_dive?.readers,
       };
       update(session.id, (s) => ({ ...s, updatedAt: a.ts, messages: [...s.messages, a] }));
     } catch (e: any) {
@@ -672,6 +675,9 @@ export function ChatPanel() {
                         })}
                       </span>
                       {m.via === 'llm' && <span className="as-ai">AI-drafted</span>}
+                      {m.readers ? (
+                        <span className="as-ai">Deep dive · {m.readers} readers</span>
+                      ) : null}
                     </div>
                     <Markdown text={m.content} />
                     {m.sources && m.sources.length > 0 && (

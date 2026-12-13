@@ -10,8 +10,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.agents import llm, prompts
-from apps.assistant import chat
-from apps.assistant.responses import answer_with_model_or_rules, cached_reply
+from apps.assistant import chat, deep_dive, knowledge
+from apps.assistant.responses import answer_with_model_or_rules, cached_reply, doc_sources
 from apps.security.authentication import require_role, role_allowed
 
 router = APIRouter()
@@ -99,12 +99,35 @@ async def chat_endpoint(
         )
         return {**cached, "proposed_actions": []}
     ctx = await chat.build_context(db, req.case_id, msg, user)
+    hits = knowledge.search(msg)
+    if hits:
+        ctx["documentation"] = [
+            {
+                "id": h["id"],
+                "kind": h["kind"],
+                "title": h["title"],
+                "url": h["url"],
+                "text": knowledge.excerpt(h),
+            }
+            for h in hits
+        ]
     # Nexus speaks to the user's own role; it is never chosen in the request.
     persona = user.get("role") if user.get("role") in ("finance", "it") else ""
     base = chat.rule_answer(msg, ctx, persona)
     history = [message.model_dump() for message in req.history]
     started = time.monotonic()
-    text, meta = await llm.chat_with_meta(ctx, history, msg, persona)
+    readers, text, meta = 0, None, {}
+    if deep_dive.wants_deep_dive(msg):
+        wide = [] if ctx.get("selected_case") else await deep_dive.wide_cases(db, user)
+        text, meta, readers = await deep_dive.run(ctx, wide, history, msg, persona)
+    if readers == 0:
+        text, meta = await llm.chat_with_meta(ctx, history, msg, persona)
+    # A deep dive that found no answer is not retried as a single call: the model is already struggling,
+    # and a retry would double the cost. The rule answer is used instead.
+    if not text:
+        readers_used = 0
+    else:
+        readers_used = readers
     await _audit_run(
         db,
         req,
@@ -114,9 +137,21 @@ async def chat_endpoint(
             "latency_ms": round((time.monotonic() - started) * 1000),
             "history_turns": len(history),
             "case_scoped": bool(req.case_id),
+            "deep_dive_attempted_readers": readers,
+            "deep_dive_readers": readers_used,
             "prompt_versions": prompts.active_versions(),
         },
         "Nexus answered" + ("" if text else " from rules (no model answer)"),
     )
     result = answer_with_model_or_rules(base, text)
-    return {**result, "proposed_actions": proposed_actions(ctx, user)}
+    if result["source"] == "llm" and not result["sources"]:
+        result = {**result, "sources": doc_sources(ctx)}
+    return {
+        **result,
+        "proposed_actions": proposed_actions(ctx, user),
+        **(
+            {"deep_dive": {"readers": readers_used}}
+            if readers_used and result["source"] == "llm"
+            else {}
+        ),
+    }

@@ -671,3 +671,23 @@ describe('Nexus welcome text is temporary', () => {
     expect(screen.queryByText(/grounded in your data/)).toBeNull();
   });
 });
+
+describe('Nexus deep dive', () => {
+  it('shows how many parallel readers reviewed a broad question', async () => {
+    await render({
+      'POST /api/chat': { ...reply('Broad answer.'), source: 'llm', deep_dive: { readers: 3 } },
+    });
+    await openPanel();
+    await send('Deep dive on all open cases');
+    expect(await screen.findByText('Broad answer.')).toBeVisible();
+    expect(screen.getByText('Deep dive · 3 readers')).toBeVisible();
+  });
+
+  it('shows no deep dive badge for an ordinary answer', async () => {
+    await render();
+    await openPanel();
+    await send('Summarize');
+    await screen.findByText('Answer one.');
+    expect(screen.queryByText(/Deep dive/)).toBeNull();
+  });
+});

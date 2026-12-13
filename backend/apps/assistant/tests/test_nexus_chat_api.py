@@ -9,7 +9,7 @@ import httpx
 import main
 import pytest
 from apps.agents import llm
-from apps.assistant import chat
+from apps.assistant import chat, deep_dive
 from apps.security import authentication as auth
 from apps.security import middleware
 from database import get_db
@@ -562,3 +562,153 @@ def test_a_question_that_starts_with_a_greeting_still_reaches_the_model(monkeypa
         assert len(h.llm_calls) == 1
 
     run(monkeypatch, [], s)
+
+
+# ---- documentation ---------------------------------------------------------------------------------
+
+
+def test_how_to_question_is_answered_from_the_documentation_without_a_model(monkeypatch):
+    async def s(h):
+        r = await h.post({"message": "How are net sales calculated?"})
+        body = r.json()
+        assert body["source"] == "rules"
+        assert "Sales, returns and net sales" in body["answer"]
+        sources = [x for x in body["sources"] if x["type"] == "doc"]
+        assert sources and sources[0]["href"].startswith("/user-guide")
+
+    run(monkeypatch, [], s)
+
+
+def test_the_model_receives_matching_documentation_in_its_context(monkeypatch):
+    async def s(h):
+        h.model_reply = ("**Net sales** are sales plus returns.", {"model": "m", "via": "x"})
+        r = await h.post({"message": "how are net sales calculated"})
+        body = r.json()
+        context = h.llm_calls[0][0]
+        assert context["documentation"][0]["title"]
+        assert len(context["documentation"][0]["text"]) <= 905
+        assert body["source"] == "llm"
+        assert body["sources"] and body["sources"][0]["type"] == "doc"
+
+    run(monkeypatch, [], s)
+
+
+def test_unrelated_question_carries_no_documentation(monkeypatch):
+    async def s(h):
+        await h.post({"message": "why is the sky blue"})
+        assert "documentation" not in h.llm_calls[0][0]
+
+    run(monkeypatch, [], s)
+
+
+def test_data_questions_still_use_the_data_not_the_documentation(monkeypatch):
+    async def s(h):
+        r = await h.post({"message": "what needs my decision?"})
+        assert not any(x["type"] == "doc" for x in r.json()["sources"])
+
+    run(monkeypatch, seed_two_stores(), s)
+
+
+# ---- deep dive -----------------------------------------------------------------------------------
+
+
+def test_broad_question_uses_parallel_readers_then_one_answer(monkeypatch):
+    async def s(h):
+        h.model_reply = ("**Deep answer**", {"model": "m", "via": "x"})
+        r = await h.post({"message": "Give me a deep dive on all open cases"})
+        body = r.json()
+        assert body["source"] == "llm" and body["answer"] == "**Deep answer**"
+        readers = body["deep_dive"]["readers"]
+        assert readers >= 2
+        assert len(h.llm_calls) == readers + 1
+        assert "reader_notes" in h.llm_calls[-1][0]
+        (event,) = await h.audits()
+        assert event.after_state["deep_dive_readers"] == readers
+
+    run(monkeypatch, seed_two_stores(), s)
+
+
+def test_ordinary_question_stays_a_single_model_call(monkeypatch):
+    async def s(h):
+        h.model_reply = ("**Plain answer**", {"model": "m", "via": "x"})
+        r = await h.post({"message": "what needs my decision?"})
+        assert "deep_dive" not in r.json()
+        assert len(h.llm_calls) == 1
+        (event,) = await h.audits()
+        assert event.after_state["deep_dive_readers"] == 0
+
+    run(monkeypatch, seed_two_stores(), s)
+
+
+def test_deep_dive_falls_back_to_rules_when_no_model_answers(monkeypatch):
+    async def s(h):
+        r = await h.post({"message": "deep dive on all open cases"})
+        body = r.json()
+        assert r.status_code == 200 and body["source"] == "rules"
+        assert "deep_dive" not in body
+
+    run(monkeypatch, seed_two_stores(), s)
+
+
+def test_deep_dive_readers_respect_store_scope(monkeypatch):
+    async def s(h):
+        h.model_reply = ("**Scoped**", {"model": "m", "via": "x"})
+        await h.post({"message": "deep dive on all open cases"}, user=SCOPED)
+        seen = json.dumps([c[0] for c in h.llm_calls], default=str)
+        assert "ZA-20261031-0001" in seen
+        assert "ZA-20261031-0002" not in seen
+
+    run(monkeypatch, seed_two_stores(), s)
+
+
+def test_deep_dive_loads_at_most_the_case_limit_and_skips_closed_cases(monkeypatch):
+    async def s(h):
+        async with h.sessions() as db:
+            wide = await deep_dive.wide_cases(db, {"user": "u", "role": "finance"})
+        numbers = [c["case_number"] for c in wide]
+        assert len(wide) == deep_dive.WIDE_CASE_LIMIT
+        assert "CLOSED-1" not in numbers
+        assert Decimal(wide[0]["loss_exposure"]) == Decimal("999")
+
+    seed = [
+        make_case(f"c{i}", f"N-{i}", f"S{i % 5}") for i in range(deep_dive.WIDE_CASE_LIMIT + 10)
+    ]
+    seed += [make_case("cz", "CLOSED-1", "S1", status="Closed", exposure="5000")]
+    seed += [make_case("cbig", "BIG-1", "S2", exposure="999")]
+    run(monkeypatch, seed, s)
+
+
+def test_deep_dive_on_a_case_splits_the_case_not_the_portfolio(monkeypatch):
+    async def s(h):
+        h.model_reply = ("**Case deep dive**", {"model": "m", "via": "x"})
+        r = await h.post({"message": "do a full review of this case", "case_id": "c1"})
+        body = r.json()
+        assert body["deep_dive"]["readers"] == 2
+        reader_contexts = [c[0] for c in h.llm_calls[:-1]]
+        assert all("cases" not in c for c in reader_contexts)
+        assert [a["id"] for a in body["proposed_actions"]] == ["investigate"]
+
+    run(monkeypatch, seed_two_stores(), s)
+
+
+def test_a_failing_deep_dive_is_not_retried_as_a_single_call(monkeypatch):
+    async def s(h):
+        r = await h.post({"message": "deep dive on all open cases"})
+        assert r.json()["source"] == "rules"
+        reader_calls = len(h.llm_calls)
+        assert reader_calls >= 2
+        assert all(c[2].startswith("You are one of several readers") for c in h.llm_calls)
+        (event,) = await h.audits()
+        assert event.after_state["deep_dive_readers"] == 0
+        assert event.after_state["deep_dive_attempted_readers"] == reader_calls
+
+    run(monkeypatch, seed_two_stores(), s)
+
+
+def test_a_greeting_never_starts_a_deep_dive(monkeypatch):
+    async def s(h):
+        r = await h.post({"message": "hello"})
+        assert r.json()["source"] == "cache"
+        assert h.llm_calls == []
+
+    run(monkeypatch, seed_two_stores(), s)
