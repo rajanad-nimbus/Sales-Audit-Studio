@@ -36,7 +36,7 @@ const settings = {
 const config = {
   settings,
   options: {
-    models: ['claude-sonnet-5-5', 'claude-haiku-4-5-20251001'],
+    models: ['claude-sonnet-5-5', 'claude-haiku-5-5'],
     tools: ['get_case_context'],
   },
   llm_key_configured: true,
@@ -61,7 +61,7 @@ const config = {
     },
     {
       actor: 'reconciliation-engine',
-      name: 'Reconciliation Engine',
+      name: 'Reconciliation Agent',
       kind: 'Rules',
       enabled: true,
       role: 'Reconciles POS and processor totals.',
@@ -116,6 +116,12 @@ const summary = {
   updated_by: 'system',
   updated_at: '2026-12-05T10:00:00Z',
 };
+
+const openDetails = async (name: string) => {
+  await userEvent.click(await screen.findByRole('button', { name: `Show ${name} details` }));
+  return screen.findByRole('dialog', { name });
+};
+const closeDetails = () => userEvent.keyboard('{Escape}');
 
 describe('Agents screen', () => {
   it('opens run history directly when linked from System Health', async () => {
@@ -189,15 +195,16 @@ describe('Agents screen', () => {
     };
     await renderAs(<AgentsHub />, ME('finance'), { 'GET /api/agent/config': verboseConfig });
 
-    const card = await screen.findByRole('row', {
-      name: 'Reconciliation Engine agent profile',
+    const row = await screen.findByRole('listitem', {
+      name: 'Reconciliation Agent agent profile',
     });
     expect(
-      within(card).getByText(
+      within(row).getByText(
         'After the Store Day Agent closes the operational day, compares POS/OMS sales with source controls and online day totals.'
       )
     ).toBeVisible();
-    expect(within(card).queryByText(/It reconciles transactions to processor activity/)).toBeNull();
+    expect(within(row).queryByText(/It reconciles transactions to processor activity/)).toBeNull();
+    const card = await openDetails('Reconciliation Agent');
     expect(
       within(card).getByText(
         'Reconcile processor settlements with bank deposits by settlement date'
@@ -208,28 +215,28 @@ describe('Agents screen', () => {
   it('shows each agent on the first tab', async () => {
     await renderAs(<AgentsHub />, ME('finance'), { 'GET /api/agent/config': config });
     expect(await screen.findByText('Investigation Agent')).toBeInTheDocument();
-    const investigatorCard = screen.getByRole('row', {
-      name: 'Investigation Agent agent profile',
-    });
-    const rulesCard = screen.getByRole('row', { name: 'Reconciliation Engine agent profile' });
-    const assistantCard = screen.getByRole('row', { name: 'Nexus agent profile' });
-    expect(screen.getByRole('table', { name: 'Agent roles and boundaries' })).toBeVisible();
+    const investigatorCard = await openDetails('Investigation Agent');
+    expect(screen.getByRole('list', { name: 'Agents' })).toBeVisible();
     for (const heading of ['Responsibilities', 'Guardrails', 'Execution & limits', 'Tools'])
       expect(within(investigatorCard).getByRole('heading', { name: heading })).toBeVisible();
     expect(within(investigatorCard).getByText('Read transactions')).toBeVisible();
     expect(within(investigatorCard).getByText('Cannot approve anything')).toBeVisible();
-    expect(within(assistantCard).getByText('Do not answer outside case context')).toBeVisible();
-    expect(within(rulesCard).getByText('Cannot change Store Day lifecycle status')).toBeVisible();
-    expect(within(rulesCard).getByText('Cannot approve, correct or close cases')).toBeVisible();
     const investigatorExecution = within(investigatorCard).getByRole('region', {
       name: 'Investigation Agent execution and limits',
     });
     expect(investigatorExecution).toHaveTextContent(/Max turns\s*8/);
     expect(investigatorCard).toHaveTextContent('None');
+    await closeDetails();
+    const assistantCard = await openDetails('Nexus');
+    expect(within(assistantCard).getByText('Do not answer outside case context')).toBeVisible();
+    await closeDetails();
+    const rulesCard = await openDetails('Reconciliation Agent');
+    expect(within(rulesCard).getByText('Cannot change Store Day lifecycle status')).toBeVisible();
+    expect(within(rulesCard).getByText('Cannot approve, correct or close cases')).toBeVisible();
     expect(rulesCard).toHaveTextContent(/Automation\s*On/);
     expect(rulesCard).toHaveTextContent('Configured audit checks');
     expect(
-      within(rulesCard).queryByRole('region', { name: 'Reconciliation Engine tools' })
+      within(rulesCard).queryByRole('region', { name: 'Reconciliation Agent tools' })
     ).not.toBeInTheDocument();
     expect(rulesCard).not.toHaveTextContent('No additional run limits');
     expect(rulesCard).not.toHaveTextContent('Model: Not active');
@@ -242,7 +249,7 @@ describe('Agents screen', () => {
     expect(
       screen.queryByRole('button', { name: /add agent|create agent/i })
     ).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /expand all|collapse all|details/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /expand all|collapse all/i })).toBeNull();
   });
 
   it('keeps every enabled model tool visible in the agent profile', async () => {
@@ -255,6 +262,7 @@ describe('Agents screen', () => {
       ),
     };
     await renderAs(<AgentsHub />, ME('finance'), { 'GET /api/agent/config': configuredTools });
+    await openDetails('Investigation Agent');
     const tools = await screen.findByRole('region', { name: 'Investigation Agent tools' });
     expect(within(tools).getByText('List transactions')).toBeVisible();
     expect(within(tools).getByText('Lookup item catalog')).toBeVisible();
@@ -269,25 +277,26 @@ describe('Agents screen', () => {
       ),
     };
     await renderAs(<AgentsHub />, ME('finance'), { 'GET /api/agent/config': disabledConfig });
-    const rulesCard = screen.getByRole('row', { name: 'Reconciliation Engine agent profile' });
+    const rulesCard = await openDetails('Reconciliation Agent');
     expect(rulesCard).toHaveTextContent(/Automation\s*Off/);
     expect(rulesCard).toHaveTextContent('Configured audit checks');
   });
 
   it('separates AI-assisted agents from rules-only agents', async () => {
     await renderAs(<AgentsHub />, ME('finance'), { 'GET /api/agent/config': config });
-    expect(await screen.findByText('Reconciliation Engine')).toBeInTheDocument();
+    expect(await screen.findByText('Reconciliation Agent')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /AI-assisted \(2\)/ }));
-    expect(screen.queryByText('Reconciliation Engine')).not.toBeInTheDocument();
+    expect(screen.queryByText('Reconciliation Agent')).not.toBeInTheDocument();
     expect(screen.getByText('Investigation Agent')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /Rules-only \(1\)/ }));
-    expect(screen.getByText('Reconciliation Engine')).toBeInTheDocument();
+    expect(screen.getByText('Reconciliation Agent')).toBeInTheDocument();
   });
 
   it('links an agent to its filtered audit activity view', async () => {
     await renderAs(<AgentsHub />, ME('finance'), { 'GET /api/agent/config': config });
     const assistant = await screen.findByText('Nexus');
-    const assistantCard = assistant.closest('tr');
+    expect(assistant).toBeVisible();
+    const assistantCard = await openDetails('Nexus');
     expect(assistantCard).not.toBeNull();
     expect(
       await within(assistantCard!).findByRole('link', { name: 'View activity' })
@@ -457,17 +466,23 @@ describe('Agents screen', () => {
       'PUT /api/agent/settings': { saved: true },
     });
 
-    expect(
-      await screen.findByRole('heading', { name: 'Model assignments · inactive' })
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText('Saved model choices activate when a provider is configured.')
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText('Investigation agent model')).toBeEnabled();
+    const investigator = await openDetails('Investigation Agent');
+    expect(investigator).toHaveTextContent(
+      'Saved model choices activate when a provider is configured.'
+    );
+    expect(within(investigator).getByLabelText('Investigation agent model')).toBeEnabled();
+    await closeDetails();
+    expect(screen.queryByRole('heading', { name: /Model assignments/ })).toBeNull();
     expect(screen.getByText('AI-assisted (0)')).toBeInTheDocument();
-    expect(
-      screen.getAllByText(/AI answers are unavailable; responses use configured rules/)
-    ).toHaveLength(3);
+    for (const agent of config.agents) {
+      await openDetails(agent.name);
+      expect(
+        within(screen.getByRole('dialog', { name: agent.name })).getByText(
+          /AI answers are unavailable; responses use configured rules/
+        )
+      ).toBeVisible();
+      await closeDetails();
+    }
     expect(screen.getByText('Exact duplicate auto-resolution')).toBeInTheDocument();
     expect(screen.getByText('Off', { selector: 'b' })).toBeInTheDocument();
     expect(screen.getByText('Duplicates stay in the human review queue.')).toBeInTheDocument();
@@ -515,16 +530,30 @@ describe('Agents screen', () => {
     expect(screen.getByText('Exact copies only; daily cap applies.')).toBeInTheDocument();
   });
 
-  it('lets an IT Admin switch only the model of an AI-assisted agent', async () => {
-    await renderAs(<AgentsHub />, ME('it', 'it.one'), {
+  it('lets only an Admin change the model, not IT Admin or others', async () => {
+    await renderAs(<AgentsHub />, ME('it', 'it.one'), { 'GET /api/agent/config': config });
+    const investigator = await openDetails('Investigation Agent');
+    expect(within(investigator).getByLabelText('Domain specialists model')).toBeDisabled();
+    expect(investigator).toHaveTextContent('Only an Admin can change the model.');
+    await closeDetails();
+    const reconciliation = await openDetails('Reconciliation Agent');
+    expect(within(reconciliation).queryByRole('combobox')).toBeNull();
+  });
+
+  it('lets an Admin switch only the model of an AI-assisted agent', async () => {
+    await renderAs(<AgentsHub />, ME('admin', 'admin.one'), {
       'GET /api/agent/config': config,
       'PUT /api/agent/settings': { saved: true },
     });
-    const pick = await screen.findByLabelText('Domain specialists model');
-    await userEvent.selectOptions(pick, 'claude-haiku-4-5-20251001');
+    await openDetails('Nexus');
+    expect(screen.getByLabelText('Assistant model')).toBeEnabled();
+    await closeDetails();
+    const investigator = await openDetails('Investigation Agent');
+    const pick = within(investigator).getByLabelText('Domain specialists model');
+    await userEvent.selectOptions(pick, 'claude-haiku-5-5');
     await waitFor(() =>
       expect(calls('put', '/api/agent/settings').at(-1)?.[1]).toEqual({
-        specialist_model: 'claude-haiku-4-5-20251001',
+        specialist_model: 'claude-haiku-5-5',
       })
     );
   });
@@ -959,7 +988,7 @@ describe('Agents screen', () => {
         case_id: 'c-turn-limit',
         case_number: 'CASE-TURN-LIMIT',
         agent: 'investigation-agent',
-        model: 'claude-haiku-4-5-20251001',
+        model: 'claude-haiku-5-5',
         via: 'claude-agent-sdk',
         ok: false,
         turns: null,

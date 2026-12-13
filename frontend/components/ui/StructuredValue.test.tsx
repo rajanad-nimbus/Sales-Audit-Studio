@@ -99,7 +99,7 @@ it('labels codes, actors, datasets and freshness in plain words', async () => {
   expect(codeLabel('TENDER_NOT_FOUND')).toBe('Tender not found');
   expect(codeLabel('RETURN_REF_REQ')).toBe('Return reference required');
   expect(codeLabel('NOSALE_EXCESS')).toBe('No sale excess');
-  expect(actorLabel('transaction-audit-engine')).toBe('Transaction Audit Engine');
+  expect(actorLabel('transaction-audit-engine')).toBe('Transaction Audit Agent');
   expect(actorLabel('analyst.one@example.com')).toBe('analyst.one@example.com');
   expect(datasetLabel('audited_transactions')).toBe('Audited transactions');
   expect(freshnessLabel('never')).toBe('Never received');

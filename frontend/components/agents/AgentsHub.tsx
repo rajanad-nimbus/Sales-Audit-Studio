@@ -25,6 +25,7 @@ const TABS = [
 export function AgentsHub() {
   const { me } = useMe();
   const canManage = (me?.role === 'it' || me?.role === 'admin') && !me?.impersonating;
+  const canChangeModel = me?.role === 'admin' && !me?.impersonating;
   const [tab, setTab] = useState('agents');
   const [cfg, setCfg] = useState<AgentConfig | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -86,7 +87,7 @@ export function AgentsHub() {
       ) : (
         <AgentOverview
           cfg={cfg}
-          canManage={canManage}
+          canManage={canChangeModel}
           onChanged={load}
           onShowObservability={() => setTab('observability')}
         />

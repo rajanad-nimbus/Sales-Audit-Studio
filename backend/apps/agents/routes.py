@@ -339,7 +339,7 @@ def agent_registry(cfg: dict, auto_close: bool = True) -> list[dict]:
     return [
         {
             "actor": "reconciliation-engine",
-            "name": "Reconciliation Engine",
+            "name": "Reconciliation Agent",
             "kind": "Rules",
             "enabled": True,
             "role": "Compares sales and settlement records. Findings do not block or reopen Store Day close.",
@@ -400,7 +400,7 @@ def agent_registry(cfg: dict, auto_close: bool = True) -> list[dict]:
         },
         {
             "actor": "policy-engine",
-            "name": "Policy Engine",
+            "name": "Policy Agent",
             "kind": "Rules",
             "enabled": True,
             "role": "Checks source readiness, human approval, and whether policy permits a recommendation.",
@@ -657,4 +657,8 @@ async def change_settings(
         from fastapi import HTTPException
 
         raise HTTPException(status_code=403, detail="Stop impersonating to change agent settings")
+    if any(k in agent_settings.MODEL_KEYS for k in changes) and user.get("role") != "admin":
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=403, detail="Only an Admin can change the model an agent uses")
     return await agent_settings.update(db, changes, user["user"] or "admin")

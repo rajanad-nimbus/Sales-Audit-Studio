@@ -5659,7 +5659,7 @@ function mockResponse(url) {
       agents: [
         {
           actor: 'reconciliation-engine',
-          name: 'Reconciliation Engine',
+          name: 'Reconciliation Agent',
           kind: 'Rules',
           enabled: true,
           role: 'Reconciles sales, source controls, processor activity, and bank deposits.',
@@ -5690,7 +5690,7 @@ function mockResponse(url) {
         },
         {
           actor: 'policy-engine',
-          name: 'Policy Engine',
+          name: 'Policy Agent',
           kind: 'Rules',
           enabled: true,
           role: 'Checks source readiness, human approval, and whether policy permits a recommendation.',

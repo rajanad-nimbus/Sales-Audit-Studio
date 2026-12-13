@@ -107,7 +107,7 @@ export const dayLabel = (iso: string) => {
       : formatDateTime(d, { weekday: 'long', month: 'short', day: 'numeric' });
 };
 
-/** People keep their names; system ids like "transaction-audit-engine" read as "Transaction Audit Engine". */
+/** People keep their names; system ids like "transaction-audit-engine" read as "Transaction Audit Agent". */
 export const actorLabel = (actor: string | null | undefined) => {
   if (!actor) return 'System';
   if (actor.includes('@') || actor.includes(' ')) return actor;
@@ -115,5 +115,7 @@ export const actorLabel = (actor: string | null | undefined) => {
   if (actor === 'demo.seed') return 'Demo data';
   if (actor === 'item_master' || actor === 'specialist:item_master') return 'Product agent';
   if (actor.startsWith('specialist:')) return `Specialist: ${pretty(actor.slice('specialist:'.length))}`;
-  return /^[a-z0-9]+([-_][a-z0-9]+)+$/.test(actor) ? pretty(actor) : actor;
+  if (!/^[a-z0-9]+([-_][a-z0-9]+)+$/.test(actor)) return actor;
+  // Stored ids keep "-engine"; on screen every automated actor is an agent.
+  return pretty(actor).replace(/ Engine$/, ' Agent');
 };

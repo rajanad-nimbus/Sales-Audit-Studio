@@ -15,7 +15,7 @@ from email.utils import parsedate_to_datetime
 from apps.agents import agent_settings, prompts
 from apps.agents.agent_tools import TOOL_SPECS, EvidenceTools, dumps
 
-DEFAULT_MODEL = "claude-sonnet-5-5"
+DEFAULT_MODEL = "claude-haiku-5-5"
 MAX_TRANSIENT_RETRIES_PER_REQUEST = 1
 MAX_RETRY_AFTER_SECONDS = 30
 

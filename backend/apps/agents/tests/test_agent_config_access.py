@@ -72,7 +72,17 @@ def test_agent_overview_is_readable_to_supported_roles_but_not_viewers(monkeypat
                     )
                     assert denied_change.status_code == 403
 
+                identity_state["role"] = "it"
+                model_denied = await client.put(
+                    "/api/agent/settings", json={"model": "claude-haiku-5-5"}
+                )
+                assert model_denied.status_code == 403
+
                 identity_state["role"] = "admin"
+                model_change = await client.put(
+                    "/api/agent/settings", json={"model": "claude-haiku-5-5"}
+                )
+                assert model_change.status_code == 200
                 platform_admin_change = await client.put(
                     "/api/agent/settings", json={"investigator_max_turns": 6}
                 )
