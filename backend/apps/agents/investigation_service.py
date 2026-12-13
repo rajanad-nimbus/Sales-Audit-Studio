@@ -342,7 +342,23 @@ def evidence_for_requirement(
     return selected
 
 
+async def _case_is_non_transactional(db: AsyncSession, case: Case) -> bool:
+    """A case raised by something missing, such as a day with no orders, that no transaction caused."""
+    case_id = getattr(case, "id", None)  # some callers pass a lightweight case scope
+    if not case_id:
+        return False
+    families = set(
+        (await db.execute(select(DBException.exception_family).where(DBException.case_id == case_id)))
+        .scalars()
+        .all()
+    )
+    return families == {"Non Transactional"}
+
+
 async def case_source_rows(db: AsyncSession, case: Case, requirements: list[str]) -> CaseSourceRows:
+    if await _case_is_non_transactional(db, case):
+        # The store day's own records are not evidence for a finding about records that are absent.
+        return CaseSourceRows(())
     scopes = _evidence_scopes(requirements)
     if not scopes and not any(
         (ontology.EVIDENCE_SOURCES.get(requirement) or {}).get("register_events")
