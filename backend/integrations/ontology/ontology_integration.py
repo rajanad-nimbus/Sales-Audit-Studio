@@ -104,6 +104,15 @@ class OntologyIntegration:
         return self._controls
 
     @property
+    def has_release(self) -> bool:
+        """True when an approved release and its audit controls are loaded in this process."""
+        return self._controls is not None and self._snapshot is not None
+
+    @property
+    def release_id(self):
+        return (self.provenance().get("ontology") or {}).get("releaseId")
+
+    @property
     def configured(self) -> bool:
         return bool(os.getenv("NIMBUS_ONTOLOGY_API_URL") and os.getenv("NIMBUS_ONTOLOGY_API_KEY"))
 

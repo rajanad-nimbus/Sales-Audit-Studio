@@ -42,12 +42,18 @@ class LeaseLost(Exception):
 
 
 def is_transient(error: BaseException) -> bool:
-    """Deadlocks, serialization failures, lost connections and lost leases are worth a retry.
+    """Deadlocks, serialization failures, lost connections, lost leases and rules not yet loaded are worth a retry.
 
     Anything else (the capacity guard, validation errors, missing reference data, bugs) fails at
     once: running the same work again gives the same answer.
     """
-    if isinstance(error, LeaseLost | ConnectionError | DisconnectionError | InterfaceError):
+    from integrations.ontology.audit_controls import AuditRulesUnavailable
+
+    # Rules not loaded yet (a release just published, Ontology Studio briefly unreachable): the job is sound.
+    if isinstance(
+        error,
+        LeaseLost | AuditRulesUnavailable | ConnectionError | DisconnectionError | InterfaceError,
+    ):
         return True
     if isinstance(error, DBAPIError):
         if error.connection_invalidated:
@@ -64,8 +70,12 @@ def scrub_error(error: BaseException) -> str:
 
     if isinstance(error, ReconciliationCapacityError):
         return str(error)
+    from integrations.ontology.audit_controls import AuditRulesUnavailable
+
     if isinstance(error, LeaseLost):
         return "The job's lease expired; another worker took it over"
+    if isinstance(error, AuditRulesUnavailable):
+        return "Waiting for the approved Sales Audit rules (AuditRulesUnavailable)"
     return f"Audit job failed ({type(error).__name__})"
 
 
