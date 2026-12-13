@@ -75,6 +75,8 @@ def test_case_reconciliation_paginates_large_linked_id_sets_in_database():
                 first_transaction.register_id = "R-14"
                 first_transaction.cashier_id = "C-4"
                 first_transaction.transaction_number = "TX-42"
+                first_transaction.transaction_type = "Return"
+                first_transaction.original_reference = "SALE-REFERENCE-17"
                 db.add_all(
                     [
                         TransactionLine(
@@ -197,6 +199,7 @@ def test_case_reconciliation_paginates_large_linked_id_sets_in_database():
                 assert first["records"][0]["transaction_id"] == transaction_ids[0]
                 assert first["records"][0]["source_record_key"] == "internal-source-1"
                 assert first["records"][0]["source_record_id"] == "external-payment-1"
+                assert first["records"][0]["original_reference"] == "SALE-REFERENCE-17"
                 assert first["records"][0]["source_store_id"] == "STORE-UNKNOWN"
                 assert first["records"][0]["source_register_id"] == "R-14"
                 assert first["records"][0]["source_cashier_id"] == "C-4"

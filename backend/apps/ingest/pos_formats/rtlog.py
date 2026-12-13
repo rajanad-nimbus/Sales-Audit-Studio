@@ -11,6 +11,7 @@ balance to the cent with that width.
 Amounts carry four implied decimals and a separate P/N sign column; tax rates are percentages (5.25 means 5.25%).
 """
 
+import hashlib
 from datetime import datetime
 from decimal import Decimal
 
@@ -491,6 +492,30 @@ def parse_rtlog(
         log.problems.append(f"transaction {tx['transaction_number']}: no TTAIL")
     if not records[-1].startswith("FTAIL"):
         log.problems.append("no FTAIL record")
+    transactions_by_source_id: dict[str, list[dict]] = {}
+    for transaction in log.transactions:
+        transactions_by_source_id.setdefault(transaction["source_record_id"], []).append(
+            transaction
+        )
+    for source_record_id, transactions in transactions_by_source_id.items():
+        if len(transactions) < 2:
+            continue
+        first_reference = (
+            transactions[0].get("details", {}).get("payment_reference_number") or None
+        )
+        reference_ids = {first_reference: source_record_id}
+        for transaction in transactions[1:]:
+            payment_reference = (
+                transaction.get("details", {}).get("payment_reference_number") or None
+            )
+            qualified_id = reference_ids.get(payment_reference)
+            if qualified_id is None and payment_reference:
+                digest = hashlib.sha256(payment_reference.encode()).hexdigest()[:16]
+                qualified_id = f"{source_record_id}-P{digest}"
+                reference_ids[payment_reference] = qualified_id
+            if qualified_id:
+                # Keep the original key for the first record so existing source history remains idempotent.
+                transaction["source_record_id"] = qualified_id
     return log
 
 

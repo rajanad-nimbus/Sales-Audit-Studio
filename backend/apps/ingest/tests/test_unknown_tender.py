@@ -132,6 +132,37 @@ def test_unknown_product_and_unknown_tender_both_raise_findings_on_one_transacti
     run_with_db(scenario)
 
 
+def test_unknown_product_and_tender_mismatch_both_raise_findings_on_one_transaction():
+    async def scenario(db):
+        db.add_all(
+            [
+                FoundationReference(
+                    id="mixed-cash", category="Tender", code="Cash", name="Cash", active=True
+                ),
+                FoundationReference(
+                    id="mixed-known-product",
+                    category="Item",
+                    code="KNOWN",
+                    name="Known product",
+                    active=True,
+                ),
+            ]
+        )
+        record = sale("mixed-product-balance", "Cash")
+        record["amount"] = "113.00"
+        record["tenders"][0]["amount"] = "108.00"
+        record["lines"] = [scenario_line("UNKNOWN")]
+        await ingest(db, "POS", "mixed-product-balance", [record])
+
+        result = await reconcile(db, DAY)
+
+        assert result["exceptions"]["SKU_NOT_FOUND"] == 1
+        assert result["exceptions"]["TRAN_OUT_BAL"] == 1
+        assert result["exceptions"].get("TENDER_NOT_FOUND", 0) == 0
+
+    run_with_db(scenario)
+
+
 def test_tender_group_must_be_known():
     ok = ReferenceBody(
         category="Tender", code="V", name="Voucher", attributes={"tender_group": "Voucher"}

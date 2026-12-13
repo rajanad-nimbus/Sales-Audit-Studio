@@ -3,11 +3,41 @@
 import asyncio
 
 from apps.audit.models import AuditEvent
-from apps.cases.evidence import case_action_detail, case_timeline, specialist_activity
+from apps.cases.evidence import (
+    case_action_detail,
+    case_timeline,
+    specialist_activity,
+    timeline_agent_run_ids,
+)
 from fastapi import Response
 from models import Base, Case
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
+
+
+def test_case_timeline_correlates_legacy_agent_events_to_their_run():
+    events = [
+        AuditEvent(id="plan-old", seq=1, event_type="SPECIALIST_ROUTING_PLAN"),
+        AuditEvent(id="specialist-old", seq=2, event_type="SPECIALIST_AGENT_RUN"),
+        AuditEvent(id="lead-old", seq=3, event_type="AGENT_RUN", after_state={}),
+        AuditEvent(id="fallback-old", seq=4, event_type="AGENT_EVIDENCE_FALLBACK"),
+        AuditEvent(id="completion-old", seq=5, event_type="INVESTIGATION_COMPLETED"),
+        AuditEvent(
+            id="lead-new",
+            seq=6,
+            event_type="AGENT_RUN",
+            after_state={"agent_run_id": "explicit-run-id"},
+        ),
+    ]
+
+    assert timeline_agent_run_ids(events) == {
+        "plan-old": "lead-old",
+        "specialist-old": "lead-old",
+        "lead-old": "lead-old",
+        "fallback-old": "lead-old",
+        "completion-old": None,
+        "lead-new": "explicit-run-id",
+    }
 
 
 def test_case_timeline_explains_duplicate_exclusion_without_payment_references():
@@ -45,6 +75,68 @@ def test_case_timeline_explains_duplicate_exclusion_without_payment_references()
             "tender lines",
         ],
     }
+
+
+def test_case_timeline_exposes_assignment_changes_but_not_other_case_fields():
+    async def run():
+        engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool)
+        try:
+            async with engine.begin() as connection:
+                await connection.run_sync(Base.metadata.create_all)
+            async with async_sessionmaker(engine, expire_on_commit=False)() as db:
+                db.add(
+                    Case(
+                        id="case-assignment",
+                        case_number="CASE-ASSIGNMENT",
+                        case_type="Tax mismatch",
+                        business_date="2026-10-01",
+                        store_id="S1",
+                    )
+                )
+                db.add_all(
+                    [
+                        AuditEvent(
+                            id="assignment-event",
+                            seq=2,
+                            event_type="CASE_UPDATED",
+                            actor="manager@example.test",
+                            object_type="Case",
+                            object_id="case-assignment",
+                            case_id="case-assignment",
+                            action_description="Assign case CASE-ASSIGNMENT",
+                            before_state={"assigned_to": "alice@example.test", "priority": "High"},
+                            after_state={"assigned_to": "marcus@example.test", "priority": "High"},
+                        ),
+                        AuditEvent(
+                            id="priority-event",
+                            seq=1,
+                            event_type="CASE_UPDATED",
+                            actor="manager@example.test",
+                            object_type="Case",
+                            object_id="case-assignment",
+                            case_id="case-assignment",
+                            action_description="Priority case CASE-ASSIGNMENT",
+                            before_state={"priority": "Normal"},
+                            after_state={"priority": "High"},
+                        ),
+                    ]
+                )
+                await db.commit()
+
+                rows = await case_timeline(
+                    "case-assignment", db, {"role": "finance", "store_scoped": False}
+                )
+
+                assert rows[0]["action_detail"] == {
+                    "kind": "assignment_change",
+                    "previous_owner": "alice@example.test",
+                    "new_owner": "marcus@example.test",
+                }
+                assert rows[1]["action_detail"] is None
+        finally:
+            await engine.dispose()
+
+    asyncio.run(run())
 
 
 def test_case_timeline_returns_duplicate_resolution_links_and_match_basis():

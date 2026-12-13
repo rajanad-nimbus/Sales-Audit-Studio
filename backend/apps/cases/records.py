@@ -24,6 +24,7 @@ from apps.cases.schemas import Finding as FindingSchema
 from apps.cases.schemas import HumanDecision as HumanDecisionSchema
 from apps.cases.schemas import Recommendation as RecommendationSchema
 from apps.cases.service import locked_scoped_case
+from apps.cases.source_data_wait import is_source_data_wait_recommendation
 from apps.security import scope
 from apps.security.authentication import require_role
 
@@ -343,6 +344,14 @@ async def create_decision(
             ),
         )
     if decision.decision == "Approved":
+        if is_source_data_wait_recommendation(rec):
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Source data must be synchronized and the case rechecked before this "
+                    "recommendation can be approved."
+                ),
+            )
         open_evidence_conflicts = await db.scalar(
             select(func.count())
             .select_from(EvidenceConflict)
@@ -385,9 +394,9 @@ async def create_decision(
     if decision.decision == "Approved":
         approved_rules = await ontology_integration.refresh()
         evaluation = nimbus.evaluate_policy(db, case, rec, approved_rules)
-        if evaluation.outcome == "RequestEvidence":
+        if evaluation.outcome in {"AwaitingSourceData", "RequestEvidence"}:
             await db.rollback()
-            raise HTTPException(status_code=422, detail="Policy: required evidence incomplete")
+            raise HTTPException(status_code=422, detail="Policy: matching source data is incomplete")
         decision.authority_check = evaluation.outcome
         db_decision.authority_check = evaluation.outcome
         rec.status = "Approved"

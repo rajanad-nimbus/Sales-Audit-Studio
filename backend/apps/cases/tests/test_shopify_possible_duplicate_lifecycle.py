@@ -238,7 +238,7 @@ def test_confirmed_distinct_orders_are_audited_and_version_bound():
                         confirmation_reference="customer-call-42",
                         rationale="Customer confirmed both orders were intentional purchases.",
                     ),
-                    {"user": "auditor@example.test", "role": "auditor"},
+                    {"user": "sales.auditor@example.test", "role": "analyst"},
                 )
                 await db.refresh(case)
                 await db.refresh(exception)

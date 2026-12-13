@@ -42,14 +42,14 @@ def parse(number: str | None) -> int | None:
     return value or None
 
 
-async def find_gaps(
+async def find_sequences(
     db: AsyncSession,
     business_date: str | None = None,
     store_ids: set[str] | None = None,
     store_id: str | None = None,
     day_keys: set[tuple[str, str]] | None = None,
-) -> dict[tuple[str, str], dict[str, list[int]]]:
-    """Missing numbers by store day, then register."""
+) -> dict[tuple[str, str], dict[str, set[int]]]:
+    """Observed transaction numbers by store day and register."""
     workstation_prefix = await workstation_transaction_number_enabled(db)
     sales = select(
         CanonicalTransaction.store_id.label("store_id"),
@@ -94,11 +94,27 @@ async def find_gaps(
                 register = f"{register}/{workstation}"
             seen[(store, day, register)].add(value)
 
-    found: dict[tuple[str, str], dict[str, list[int]]] = defaultdict(dict)
+    found: dict[tuple[str, str], dict[str, set[int]]] = defaultdict(dict)
     for (store, day, register), numbers in sorted(seen.items()):
-        gaps = missing_numbers(numbers)
-        if gaps:
-            found[(store, day)][register] = gaps
+        found[(store, day)][register] = numbers
+    return dict(found)
+
+
+async def find_gaps(
+    db: AsyncSession,
+    business_date: str | None = None,
+    store_ids: set[str] | None = None,
+    store_id: str | None = None,
+    day_keys: set[tuple[str, str]] | None = None,
+) -> dict[tuple[str, str], dict[str, list[int]]]:
+    """Missing numbers by store day, then register."""
+    sequences = await find_sequences(db, business_date, store_ids, store_id, day_keys)
+    found: dict[tuple[str, str], dict[str, list[int]]] = defaultdict(dict)
+    for (store, day), registers in sequences.items():
+        for register, numbers in registers.items():
+            gaps = missing_numbers(numbers)
+            if gaps:
+                found[(store, day)][register] = gaps
     return dict(found)
 
 

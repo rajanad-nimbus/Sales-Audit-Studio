@@ -317,9 +317,26 @@ def test_excessive_void_threshold_is_a_separate_finding_from_missing_original(
             .scalars()
             .all()
         )
-        return findings, [(row.audit_code, row.audit_rule_id) for row in rows]
+        case_findings = [(*finding[:4], [], *finding[4:]) for finding in findings]
+        _, cases_created = await reconciliation.create_reconciliation_cases(db, case_findings)
+        case_exception = (
+            await db.execute(
+                select(DBException).where(DBException.exception_type == "EXCESSIVE_VOIDS")
+            )
+        ).scalar_one()
+        case = (
+            await db.execute(select(Case).where(Case.id == case_exception.case_id))
+        ).scalar_one()
+        return (
+            findings,
+            [(row.audit_code, row.audit_rule_id) for row in rows],
+            cases_created,
+            case_exception.detection_rule_id,
+            case_exception.detection_rule_name,
+            case.status,
+        )
 
-    findings, rows = run(go)[0]
+    findings, rows, cases_created, rule_id, rule_name, case_status = run(go)[0]
     assert [finding[0] for finding in findings].count("VOID_NO_ORIG") == 4
     assert [finding[0] for finding in findings].count("EXCESSIVE_VOIDS") == 1
     assert rows == [
@@ -328,6 +345,11 @@ def test_excessive_void_threshold_is_a_separate_finding_from_missing_original(
         ("VOID_NO_ORIG", None),
         ("VOID_NO_ORIG", None),
     ]
+    # One grouped missing-original case and one independent threshold-review case.
+    assert cases_created == 2
+    assert rule_id == "post-void-cashier-count"
+    assert rule_name == "Cashier post-void threshold"
+    assert case_status == "Open"
 
 
 def test_reconciliation_reapplies_a_new_no_sale_rule_to_existing_day_events(

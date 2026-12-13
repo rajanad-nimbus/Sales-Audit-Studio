@@ -134,6 +134,8 @@ def degraded_reasons(figures: dict) -> list[str]:
     oldest = figures["oldest_pending_seconds"]
     if oldest is not None and oldest > STALLED_AFTER.total_seconds():
         reasons.append("audit_queue_stalled")
+    if sum(figures.get("queue_by_kind", {}).values()) and not figures["workers_alive"]:
+        reasons.append("audit_workers_missing")
     if figures["running"] and not figures["workers_alive"]:
         reasons.append("audit_workers_silent")
     if figures["failed"]:

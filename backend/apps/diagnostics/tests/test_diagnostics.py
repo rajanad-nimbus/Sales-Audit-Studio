@@ -81,6 +81,37 @@ def test_an_empty_system_is_flagged_for_what_has_never_happened():
         assert checks["Quarantined records"]["status"] == OK
         assert checks["Failed exports"]["status"] == OK
         assert checks["Database"]["status"] == OK
+        assert checks["Agent investigations"]["status"] == OK
+        assert checks["Agent investigations"]["value"] == 0
+
+    run_with_db(scenario)
+
+
+def test_agent_health_flags_a_high_failure_rate_and_unrecorded_triggers():
+    async def scenario(db):
+        for index in range(5):
+            event = audit(
+                db,
+                "AGENT_RUN",
+                f"case-{index}",
+                "Case",
+                f"case-{index}",
+                "Investigation",
+                after={
+                    "result": {"summary": "ok"} if index == 4 else None,
+                    **({"run_source": "automatic_batch"} if index == 4 else {}),
+                },
+            )
+            event.created_at = NOW - timedelta(hours=index + 1)
+        await db.commit()
+
+        check = by_name(await system_health(db, NOW))["Agent investigations"]
+        assert check["status"] == CRITICAL
+        assert check["value"] == 4
+        assert check["detail"] == (
+            "4 of 5 investigation run(s) failed in the last 14 days; "
+            "4 run(s) have no recorded trigger"
+        )
 
     run_with_db(scenario)
 

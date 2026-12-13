@@ -113,3 +113,73 @@ def test_total_history_returns_the_actor_and_timestamp_for_each_revision():
             await engine.dispose()
 
     asyncio.run(run())
+
+
+def test_total_history_only_calculates_change_when_the_current_calculated_source_exists():
+    async def run():
+        engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool)
+        try:
+            async with engine.begin() as connection:
+                await connection.run_sync(Base.metadata.create_all)
+            async with async_sessionmaker(engine, expire_on_commit=False)() as db:
+                day = StoreDay(
+                    id="day-1", store_id="S1", business_date="2026-10-01", audit_version=2
+                )
+                db.add(day)
+                totals = []
+                for name, current_amount, status in (
+                    ("Calculated missing", Decimal("0.00"), "MISSING_CALCULATED"),
+                    ("Both missing", Decimal("0.00"), "MISSING_BOTH"),
+                    ("Declared missing", Decimal("120.00"), "MISSING_DECLARED"),
+                ):
+                    totals.extend(
+                        [
+                            AuditTotal(
+                                id=f"{name}-v1",
+                                store_day_id=day.id,
+                                audit_version=1,
+                                total_name=name,
+                                level="Store",
+                                calculated_amount=Decimal("100.00"),
+                                currency="USD",
+                            ),
+                            AuditTotal(
+                                id=f"{name}-v2",
+                                store_day_id=day.id,
+                                audit_version=2,
+                                total_name=name,
+                                level="Store",
+                                calculated_amount=current_amount,
+                                declared_amount=None if status == "MISSING_DECLARED" else Decimal("100.00"),
+                                variance_amount=None,
+                                comparison_status=status,
+                                currency="USD",
+                            ),
+                        ]
+                    )
+                db.add_all(totals)
+                await db.flush()
+
+                result = await search_total_history(
+                    store_id="S1",
+                    date_from=None,
+                    date_to=None,
+                    total_name=None,
+                    level=None,
+                    dimension=None,
+                    min_version=2,
+                    page=1,
+                    page_size=50,
+                    db=db,
+                    user={"user": "finance-user"},
+                )
+                rows = {row["total_name"]: row for row in result["items"]}
+                assert rows["Calculated missing"]["previous_amount"] == Decimal("100.00")
+                assert rows["Calculated missing"]["change_amount"] is None
+                assert rows["Both missing"]["change_amount"] is None
+                assert rows["Declared missing"]["previous_amount"] == Decimal("100.00")
+                assert rows["Declared missing"]["change_amount"] == Decimal("20.00")
+        finally:
+            await engine.dispose()
+
+    asyncio.run(run())

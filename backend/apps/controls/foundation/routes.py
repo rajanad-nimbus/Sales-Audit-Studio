@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 import json
+import logging
 import re
 import uuid
 from datetime import date
@@ -37,6 +38,7 @@ from apps.store_days.freshness import (
 )
 
 router = APIRouter(prefix="/api/foundation", tags=["Retail foundation data"])
+logger = logging.getLogger(__name__)
 VALID_CATEGORIES = {
     "Store",
     "Register",
@@ -973,7 +975,7 @@ async def import_references(
         )
         for store_id in store_ids:
             db.add_all(changed_store_traits[store_id])
-    await invalidate_product_days(db, changed_product_codes, actor)
+    affected_product_days = await invalidate_product_days(db, changed_product_codes, actor)
     if changed_store_traits:
         await invalidate_configuration_locked(
             db,
@@ -1003,7 +1005,39 @@ async def import_references(
                 detail="A reference changed while the import was being applied. Preview the file again.",
             ) from exc
         raise
-    return {"created": created, "updated": updated, "unchanged": unchanged}
+    audit_handoff = None
+    if affected_product_days:
+        try:
+            from apps.ingest.auto_audit import reconcile_after_import
+
+            audit_handoff = await reconcile_after_import(
+                db,
+                "Foundation",
+                [],
+                extra_scopes={
+                    (business_date, store_id)
+                    for store_id, business_date in affected_product_days
+                },
+            )
+        except Exception:
+            # The ERP batch has already committed. Do not make a successful sync look
+            # retryable just because its follow-up audit job could not be enqueued.
+            await db.rollback()
+            logger.exception(
+                "Foundation sync applied but audit handoff failed for %s affected Store Days",
+                len(affected_product_days),
+            )
+            audit_handoff = {
+                "enabled": True,
+                "error": "Audit follow-up could not be scheduled. Review affected Store Days manually.",
+            }
+    return {
+        "created": created,
+        "updated": updated,
+        "unchanged": unchanged,
+        "affected_store_days": len(affected_product_days),
+        "audit_handoff": audit_handoff,
+    }
 
 
 @router.get("/location-traits")

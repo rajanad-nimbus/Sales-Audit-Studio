@@ -131,10 +131,6 @@ def test_rtlog_audit_failure_opens_a_case_and_the_agent_investigates(expected):
     run_with_db(scenario)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="RTLOG source_record_id is store-date-register-transaction, so same-number sales collapse at ingest even when payment references differ",
-)
 def test_duplicate_sale_with_different_payment_references_is_resolved_by_the_store_day_agent():
     from apps.store_days import automation
     from models import CanonicalTransaction
@@ -174,6 +170,13 @@ def test_duplicate_sale_with_different_payment_references_is_resolved_by_the_sto
         )
         loaded = await ingest_pos_log(request, db, USER)
         assert loaded["sales_and_returns"]["canonical_created"] == 2, loaded
+        replayed = await ingest_pos_log(
+            PosLogRequest(format="rtlog", delivery_id="d-replay", content=request.content),
+            db,
+            USER,
+        )
+        assert replayed["sales_and_returns"]["canonical_created"] == 0, replayed
+        assert replayed["sales_and_returns"]["duplicates_skipped"] == 2, replayed
         await reconciliation.reconcile(db, DAY)
         await db.commit()
         raised = {e.exception_type for e in (await db.execute(select(DBException))).scalars()}
@@ -187,6 +190,100 @@ def test_duplicate_sale_with_different_payment_references_is_resolved_by_the_sto
             t.disposition for t in (await db.execute(select(CanonicalTransaction))).scalars()
         }
         assert "Duplicate" in statuses, statuses
+
+    run_with_db(scenario)
+
+
+def test_return_waits_when_its_rtlog_original_number_matches_two_sales():
+    from apps.ingest.service import link_returns
+    from models import CanonicalTransaction
+
+    def sale_with_reference(reference):
+        def fill(builder):
+            builder.head(transaction_number=5, cashier="C1", payment_reference=reference)
+            builder.item("SHIRT", qty="10000", unit="100000")
+            builder.tax(amount="13000", rate="130000")
+            builder.tender(amount="113000")
+
+        return fill
+
+    def return_sale(builder):
+        builder.head(
+            transaction_number=6,
+            cashier="C1",
+            type="RETURN",
+            original_transaction_number=5,
+            original_register="001",
+        )
+        builder.item("SHIRT", qty="10000", unit="100000", sign="N")
+        builder.tax(amount="13000", rate="130000", sign="N")
+        builder.tender(amount="113000", sign="N")
+
+    async def scenario(db):
+        db.add_all([SourceSetting(source_system="POS")])
+        await db.flush()
+        request = PosLogRequest(
+            format="rtlog",
+            delivery_id="ambiguous-return",
+            content=build(
+                (sale_with_reference("PAYREF-A"), None),
+                (sale_with_reference("PAYREF-B"), None),
+                (return_sale, None),
+            ),
+        )
+        loaded = await ingest_pos_log(request, db, USER)
+        assert loaded["sales_and_returns"]["canonical_created"] == 3, loaded
+        rows = (await db.execute(select(CanonicalTransaction))).scalars().all()
+        returned = next(row for row in rows if row.transaction_type == "Return")
+        assert returned.original_reference == f"RTLOG-{STORE}-{DAY}-001-5"
+        assert returned.original_transaction_id is None
+        assert await link_returns(db, {(STORE, returned.original_reference, DAY)}) == 0
+        assert returned.original_transaction_id is None
+
+    run_with_db(scenario)
+
+
+def test_return_links_to_the_sale_half_of_an_rtlog_exchange_when_unambiguous():
+    from models import CanonicalTransaction
+
+    def exchange(builder):
+        builder.head(transaction_number=5, cashier="C1", type="RETURN", sub_type="RETURN")
+        builder.item("OLD", qty="10000", unit="100000", sign="N")
+        builder.item("NEW", qty="10000", unit="100000")
+
+    def return_exchange_sale(builder):
+        builder.head(
+            transaction_number=6,
+            cashier="C1",
+            type="RETURN",
+            original_transaction_number=5,
+            original_register="001",
+        )
+        builder.item("NEW", qty="10000", unit="100000", sign="N")
+        builder.tender(amount="100000", sign="N")
+
+    async def scenario(db):
+        db.add(SourceSetting(source_system="POS"))
+        await db.flush()
+        loaded = await ingest_pos_log(
+            PosLogRequest(
+                format="rtlog",
+                delivery_id="exchange-return-link",
+                content=build((exchange, None), (return_exchange_sale, None)),
+            ),
+            db,
+            USER,
+        )
+        assert loaded["sales_and_returns"]["canonical_created"] == 3, loaded
+        rows = (await db.execute(select(CanonicalTransaction))).scalars().all()
+        returned = next(row for row in rows if row.transaction_number == "6")
+        exchange_sale = next(
+            row
+            for row in rows
+            if row.transaction_type == "Sale" and row.transaction_number == "5"
+        )
+        assert returned.original_reference == f"RTLOG-{STORE}-{DAY}-001-5"
+        assert returned.original_transaction_id == exchange_sale.id
 
     run_with_db(scenario)
 

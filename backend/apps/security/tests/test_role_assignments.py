@@ -113,7 +113,7 @@ def test_a_viewer_in_studio_becomes_finance_when_nimbus_assigns_it(monkeypatch):
     assert user["real_role"] == "viewer"  # Studio's own answer is kept alongside
 
 
-def test_retired_internal_auditor_identity_falls_back_to_viewer(monkeypatch):
+def test_retired_auditor_identity_falls_back_to_viewer(monkeypatch):
     monkeypatch.setenv("NIMBUS_ONTOLOGY_ROLE_MAP", "auditor:analyst")
     identity = normalize_identity({"role": "auditor", "email": "audit@example.test"}, Request({
         "type": "http",
@@ -129,7 +129,7 @@ def test_retired_internal_auditor_identity_falls_back_to_viewer(monkeypatch):
     assert "auditor" not in ASSIGNABLE_ROLES
 
 
-def test_retired_internal_auditor_assignment_is_not_applied(monkeypatch):
+def test_retired_auditor_assignment_is_not_applied(monkeypatch):
     async def create_legacy_assignment(db):
         db.add(
             UserRoleAssignment(

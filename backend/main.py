@@ -5,8 +5,6 @@ import os
 from apps.audit.routes import list_recent_events as list_audit_events
 from apps.cases.routes import (
     add_case_note,
-    apply_evidence_override,
-    approve_evidence_override,
     case_collaboration,
     case_evidence,
     case_reconciliation,
@@ -32,7 +30,6 @@ from apps.cases.routes import (
     list_validations,
     list_workflows,
     locked_scoped_case,
-    override_evidence_request,
     review_case_amounts,
     run_validation,
     update_case,
@@ -78,8 +75,6 @@ app.add_middleware(
 # Keep legacy handler imports available while implementations live with their features.
 __all__ = [
     "add_case_note",
-    "approve_evidence_override",
-    "apply_evidence_override",
     "case_collaboration",
     "case_evidence",
     "case_reconciliation",
@@ -108,7 +103,6 @@ __all__ = [
     "list_validations",
     "list_workflows",
     "locked_scoped_case",
-    "override_evidence_request",
     "review_case_amounts",
     "run_validation",
     "seed_demo_data",

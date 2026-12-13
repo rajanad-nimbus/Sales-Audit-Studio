@@ -365,6 +365,7 @@ async def case_reconciliation(
             "amount": tx.signed_amount,
             "currency": tx.currency,
             "payment_reference": tx.payment_reference,
+            "original_reference": tx.original_reference,
             "settlement_reference": tx.settlement_reference,
             "settlement_date": tx.settlement_date,
             "reconciliation_status": tx.reconciliation_status,

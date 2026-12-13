@@ -242,11 +242,6 @@ class EvidenceConflictResolve(BaseModel):
         return normalized
 
 
-class EvidenceOverride(BaseModel):
-    rationale: str = Field(min_length=1, max_length=2000)
-    financial_impact: Decimal = Field(default=Decimal("0"), ge=0, max_digits=15, decimal_places=2)
-
-
 class CaseDetailResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

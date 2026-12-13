@@ -13,12 +13,14 @@ from sqlalchemy.pool import StaticPool
 from apps.audit.error_routes import (
     ErrorDefinitionBody,
     ErrorDefinitionPackageBody,
+    ExceptionOverrideRejection,
     error_definition_state,
     override_exception_record,
     prepare_error_definition_package,
+    reject_exception_override,
 )
 from apps.audit.models import AuditEvent
-from apps.cases.models import Case
+from apps.cases.models import Case, Recommendation
 from apps.cases.models import Exception as ExceptionRow
 from apps.cases.routes_lifecycle import get_case_detail
 from apps.exports.models import ExportDestination
@@ -186,6 +188,112 @@ def test_permitted_request_still_needs_a_different_finance_approver():
             )
             assert approved["status"] == "Overridden"
             assert approved["case_status"] == "Closed"
+
+    asyncio.run(run())
+
+
+def test_source_data_wait_blocks_new_exception_override_requests():
+    async def run():
+        async for db in case_fixture("HQ")():
+            db.add(
+                Recommendation(
+                    id="source-wait",
+                    case_id="case",
+                    investigation_id="investigation",
+                    disposition_type="Awaiting Source Data",
+                    action_class="Source Sync Recheck",
+                    expected_workflow="Wait for a matching source record and recheck.",
+                    financial_impact=Decimal("12.00"),
+                    confidence="Low",
+                    status="Proposed",
+                )
+            )
+            await db.flush()
+            with pytest.raises(HTTPException) as blocked:
+                await override_exception_record(
+                    db,
+                    "TEST_ERROR",
+                    "error",
+                    manager(),
+                    approve=False,
+                    reason="Override despite missing source data.",
+                )
+            assert blocked.value.status_code == 409
+            assert "source data" in blocked.value.detail.lower()
+            exception = await db.get(ExceptionRow, "error")
+            assert exception.status == "Open"
+            assert exception.override_requested_by is None
+
+    asyncio.run(run())
+
+
+def test_source_data_wait_blocks_finance_approval_of_pending_exception_override():
+    async def run():
+        async for db in case_fixture("HQ")():
+            exception = await db.get(ExceptionRow, "error")
+            exception.override_requested_by = "hq.audit.manager"
+            exception.override_reason = "Prior override request before source data wait."
+            db.add(
+                Recommendation(
+                    id="source-wait",
+                    case_id="case",
+                    investigation_id="investigation",
+                    disposition_type="Awaiting Source Data",
+                    action_class="Source Sync Recheck",
+                    expected_workflow="Wait for a matching source record and recheck.",
+                    financial_impact=Decimal("12.00"),
+                    confidence="Low",
+                    status="Proposed",
+                )
+            )
+            await db.flush()
+            with pytest.raises(HTTPException) as blocked:
+                await override_exception_record(
+                    db,
+                    "TEST_ERROR",
+                    "error",
+                    {"user": "finance.approver", "role": "finance"},
+                    approve=True,
+                )
+            assert blocked.value.status_code == 409
+            assert "source data" in blocked.value.detail.lower()
+            assert exception.status == "Open"
+            assert exception.override_approved_at is None
+            assert (await db.get(Case, "case")).status == "Open"
+
+    asyncio.run(run())
+
+
+def test_finance_can_reject_a_pending_override_while_source_data_is_awaited():
+    async def run():
+        async for db in case_fixture("HQ")():
+            exception = await db.get(ExceptionRow, "error")
+            exception.override_requested_by = "hq.audit.manager"
+            exception.override_reason = "Prior override request before source data wait."
+            db.add(
+                Recommendation(
+                    id="source-wait",
+                    case_id="case",
+                    investigation_id="investigation",
+                    disposition_type="Awaiting Source Data",
+                    action_class="Source Sync Recheck",
+                    expected_workflow="Wait for a matching source record and recheck.",
+                    financial_impact=Decimal("12.00"),
+                    confidence="Low",
+                    status="Proposed",
+                )
+            )
+            await db.flush()
+            result = await reject_exception_override(
+                "TEST_ERROR",
+                "error",
+                ExceptionOverrideRejection(reason="Keep the case open until source data arrive."),
+                db,
+                {"user": "finance.approver", "role": "finance"},
+            )
+            assert result["status"] == "Open"
+            assert result["override_requested_by"] is None
+            assert (await db.get(Case, "case")).status == "Open"
 
     asyncio.run(run())
 

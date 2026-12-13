@@ -730,9 +730,10 @@ async def readiness(
     counts = await transaction_counts(db, keys)
     cases = case_counts if case_counts is not None else await open_case_counts(db, keys)
     pending_authorities = await pending_error_authorities(db, keys)
-    from apps.jobs.failed_audits import failed_store_days
+    from apps.jobs.failed_audits import audit_retry_blocker, failed_store_days
 
     failed_audit_jobs = await failed_store_days(db, keys)
+    retotal_blocker = audit_retry_blocker("audit") if days else None
     gaps = await missing_data_errors(db, keys)
     control_variances = await source_control_variance_days(db, keys)
     markers = await day_close_markers(db, keys)
@@ -845,9 +846,9 @@ async def readiness(
             # A job for this store-day failed and none has succeeded since: say so over any
             # status the earlier audit left behind.
             audit_status = "Audit Failed"
-            audit_detail = "; ".join(
-                part for part in ("An audit job failed", audit_failure, audit_detail) if part
-            )
+            # Prior audit details may be stale or contradict the failed job. Current open
+            # cases and other status details have their own readiness rows.
+            audit_detail = retotal_blocker or audit_failure.strip() or "An audit job failed"
         overall_status = (
             "Sales Audit Complete"
             if audited
@@ -880,6 +881,7 @@ async def readiness(
                 "missing_transactions": missing_transactions,
                 "detail": audit_detail,
                 "audit_failed": audit_failure is not None,
+                "retotal_blocker": retotal_blocker,
                 "audited": audited,
             },
             "export": export,

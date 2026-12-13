@@ -15,12 +15,20 @@ from apps.cases.corrected_detail_review import (
 )
 from apps.cases.routes_lifecycle import review_case_amounts
 from apps.cases.schemas import CaseAmountReview, CaseAmountReviewItem
+from apps.controls.foundation.routes import (
+    FoundationImportApplyBody,
+    FoundationImportBody,
+    import_references,
+    preview_reference_import,
+)
 from apps.corrections.follow_up import create_follow_up
 from apps.corrections.routes import AdjustmentBody, approve_adjustment, propose_adjustment
 from apps.exports.selection import build
 from apps.ingest import reconciliation, service
 from apps.ingest.audit_rules import recheck_correctable_detail
 from apps.ingest.routes import refresh_audit_errors
+from apps.store_days.closures import ReopenRequest, reopen_store_day
+from apps.store_days.routes import retotal_store_day as production_retotal_store_day
 from apps.system.models import SystemOption
 from apps.system.options import EXPORT_UNIT_KEY
 from apps.transactions.models import TransactionDiscount, TransactionLine, TransactionTender
@@ -1501,7 +1509,7 @@ def test_pos_line_without_product_code_is_ingested_and_flagged_for_review():
 
 
 def test_product_created_after_missing_item_detection_requires_new_totals_before_case_closes():
-    """The Product rule must pass and Store Day totals must include the newly active Product."""
+    """ERP Product sync, fresh totals, audit recheck, then Finance case closure."""
 
     async def run():
         engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool)
@@ -1536,20 +1544,50 @@ def test_product_created_after_missing_item_detection_requires_new_totals_before
                     transaction.id
                 }
 
-                # Simulate the Product table receiving the new record after the sale was flagged.
-                db.add(
-                    FoundationReference(
-                        id="new-product",
-                        category="Item",
-                        code="MISSING",
-                        name="New product",
-                        active=True,
-                        attributes={"effective_from": "2026-10-02"},
-                        updated_by="product-data-steward",
-                        updated_at=datetime(2026, 10, 2, tzinfo=UTC),
+                async def sync_product(effective_from: str, process_name: str) -> dict:
+                    """Use the same reviewed ERP batch endpoints as the IT/Finance UI."""
+                    user = {"user": "product-data-steward", "role": "finance"}
+                    file_name = f"{process_name}.csv"
+                    csv_text = (
+                        "category,code,name,active,attr_effective_from\r\n"
+                        f"Product,MISSING,New product,true,{effective_from}\r\n"
+                    )
+                    body = FoundationImportBody(
+                        csv_text=csv_text,
+                        categories=["Product"],
+                        file_name=file_name,
+                        process_name=process_name,
+                    )
+                    preview = await preview_reference_import(body, db, user)
+                    assert preview["valid"] is True, preview
+                    return await import_references(
+                        FoundationImportApplyBody(
+                            **body.model_dump(),
+                            preview_token=preview["preview_token"],
+                            run_id=preview["run_id"],
+                        ),
+                        db,
+                        user,
+                    )
+
+                # The ERP sync creates the Product after the original finding.
+                created = await sync_product("2026-10-02", "Product setup sync")
+                assert {key: created[key] for key in ("created", "updated", "unchanged")} == {
+                    "created": 1,
+                    "updated": 0,
+                    "unchanged": 0,
+                }
+                product = await db.scalar(
+                    select(FoundationReference).where(
+                        FoundationReference.category == "Product",
+                        FoundationReference.code == "MISSING",
                     )
                 )
-                await db.flush()
+                assert product is not None
+                assert product.attributes == {
+                    "effective_from": "2026-10-02",
+                    "source": "ERP",
+                }
                 assert await recheck_correctable_detail(db, [transaction], "SKU_NOT_FOUND") == {
                     transaction.id
                 }
@@ -1563,10 +1601,14 @@ def test_product_created_after_missing_item_detection_requires_new_totals_before
                 assert invalid_product_refresh["exceptions"].get("SKU_NOT_FOUND") == 1
                 await db.refresh(transaction)
                 assert transaction.reconciliation_status == "Exception"
-                product = await db.get(FoundationReference, "new-product")
-                product.attributes = {"effective_from": DAY}
-                product.updated_at = datetime(2026, 10, 2, tzinfo=UTC)
-                await db.flush()
+                changed = await sync_product(DAY, "Product effective date correction")
+                assert {key: changed[key] for key in ("created", "updated", "unchanged")} == {
+                    "created": 0,
+                    "updated": 1,
+                    "unchanged": 0,
+                }
+                await db.refresh(product)
+                assert product.attributes["effective_from"] == DAY
                 assert await recheck_correctable_detail(db, [transaction], "SKU_NOT_FOUND") == set()
 
                 day = await db.scalar(
@@ -1620,25 +1662,45 @@ def test_product_created_after_missing_item_detection_requires_new_totals_before
                 assert exception.status == "Open"  # Detection is not silently dismissed.
                 assert case.status == "Open" and not case.amount_needs_review
 
-                # A fresh Store Day version is required after the Product update and re-audit.
-                day = await db.scalar(
-                    select(StoreDay).where(StoreDay.store_id == "S1", StoreDay.business_date == DAY)
+                # Reopen and use the production totals calculation after the Product update.
+                finance = {"user": "finance.reviewer", "role": "finance"}
+                await reopen_store_day(
+                    "S1",
+                    DAY,
+                    ReopenRequest(rationale="Recheck the Product added by ERP sync."),
+                    db,
+                    finance,
                 )
-                day.audit_version = 2
-                day.status = "Auditing"
-                day.totals_stale = False
-                db.add(
-                    AuditTotal(
-                        id="after-product-update",
-                        store_day_id=day.id,
-                        audit_version=2,
-                        total_name="Sales",
-                        calculated_amount=Decimal("12.00"),
-                        currency="USD",
-                        created_at=datetime(2026, 10, 3, tzinfo=UTC),
+                await production_retotal_store_day(
+                    "S1",
+                    DAY,
+                    db,
+                    finance,
+                    reason="Recalculate after the approved Product batch sync.",
+                )
+                current_day = await db.scalar(
+                    select(StoreDay).where(
+                        StoreDay.store_id == "S1", StoreDay.business_date == DAY
                     )
                 )
-                await db.flush()
+                current_totals = (
+                    (
+                        await db.execute(
+                            select(AuditTotal).where(
+                                AuditTotal.store_day_id == current_day.id,
+                                AuditTotal.audit_version == current_day.audit_version,
+                            )
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+                pos_net = next(
+                    row
+                    for row in current_totals
+                    if row.total_name == "POS Net" and row.level == "Store"
+                )
+                assert pos_net.calculated_amount == Decimal("100.00")
 
                 result = await review_corrected_detail(
                     case.id,
@@ -1661,7 +1723,13 @@ def test_product_created_after_missing_item_detection_requires_new_totals_before
                 assert snapshot.evidence_data["store_day_audit_version"] == 2
                 assert snapshot.evidence_data["product_codes_checked"] == ["MISSING"]
                 assert snapshot.evidence_data["all_linked_transactions_passed"] is True
-                assert snapshot.evidence_data["totals_created_at"] == "2026-10-03T00:00:00+00:00"
+                totals_created_at = datetime.fromisoformat(snapshot.evidence_data["totals_created_at"])
+                product_updated_at = product.updated_at
+                if totals_created_at.tzinfo is None:
+                    totals_created_at = totals_created_at.replace(tzinfo=UTC)
+                if product_updated_at.tzinfo is None:
+                    product_updated_at = product_updated_at.replace(tzinfo=UTC)
+                assert totals_created_at > product_updated_at
                 line = (await db.execute(select(TransactionLine))).scalar_one()
                 assert line.item_code == "MISSING"  # POS evidence remains unchanged.
         finally:

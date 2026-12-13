@@ -75,7 +75,9 @@ async def lock_store_day(db: AsyncSession, store_id: str, business_date: str) ->
     return (await lock_store_days(db, {(store_id, business_date)})).get((store_id, business_date))
 
 
-async def invalidate_product_days(db: AsyncSession, product_codes: set[str], actor: str) -> None:
+async def invalidate_product_days(
+    db: AsyncSession, product_codes: set[str], actor: str
+) -> set[tuple[str, str]]:
     """Invalidate only Store Days whose transaction lines use changed Product codes.
 
     A line still holding a barcode resolves through the barcode's parent SKU, so a changed
@@ -83,7 +85,7 @@ async def invalidate_product_days(db: AsyncSession, product_codes: set[str], act
     """
     codes = {code.strip() for code in product_codes if code and code.strip()}
     if not codes:
-        return
+        return set()
     from apps.controls.foundation.models import FoundationReference
     from apps.controls.foundation.product_effectivity import PRODUCT_REFERENCE_CATEGORIES
     from apps.transactions.models import CanonicalTransaction, TransactionLine
@@ -115,6 +117,7 @@ async def invalidate_product_days(db: AsyncSession, product_codes: set[str], act
     )
     days = await lock_store_days(db, identities)
     await invalidate_totals_many(db, list(days.values()), actor)
+    return identities
 
 
 async def invalidate_totals(db: AsyncSession, day: StoreDay, actor: str) -> None:

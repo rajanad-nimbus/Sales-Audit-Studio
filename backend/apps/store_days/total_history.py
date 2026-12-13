@@ -142,7 +142,15 @@ async def retotal_events_for_rows(db: AsyncSession, rows) -> dict[tuple[str, int
 def history_item(row, event: AuditEvent | None = None) -> dict:
     total_row = row[0]
     previous_amount = row.previous_amount
-    change = total_row.calculated_amount - previous_amount if previous_amount is not None else None
+    calculated_source_missing = total_row.comparison_status in {
+        "MISSING_CALCULATED",
+        "MISSING_BOTH",
+    }
+    change = (
+        total_row.calculated_amount - previous_amount
+        if previous_amount is not None and not calculated_source_missing
+        else None
+    )
     return {
         "store_id": row.store_id,
         "business_date": row.business_date,

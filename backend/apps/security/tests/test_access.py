@@ -1,7 +1,19 @@
 """Screen access: one map, enforced by the API, consistent with every endpoint's own role check."""
 
 from apps.security import access
-from apps.security.authentication import role_allowed
+from apps.security.authentication import ASSIGNABLE_ROLES, role_allowed
+
+
+def test_sales_audit_access_uses_finance_it_and_sales_auditor_roles():
+    assert set(ASSIGNABLE_ROLES) == {"finance", "it", "analyst"}
+    assert set(access.ROLE_LABELS[key] for key in ASSIGNABLE_ROLES) == {
+        "Finance",
+        "IT Admin",
+        "Sales Auditor",
+    }
+    assert "internal_auditor" not in access.ROLES
+    assert "internal_auditor" not in ASSIGNABLE_ROLES
+    assert access.ROLE_LABELS["admin"] == "Administrator"
 
 
 def test_every_role_can_always_reach_its_chrome_and_nothing_extra():

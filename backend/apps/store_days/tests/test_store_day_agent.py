@@ -486,7 +486,7 @@ def test_auditor_can_rerun_sales_reconciliation_on_a_closed_day_without_reopenin
             DATE,
             "S2",
             db=db,
-            user={"user": "sales.auditor", "role": "auditor"},
+            user={"user": "sales.auditor", "role": "analyst"},
         )
 
         assert "transactions_examined" in result

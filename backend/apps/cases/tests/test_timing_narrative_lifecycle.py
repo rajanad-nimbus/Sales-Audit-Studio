@@ -373,13 +373,13 @@ def test_matching_fresh_refund_closes_the_timing_case():
     run(scenario)
 
 
-def test_with_no_evidence_on_file_the_case_requests_it_and_waits():
+def test_with_no_evidence_on_file_the_case_waits_for_source_data():
     async def scenario(db):
         await seed_case(db, "100", with_evidence=False)
         recommendation = await investigate_case("c", db, FINANCE)
         case = await db.get(Case, "c")
         assert isinstance(recommendation, Recommendation)
-        assert recommendation.disposition_type == "Request Evidence"
+        assert recommendation.disposition_type == "Awaiting Source Data"
         assert case.status == "Open" and case.evidence_completeness == 0
         assert (await db.execute(select(PolicyEvaluation))).scalars().all() == []
 

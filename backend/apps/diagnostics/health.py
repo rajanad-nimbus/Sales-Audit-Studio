@@ -7,6 +7,7 @@ from pathlib import Path
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from apps.audit.models import AuditEvent
 from apps.cases.models import Case
 from apps.diagnostics.feeds import feed_status
 from apps.exports.models import ExportBatch
@@ -20,6 +21,9 @@ SEVERITY = {OK: 0, WARNING: 1, CRITICAL: 2}
 SLOW_QUERY_MS = 500
 UNRECONCILED_AFTER_DAYS = 2
 UNACKNOWLEDGED_AFTER = timedelta(hours=24)
+AGENT_WINDOW = timedelta(days=14)
+AGENT_FAILURE_SAMPLE = 5
+AGENT_CHECK_SAMPLE_LIMIT = 1000
 ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
 
 
@@ -241,8 +245,10 @@ async def audit_job_checks(db: AsyncSession, now: datetime) -> list[dict]:
         ),
         check(
             "Audit workers",
-            WARNING if "audit_workers_silent" in reasons else OK,
-            f"{figures['running']} job(s) are running but no worker has renewed its lease in 5 minutes"
+            WARNING if {"audit_workers_missing", "audit_workers_silent"} & set(reasons) else OK,
+            f"{sum(figures['queue_by_kind'].values())} waiting job(s) have no active audit worker"
+            if "audit_workers_missing" in reasons
+            else f"{figures['running']} job(s) are running but no worker has renewed its lease in 5 minutes"
             if "audit_workers_silent" in reasons
             else f"{figures['workers_alive']} worker(s) active",
             figures["workers_alive"],
@@ -262,6 +268,73 @@ async def audit_job_checks(db: AsyncSession, now: datetime) -> list[dict]:
             figures["failed"],
         ),
     ]
+
+
+async def agent_investigation_check(db: AsyncSession, now: datetime) -> dict:
+    """Report recent autonomous investigation failures and missing run provenance."""
+    rows = (
+        await db.execute(
+            select(AuditEvent.event_type, AuditEvent.after_state)
+            .where(
+                AuditEvent.event_type.in_(("AGENT_RUN", "SPECIALIST_AGENT_RUN")),
+                AuditEvent.created_at >= now - AGENT_WINDOW,
+            )
+            .order_by(AuditEvent.created_at.desc())
+            .limit(AGENT_CHECK_SAMPLE_LIMIT)
+        )
+    ).all()
+    total = len(rows)
+    failed = 0
+    missing_source = 0
+    for event_type, after_state in rows:
+        after = after_state if isinstance(after_state, dict) else {}
+        if after.get("run_source") not in {
+            "manual",
+            "bulk_action",
+            "automatic_batch",
+            "assistant_chat",
+        }:
+            missing_source += 1
+        if event_type == "AGENT_RUN":
+            if not after.get("result"):
+                failed += 1
+        elif (after.get("status") in {None, "failed", "unavailable"}) or not after.get("result"):
+            failed += 1
+
+    if not total:
+        pending = (
+            await db.execute(
+                select(func.count())
+                .select_from(Case)
+                .where(
+                    Case.status == "Open",
+                    Case.investigation_status == "Pending",
+                    Case.amount_needs_review.is_(False),
+                )
+            )
+        ).scalar_one()
+        return check(
+            "Agent investigations",
+            WARNING if pending else OK,
+            f"{pending} eligible case(s) are pending with no recorded investigation in the last 14 days"
+            if pending
+            else "No eligible investigation outcomes were recorded in the last 14 days",
+            pending,
+        )
+
+    failure_rate = failed / total
+    if total >= AGENT_FAILURE_SAMPLE and failure_rate >= 0.5:
+        status = CRITICAL
+    elif failed or missing_source:
+        status = WARNING
+    else:
+        status = OK
+    detail = f"{failed} of {total} investigation run(s) failed in the last 14 days"
+    if missing_source:
+        detail += f"; {missing_source} run(s) have no recorded trigger"
+    if total == AGENT_CHECK_SAMPLE_LIMIT:
+        detail += f"; assessed the latest {AGENT_CHECK_SAMPLE_LIMIT} runs"
+    return check("Agent investigations", status, detail, failed)
 
 
 async def system_health(db: AsyncSession, now: datetime | None = None) -> dict:
@@ -289,4 +362,5 @@ async def system_health(db: AsyncSession, now: datetime | None = None) -> dict:
     checks += await pipeline_checks(db, now)
     checks += await audit_work_checks(db, now)
     checks += await audit_job_checks(db, now)
+    checks.append(await agent_investigation_check(db, now))
     return {"status": worst(checks), "checked_at": now, "checks": checks}

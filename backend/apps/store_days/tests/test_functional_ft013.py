@@ -6,6 +6,7 @@ approved reversal layout for it, so the audit raises a case for the correction t
 
 from decimal import Decimal
 
+from apps.agents.models import AgentSetting
 from apps.exports.models import ExportBatch, ExportDestination, ExportItem
 from apps.ingest.auto_audit import reconcile_store_scope
 from apps.ingest.contracts import PosLogRequest
@@ -89,6 +90,9 @@ async def post_void_errors(db):
 def test_ft013_post_void_of_an_exported_sale_raises_a_case():
     async def scenario(db):
         await setup(db)
+        # This scenario verifies the post-void export control, not an external model run.
+        db.add(AgentSetting(key="auto_investigate", value={"v": False}, updated_by="test"))
+        await db.commit()
         await load(db, "ft013a", (FIXTURES / RTLOG).read_text())
         await mark_exported(db, "2")
         assert await post_void_errors(db) == []

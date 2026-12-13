@@ -9,17 +9,10 @@ import pytest
 from apps.agents.investigation_service import escalate_overdue_refund_evidence, resume_waiting_cases
 from apps.audit.models import AuditEvent
 from apps.cases.evidence import (
-    approve_evidence_override,
-    override_evidence_request,
-)
-from apps.cases.evidence import (
     router as case_evidence_router,
 )
 from apps.cases.records import create_decision
-from apps.cases.schemas import (
-    EvidenceOverride,
-    HumanDecisionCreate,
-)
+from apps.cases.schemas import HumanDecisionCreate
 from apps.cases.tests.test_timing_narrative_lifecycle import (  # noqa: F401
     FINANCE,
     no_live_model,
@@ -32,7 +25,6 @@ from integrations.ontology import nimbus
 from models import (
     CanonicalTransaction,
     Case,
-    EvidenceRequest,
     ExceptionTransaction,
     Finding,
     PolicyEvaluation,
@@ -48,7 +40,7 @@ from sqlalchemy import select
 AMOUNT = Decimal("94.22")
 
 
-def test_user_triggered_evidence_request_routes_are_not_registered():
+def test_evidence_request_and_override_routes_are_not_registered():
     registered = {
         (method, route.path)
         for route in case_evidence_router.routes
@@ -59,73 +51,11 @@ def test_user_triggered_evidence_request_routes_are_not_registered():
         ("POST", "/api/cases/{case_id}/evidence-requests"),
         ("POST", "/api/cases/{case_id}/evidence/provide"),
         ("POST", "/api/cases/{case_id}/evidence-requests/{request_id}/reject"),
+        ("POST", "/api/cases/{case_id}/evidence-requests/{request_id}/override"),
+        ("POST", "/api/cases/{case_id}/evidence-requests/{request_id}/override/approve"),
     }
 
     assert registered.isdisjoint(removed)
-
-
-def test_high_impact_evidence_override_requires_independent_finance_approval(install_controls):
-    install_controls(autonomy="100")
-
-    async def scenario(db):
-        await seed(db)
-        request = EvidenceRequest(
-            id="legacy-evidence-gap",
-            case_id="c",
-            requirement="POS source-owner confirmation",
-            requested_from="Store operations",
-            requested_by=FINANCE["user"],
-            status="Rejected",
-            rejection_reason="Historical evidence request retained for override audit.",
-        )
-        db.add(request)
-        await db.flush()
-        request_id = request.id
-        override = await override_evidence_request(
-            "c",
-            request_id,
-            EvidenceOverride(
-                rationale="Reviewed the source gap and receipt evidence.",
-                financial_impact=Decimal("125.00"),
-            ),
-            db,
-            FINANCE,
-        )
-        assert override == {
-            "id": request_id,
-            "status": "Override Pending",
-            "requires_second_approver": True,
-        }
-        assert (await db.get(Case, "c")).status == "Open"
-        with pytest.raises(HTTPException) as self_approval:
-            await approve_evidence_override("c", request_id, db, FINANCE)
-        assert self_approval.value.status_code == 403
-        assert (await db.get(EvidenceRequest, request_id)).status == "Override Pending"
-
-        second_finance = {**FINANCE, "user": "finance.second@example.test"}
-        approved = await approve_evidence_override("c", request_id, db, second_finance)
-        assert approved == {"id": request_id, "status": "Overridden"}
-        case = await db.get(Case, "c")
-        request = await db.get(EvidenceRequest, request_id)
-        assert (case.status, case.investigation_status) == ("Closed", "Evidence Overridden")
-        assert request.status == "Overridden"
-        assert request.override_requested_by == FINANCE["user"]
-        assert request.override_approved_by == second_finance["user"]
-        assert request.override_financial_impact == Decimal("125.00")
-        events = (
-            await db.execute(select(AuditEvent).where(AuditEvent.case_id == "c"))
-        ).scalars().all()
-        assert {event.event_type for event in events} >= {
-            "EVIDENCE_OVERRIDE_REQUESTED",
-            "EVIDENCE_OVERRIDE_APPROVED",
-        }
-        assert next(
-            event
-            for event in events
-            if event.event_type == "EVIDENCE_OVERRIDE_APPROVED"
-        ).actor == second_finance["user"]
-
-    run(scenario)
 
 
 def source(db, sid, system, kind, at, payment_reference=None):
@@ -220,7 +150,7 @@ def test_with_only_the_return_on_file_the_case_waits_for_evidence():
         await seed(db)
         recommendation = await investigate_case("c", db, FINANCE)
         case = await db.get(Case, "c")
-        assert recommendation.disposition_type == "Request Evidence"
+        assert recommendation.disposition_type == "Awaiting Source Data"
         assert case.status == "Open" and case.investigation_status == "Awaiting Evidence"
         assert 0 < case.evidence_completeness < 100  # the POS return is one of the three sources
 
@@ -233,7 +163,10 @@ def test_the_policy_gate_refuses_an_approval_while_the_required_evidence_is_inco
         recommendation = await investigate_case("c", db, FINANCE)
         with pytest.raises(HTTPException) as refused:
             await create_decision(approval(recommendation.id), db, FINANCE)
-        assert refused.value.status_code == 422 and "evidence incomplete" in refused.value.detail
+        assert (
+            refused.value.status_code == 409
+            and "source data must be synchronized" in refused.value.detail.lower()
+        )
         assert (await db.execute(select(Workflow))).scalars().all() == []  # nothing was dispatched
 
     run(scenario)
@@ -245,7 +178,7 @@ def test_complete_evidence_hands_a_collect_class_to_a_person_with_no_resolution_
         initial = await investigate_case("c", db, FINANCE)
         waiting = await db.get(Case, "c")
         assert waiting.status == "Open" and waiting.investigation_status == "Awaiting Evidence"
-        assert initial.disposition_type == "Request Evidence"
+        assert initial.disposition_type == "Awaiting Source Data"
 
         await synchronize_missing_source_records(db)
         assert await resume_waiting_cases(db, "2026-10-01", {"S1"}) == 1
@@ -298,7 +231,7 @@ def test_expired_refund_evidence_sla_flags_analyst_follow_up_and_late_evidence_r
     async def scenario(db):
         await seed(db)
         initial = await investigate_case("c", db, FINANCE)
-        assert initial.disposition_type == "Request Evidence"
+        assert initial.disposition_type == "Awaiting Source Data"
         case = await db.get(Case, "c")
         case.sla_due_at = utcnow() - timedelta(minutes=1)
         await db.commit()
@@ -340,7 +273,7 @@ def test_synchronized_refund_records_reinvestigate_then_keep_human_approval():
     async def scenario(db):
         await seed(db)
         initial = await investigate_case("c", db, FINANCE)
-        assert initial.disposition_type == "Request Evidence"
+        assert initial.disposition_type == "Awaiting Source Data"
 
         await synchronize_missing_source_records(db)
         assert await resume_waiting_cases(db, "2026-10-01", {"S1"}) == 1
@@ -394,14 +327,15 @@ def test_unrelated_refund_and_bank_records_do_not_satisfy_evidence_requirements(
         assert case.evidence_completeness == 33
         assert case.status == "Open" and case.investigation_status == "Awaiting Evidence"
         assert (recommendation.disposition_type, recommendation.action_class) == (
-            "Request Evidence",
-            "Evidence Retrieval",
+            "Awaiting Source Data",
+            "Source Sync Recheck",
         )
         finding = (await db.execute(select(Finding))).scalar_one()
         assert (finding.finding_type, finding.confidence) == ("Evidence Gap", "Low")
         with pytest.raises(HTTPException) as refused:
             await create_decision(approval(recommendation.id), db, FINANCE)
-        assert refused.value.status_code == 422
+        assert refused.value.status_code == 409
+        assert "source data must be synchronized" in refused.value.detail.lower()
         assert (await db.execute(select(Workflow))).scalars().all() == []
 
     run(scenario)

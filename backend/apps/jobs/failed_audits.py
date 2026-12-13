@@ -3,6 +3,7 @@
 from datetime import datetime
 
 from fastapi import HTTPException
+from integrations.ontology import ontology_integration
 from model_base import utcnow
 from sqlalchemy import and_, exists, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,7 +29,13 @@ def _not_superseded():
     )
 
 
-def view(job: AuditJob) -> dict:
+def audit_retry_blocker(kind: str) -> str | None:
+    if kind != "audit" or ontology_integration.integration.status().get("ready"):
+        return None
+    return "No approved Sales Audit rule release is loaded. Restore approved rules before retrying this audit."
+
+
+def view(job: AuditJob, *, retry_blocker: str | None = None) -> dict:
     return {
         "id": job.id,
         "kind": job.kind,
@@ -37,6 +44,7 @@ def view(job: AuditJob) -> dict:
         "attempts": job.attempts,
         "error": job.last_error,
         "failed_at": job.finished_at,
+        "retry_blocker": retry_blocker,
     }
 
 
@@ -51,7 +59,9 @@ async def failed_jobs(db: AsyncSession, user: dict, limit: int = LIST_LIMIT) -> 
         .order_by(AuditJob.business_date, AuditJob.store_id, AuditJob.kind)
         .limit(limit)
     )
-    return [view(job) for job in rows.scalars()]
+    jobs = list(rows.scalars())
+    audit_blocker = audit_retry_blocker("audit") if any(job.kind == "audit" for job in jobs) else None
+    return [view(job, retry_blocker=audit_blocker if job.kind == "audit" else None) for job in jobs]
 
 
 async def failed_store_days(
@@ -91,6 +101,9 @@ async def retry_failed_job(
     )
     if job.status != FAILED:
         raise HTTPException(status_code=409, detail="Only a failed audit job can be retried")
+    retry_blocker = audit_retry_blocker(job.kind)
+    if retry_blocker:
+        raise HTTPException(status_code=409, detail=retry_blocker)
     active = await db.scalar(
         select(AuditJob.id)
         .where(

@@ -1075,7 +1075,7 @@ def test_split_tender_return_reconciles_only_its_card_portion(refund_amount, exp
                         assert case.evidence_completeness == 33
                         assert case.status == "Open"
                         assert case.investigation_status == "Awaiting Evidence"
-                        assert recommendation.disposition_type == "Request Evidence"
+                        assert recommendation.disposition_type == "Awaiting Source Data"
         finally:
             await engine.dispose()
 

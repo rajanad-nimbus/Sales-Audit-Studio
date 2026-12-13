@@ -50,6 +50,7 @@ def run_with_db(scenario):
 def test_sequence_gap_dispositions_require_a_reason_and_are_audited_and_reversible():
     async def scenario(db):
         db.add(StoreDay(id="d", store_id="S1", business_date=DAY))
+        db.add(StoreDay(id="empty-sequence-day", store_id="S2", business_date=DAY))
         await db.flush()
         await ingest(db, "POS", "d1", [sale(1), sale(3)])
         await db.commit()
@@ -87,6 +88,9 @@ def test_sequence_gap_dispositions_require_a_reason_and_are_audited_and_reversib
                 path, json={"decision": "restore", "reason": "POS confirmed gap is real"}
             )
             listed_again = await client.get(f"/api/store-days/S1/{DAY}/sequence-gaps")
+            await ingest(db, "POS", "d2", [sale(2)])
+            filled = await client.get(f"/api/store-days/S1/{DAY}/sequence-gaps")
+            no_source_records = await client.get(f"/api/store-days/S2/{DAY}/sequence-gaps")
             events = (
                 (
                     await db.execute(
@@ -105,6 +109,15 @@ def test_sequence_gap_dispositions_require_a_reason_and_are_audited_and_reversib
 
         assert missing_reason.status_code == 422
         assert dismissed.status_code == 200
+        assert listed.json()["summary"] == {
+            "active_gaps": 0,
+            "dismissed_gaps": 1,
+            "total_gaps": 1,
+            "observed_registers": 1,
+            "observed_numbers": 2,
+            "checked_registers": 1,
+            "uncheckable_registers": 0,
+        }
         assert listed.json()["registers"] == [
             {
                 "register_id": "R1",
@@ -123,6 +136,33 @@ def test_sequence_gap_dispositions_require_a_reason_and_are_audited_and_reversib
         assert duplicate_dismissal.status_code == 409
         assert forbidden_restore.status_code == 403
         assert restored.status_code == 200
+        assert listed_again.json()["summary"] == {
+            "active_gaps": 1,
+            "dismissed_gaps": 0,
+            "total_gaps": 1,
+            "observed_registers": 1,
+            "observed_numbers": 2,
+            "checked_registers": 1,
+            "uncheckable_registers": 0,
+        }
+        assert filled.json()["summary"] == {
+            "active_gaps": 0,
+            "dismissed_gaps": 0,
+            "total_gaps": 0,
+            "observed_registers": 1,
+            "observed_numbers": 3,
+            "checked_registers": 1,
+            "uncheckable_registers": 0,
+        }
+        assert no_source_records.json()["summary"] == {
+            "active_gaps": 0,
+            "dismissed_gaps": 0,
+            "total_gaps": 0,
+            "observed_registers": 0,
+            "observed_numbers": 0,
+            "checked_registers": 0,
+            "uncheckable_registers": 0,
+        }
         assert listed_again.json()["registers"][0]["missing"] == [2]
         assert [event.event_type for event in events] == [
             "REGISTER_SEQUENCE_GAP_DISMISSED",

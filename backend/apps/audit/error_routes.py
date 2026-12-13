@@ -24,6 +24,7 @@ from apps.audit.models import AuditEvent
 from apps.audit.patterns import error_patterns
 from apps.cases.models import Case
 from apps.cases.models import Exception as ExceptionRow
+from apps.cases.source_data_wait import case_has_source_data_wait
 from apps.csv_export import csv_row
 from apps.database_errors import violates_unique_constraint
 from apps.exports.models import ExportDestination
@@ -410,6 +411,14 @@ async def override_exception_record(
     if case is None:
         raise HTTPException(status_code=404, detail="Case not found")
     scope.require_store(user, case.store_id)
+    if await case_has_source_data_wait(db, case.id):
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Source data must be synchronized and the case rechecked before an exception "
+                "override can be requested or approved."
+            ),
+        )
     if case.status == "Closed" and not approve:
         raise HTTPException(
             status_code=409, detail="Closed cases require a follow-up case for overrides"

@@ -172,6 +172,8 @@ def test_each_degraded_condition_flips_the_status_and_clearing_it_restores_it():
     assert health.degraded_reasons(figures(running=2, workers_alive=0)) == ["audit_workers_silent"]
     assert health.degraded_reasons(figures(running=2, workers_alive=1)) == []
     assert health.degraded_reasons(figures(running=0, workers_alive=0)) == []
+    assert health.degraded_reasons(figures(queue_by_kind={"audit": 3})) == ["audit_workers_missing"]
+    assert health.degraded_reasons(figures(queue_by_kind={"audit": 3}, workers_alive=1)) == []
     assert health.degraded_reasons(figures(failed=1)) == ["audit_jobs_failed"]
     assert health.degraded_reasons(figures(oldest_pending_seconds=4000, running=1, failed=2)) == [
         "audit_queue_stalled",
@@ -225,3 +227,17 @@ def test_the_system_health_checks_flip_with_the_pipeline_and_clear_with_it():
         "Failed audit jobs": "critical",
     }
     assert set(good.values()) == {"ok"}
+
+
+def test_waiting_jobs_without_any_worker_make_the_worker_check_warn():
+    from apps.diagnostics.health import audit_job_checks
+
+    async def go(db):
+        db.add(job("p1", enqueued_at=NOW - minutes(5)))
+        await db.commit()
+        return {c["name"]: c for c in await audit_job_checks(db, NOW)}
+
+    checks = scenario(go)
+
+    assert checks["Audit workers"]["status"] == "warning"
+    assert checks["Audit workers"]["detail"] == "1 waiting job(s) have no active audit worker"

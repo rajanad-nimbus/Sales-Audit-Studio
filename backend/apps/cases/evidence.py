@@ -17,12 +17,10 @@ from apps.cases.models import (
     EvidenceConflict,
     EvidenceRequest,
     EvidenceSnapshot,
-    Recommendation,
 )
 from apps.cases.schemas import (
     CaseNoteCreate,
     EvidenceConflictResolve,
-    EvidenceOverride,
 )
 from apps.cases.service import locked_scoped_case
 from apps.security import scope
@@ -532,8 +530,65 @@ def specialist_activity(event: AuditEvent) -> dict | None:
     }
 
 
+def timeline_agent_run_ids(events: list[AuditEvent]) -> dict[str, str | None]:
+    """Correlate legacy agent events with their lead run without changing audit history."""
+    ordered = sorted(events, key=lambda event: event.seq or 0)
+
+    def explicit_id(event: AuditEvent) -> str | None:
+        state = event.after_state if isinstance(event.after_state, dict) else {}
+        value = state.get("agent_run_id")
+        return value if isinstance(value, str) and value else None
+
+    run_ids: dict[str, str | None] = {}
+    for index, event in enumerate(ordered):
+        run_id = explicit_id(event)
+        if event.event_type == "AGENT_RUN":
+            run_ids[event.id] = run_id or event.id
+            continue
+        if run_id or event.event_type not in {
+            "SPECIALIST_ROUTING_PLAN",
+            "SPECIALIST_AGENT_RUN",
+            "AGENT_EVIDENCE_FALLBACK",
+        }:
+            run_ids[event.id] = run_id
+            continue
+        if event.event_type == "AGENT_EVIDENCE_FALLBACK":
+            for previous in reversed(ordered[:index]):
+                if previous.event_type in {"SPECIALIST_ROUTING_PLAN", "INVESTIGATION_COMPLETED"}:
+                    break
+                if previous.event_type == "AGENT_RUN":
+                    run_id = explicit_id(previous) or previous.id
+                    break
+        else:
+            for following in ordered[index + 1 :]:
+                if following.event_type in {"SPECIALIST_ROUTING_PLAN", "INVESTIGATION_COMPLETED"}:
+                    break
+                if following.event_type == "AGENT_RUN":
+                    run_id = explicit_id(following) or following.id
+                    break
+        run_ids[event.id] = run_id
+    return run_ids
+
+
 def case_action_detail(event: AuditEvent) -> dict | None:
-    """Expose a small, safe explanation for deterministic agent actions."""
+    """Expose small, safe details for agent and human case actions."""
+    if event.event_type == "CASE_UPDATED":
+        before = event.before_state if isinstance(event.before_state, dict) else {}
+        after = event.after_state if isinstance(event.after_state, dict) else {}
+        previous_owner = before.get("assigned_to")
+        new_owner = after.get("assigned_to")
+        if (
+            "assigned_to" in before
+            and "assigned_to" in after
+            and (previous_owner is None or isinstance(previous_owner, str))
+            and (new_owner is None or isinstance(new_owner, str))
+            and previous_owner != new_owner
+        ):
+            return {
+                "kind": "assignment_change",
+                "previous_owner": previous_owner,
+                "new_owner": new_owner,
+            }
     if event.event_type != "DUPLICATE_SALE_EXCLUDED":
         return None
     state = event.after_state if isinstance(event.after_state, dict) else {}
@@ -782,6 +837,7 @@ async def case_timeline(
         query = query.where(AuditEvent.seq < before_seq)
     rows = (await db.execute(query.limit(limit + 1))).scalars().all()
     has_more = len(rows) > limit
+    agent_run_ids = timeline_agent_run_ids(rows)
     rows = rows[:limit]
     if response is not None:
         response.headers["X-Has-More"] = str(has_more).lower()
@@ -795,7 +851,7 @@ async def case_timeline(
                 else None
             ),
             "agent_run_id": (
-                row.after_state.get("agent_run_id") if isinstance(row.after_state, dict) else None
+                agent_run_ids.get(row.id)
             ),
             "event_type": row.event_type,
             "actor": row.actor,
@@ -903,116 +959,6 @@ async def add_case_note(
     )
     await db.commit()
     return {"id": note.id, "author": note.author, "body": note.body, "created_at": note.created_at}
-
-
-async def apply_evidence_override(db, case, req, actor):
-    req.status, req.override_approved_by, req.override_approved_at = "Overridden", actor, utcnow()
-    case.status, case.investigation_status = "Closed", "Evidence Overridden"
-    for old in (
-        (
-            await db.execute(
-                select(Recommendation).where(
-                    Recommendation.case_id == case.id, Recommendation.status == "Proposed"
-                )
-            )
-        )
-        .scalars()
-        .all()
-    ):
-        old.status = "Superseded"
-    nimbus.audit(
-        db,
-        "EVIDENCE_OVERRIDE_APPROVED",
-        case.id,
-        "EvidenceRequest",
-        req.id,
-        f"Evidence gap overridden by {actor}: {req.override_reason}",
-        actor=actor,
-        after={"financial_impact": str(req.override_financial_impact)},
-    )
-
-
-@router.post("/api/cases/{case_id}/evidence-requests/{request_id}/override")
-async def override_evidence_request(
-    case_id: str,
-    request_id: str,
-    body: EvidenceOverride,
-    db: AsyncSession = Depends(get_db),
-    user: dict = Depends(require_role("finance")),
-):
-    case = await locked_scoped_case(db, case_id, user)
-    req = (
-        await db.execute(
-            select(EvidenceRequest).where(
-                EvidenceRequest.id == request_id, EvidenceRequest.case_id == case_id
-            )
-        )
-    ).scalar_one_or_none()
-    if not req or not case or req.status not in ("Open", "Rejected"):
-        raise HTTPException(status_code=409, detail="Open or rejected evidence request not found")
-    if case.status in {"Resolving", "Pending Validation", "Closed"}:
-        raise HTTPException(
-            status_code=409, detail=f"Evidence override is not allowed while case is {case.status}"
-        )
-    if not body.rationale.strip() or body.financial_impact < 0:
-        raise HTTPException(
-            status_code=422, detail="A rationale and non-negative financial impact are required"
-        )
-    actor = user["user"] or "ontology.user"
-    (
-        req.override_reason,
-        req.override_financial_impact,
-        req.override_requested_by,
-        req.override_requested_at,
-    ) = body.rationale.strip(), body.financial_impact, actor, utcnow()
-    limits = nimbus.policy_limits()
-    if body.financial_impact > limits.autonomy_limit or (
-        body.financial_impact > 0 and case.currency != limits.limit_currency
-    ):
-        req.status = "Override Pending"
-        nimbus.audit(
-            db,
-            "EVIDENCE_OVERRIDE_REQUESTED",
-            case_id,
-            "EvidenceRequest",
-            req.id,
-            "Evidence override awaiting second Finance approver",
-            actor=actor,
-        )
-        await db.commit()
-        return {"id": req.id, "status": req.status, "requires_second_approver": True}
-    await apply_evidence_override(db, case, req, actor)
-    await db.commit()
-    return {"id": req.id, "status": req.status, "requires_second_approver": False}
-
-
-@router.post("/api/cases/{case_id}/evidence-requests/{request_id}/override/approve")
-async def approve_evidence_override(
-    case_id: str,
-    request_id: str,
-    db: AsyncSession = Depends(get_db),
-    user: dict = Depends(require_role("finance")),
-):
-    case = await locked_scoped_case(db, case_id, user)
-    req = (
-        await db.execute(
-            select(EvidenceRequest).where(
-                EvidenceRequest.id == request_id, EvidenceRequest.case_id == case_id
-            )
-        )
-    ).scalar_one_or_none()
-    actor = user["user"] or "ontology.user"
-    if not req or not case or req.status != "Override Pending":
-        raise HTTPException(status_code=409, detail="Pending evidence override not found")
-    if case.status in {"Resolving", "Pending Validation", "Closed"}:
-        raise HTTPException(
-            status_code=409, detail=f"Evidence override is not allowed while case is {case.status}"
-        )
-    if req.override_requested_by == actor:
-        raise HTTPException(status_code=403, detail="A different Finance approver is required")
-    await apply_evidence_override(db, case, req, actor)
-    await db.commit()
-    return {"id": req.id, "status": req.status}
 
 
 from apps.cases.lineage_routes import case_reconciliation as case_reconciliation

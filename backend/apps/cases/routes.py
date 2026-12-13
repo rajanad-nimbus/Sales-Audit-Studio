@@ -5,13 +5,10 @@ from fastapi import APIRouter
 from apps.cases.corrected_detail_review import router as corrected_detail_review_router
 from apps.cases.evidence import (
     add_case_note,
-    apply_evidence_override,
-    approve_evidence_override,
     case_collaboration,
     case_evidence,
     case_reconciliation,
     case_timeline,
-    override_evidence_request,
 )
 from apps.cases.evidence import (
     router as evidence_router,
@@ -73,8 +70,6 @@ router.include_router(workflows_router)
 
 __all__ = [
     "add_case_note",
-    "approve_evidence_override",
-    "apply_evidence_override",
     "case_collaboration",
     "case_evidence",
     "case_reconciliation",
@@ -100,7 +95,6 @@ __all__ = [
     "list_validations",
     "list_workflows",
     "locked_scoped_case",
-    "override_evidence_request",
     "review_case_amounts",
     "router",
     "run_validation",

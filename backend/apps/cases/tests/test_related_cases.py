@@ -98,7 +98,7 @@ def test_related_cases_show_separate_findings_for_the_same_transaction():
                 await db.flush()
 
                 result = await related_cases(
-                    "missing-tender", db, {"user": "auditor", "role": "auditor"}
+                    "missing-tender", db, {"user": "sales.auditor", "role": "analyst"}
                 )
 
                 assert result == {
@@ -160,12 +160,12 @@ def test_related_cases_page_by_stable_case_number_and_id_cursor():
                 await db.flush()
 
                 first = await related_cases(
-                    "case-0", db, {"user": "auditor", "role": "auditor"}, limit=1
+                    "case-0", db, {"user": "sales.auditor", "role": "analyst"}, limit=1
                 )
                 second = await related_cases(
                     "case-0",
                     db,
-                    {"user": "auditor", "role": "auditor"},
+                    {"user": "sales.auditor", "role": "analyst"},
                     limit=1,
                     cursor_case_number=first["next_cursor"]["case_number"],
                     cursor_case_id=first["next_cursor"]["case_id"],
@@ -173,7 +173,7 @@ def test_related_cases_page_by_stable_case_number_and_id_cursor():
                 final = await related_cases(
                     "case-0",
                     db,
-                    {"user": "auditor", "role": "auditor"},
+                    {"user": "sales.auditor", "role": "analyst"},
                     limit=1,
                     cursor_case_number=second["next_cursor"]["case_number"],
                     cursor_case_id=second["next_cursor"]["case_id"],
@@ -214,7 +214,7 @@ def test_related_cases_do_not_invent_links_for_legacy_or_same_day_cases():
                 await db.flush()
 
                 result = await related_cases(
-                    "legacy", db, {"user": "auditor", "role": "auditor"}
+                    "legacy", db, {"user": "sales.auditor", "role": "analyst"}
                 )
 
                 assert result == {

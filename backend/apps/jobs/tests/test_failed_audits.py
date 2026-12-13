@@ -96,7 +96,11 @@ def test_a_store_scoped_user_sees_only_their_stores():
     assert scenario(go) == ["j2"]
 
 
-def test_retry_resets_attempts_and_puts_the_job_ahead_of_ordinary_ones():
+def test_retry_resets_attempts_and_puts_the_job_ahead_of_ordinary_ones(monkeypatch):
+    from integrations.ontology.ontology_integration import integration
+
+    monkeypatch.setattr(integration, "status", lambda: {"ready": True})
+
     async def go(db):
         db.add(job("j1", "S1", last_error="Audit job failed (RuntimeError)"))
         await db.commit()
@@ -118,6 +122,75 @@ def test_retry_resets_attempts_and_puts_the_job_ahead_of_ordinary_ones():
     assert job_id == "j1"
     assert state[:4] == (PENDING, 0, PERSON_WAITING, None)
     assert state[4].replace(tzinfo=UTC) == NOW
+
+
+def test_retry_route_shows_policy_blocker_and_leaves_audit_job_failed(monkeypatch):
+    import httpx
+    from apps.jobs.routes import router
+    from apps.security import authentication as auth
+    from database import get_db
+    from fastapi import FastAPI
+    from integrations.ontology.ontology_integration import integration
+
+    monkeypatch.setattr(integration, "status", lambda: {"ready": False})
+
+    async def run():
+        engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool)
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+            sessions = async_sessionmaker(engine, expire_on_commit=False)
+            async with sessions() as db:
+                db.add(job("j1", "S1", last_error="Audit job failed (AuditRulesUnavailable)"))
+                await db.commit()
+
+            app = FastAPI()
+            app.include_router(router)
+
+            async def identity():
+                return {"user": "it@example.test", "role": "it"}
+
+            async def database():
+                async with sessions() as db:
+                    yield db
+
+            app.dependency_overrides[auth.current_user] = identity
+            app.dependency_overrides[get_db] = database
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://test"
+            ) as client:
+                listed = await client.get("/api/audit-jobs/failed")
+                retried = await client.post("/api/audit-jobs/j1/retry")
+
+            async with sessions() as db:
+                status = (await db.get(AuditJob, "j1")).status
+            return listed, retried, status
+        finally:
+            await engine.dispose()
+
+    listed, retried, status = asyncio.run(run())
+
+    assert listed.status_code == 200
+    assert listed.json()["items"][0]["retry_blocker"] == (
+        "No approved Sales Audit rule release is loaded. Restore approved rules before retrying this audit."
+    )
+    assert retried.status_code == 409
+    assert "Restore approved rules before retrying" in retried.json()["detail"]
+    assert status == FAILED
+
+
+def test_non_audit_jobs_can_retry_without_sales_audit_rules(monkeypatch):
+    from integrations.ontology.ontology_integration import integration
+
+    monkeypatch.setattr(integration, "status", lambda: {"ready": False})
+
+    async def go(db):
+        db.add(job("j1", "S1", kind="settle"))
+        await db.commit()
+        retried = await failed_audits.retry_failed_job(db, "j1", FINANCE, now=NOW)
+        return retried["id"]
+
+    assert scenario(go) == "j1"
 
 
 def test_retry_refuses_a_job_that_is_not_failed_and_one_whose_day_is_already_queued():
@@ -173,9 +246,12 @@ def test_a_store_day_shows_its_audit_failed_until_a_job_succeeds():
     assert set(after) == {("S2", "2026-10-01")}
 
 
-def test_a_failed_audit_shows_on_the_store_days_readiness_until_a_job_succeeds():
+def test_a_failed_audit_shows_on_the_store_days_readiness_until_a_job_succeeds(monkeypatch):
     from apps.store_days.readiness import readiness
+    from integrations.ontology.ontology_integration import integration
     from models import StoreDay
+
+    monkeypatch.setattr(integration, "status", lambda: {"ready": True})
 
     async def go(db):
         day = StoreDay(id="d1", store_id="S1", business_date="2026-10-01", status="Closed")
@@ -190,16 +266,44 @@ def test_a_failed_audit_shows_on_the_store_days_readiness_until_a_job_succeeds()
     failed, recovered = scenario(go)
 
     assert (failed["audit_status"], failed["audit_failed"]) == ("Audit Failed", True)
-    assert "Audit job failed (RuntimeError)" in failed["detail"]
+    assert failed["detail"] == "Audit job failed (RuntimeError)"
     assert (recovered["audit_failed"], recovered["audit_status"]) == (False, "Unaudited")
 
 
-def test_only_finance_and_it_reach_the_queue_and_it_has_no_skip():
+def test_store_day_readiness_exposes_when_retotal_is_blocked_by_missing_rules(monkeypatch):
+    from apps.store_days.readiness import readiness
+    from integrations.ontology.ontology_integration import integration
+    from models import StoreDay
+
+    monkeypatch.setattr(integration, "status", lambda: {"ready": False})
+
+    async def go(db):
+        day = StoreDay(id="d1", store_id="S1", business_date="2026-10-01", status="Open")
+        db.add_all(
+            [day, job("f1", "S1", last_error="Audit job failed (AuditRulesUnavailable)")]
+        )
+        await db.commit()
+        return (await readiness(db, [day]))["d1"]["audit"]
+
+    audit = scenario(go)
+
+    expected = (
+        "No approved Sales Audit rule release is loaded. Restore approved rules before retrying this audit."
+    )
+    assert audit["retotal_blocker"] == expected
+    assert audit["audit_status"] == "Audit Failed"
+    assert audit["detail"] == expected
+
+
+def test_only_finance_and_it_reach_the_queue_and_it_has_no_skip(monkeypatch):
     import httpx
     from apps.jobs.routes import router
     from apps.security import authentication as auth
     from database import get_db
     from fastapi import FastAPI
+    from integrations.ontology.ontology_integration import integration
+
+    monkeypatch.setattr(integration, "status", lambda: {"ready": True})
 
     async def go(db_factory):
         app = FastAPI()

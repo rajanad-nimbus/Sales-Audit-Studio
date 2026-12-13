@@ -318,11 +318,42 @@ def test_approval_does_not_bypass_the_evidence_gate_when_evidence_is_incomplete(
                 USER,
             )
         assert refused.value.status_code == 422
-        assert refused.value.detail == "Policy: required evidence incomplete"
+        assert refused.value.detail == "Policy: matching source data is incomplete"
         decisions = (
             await db.execute(select(HumanDecision).where(HumanDecision.case_id == "c1"))
         ).scalars().all()
         assert decisions == []
+
+    run_with_db(scenario)
+
+
+def test_approval_cannot_override_a_source_sync_recommendation_when_case_status_is_stale():
+    async def scenario(db):
+        case = await db.get(Case, "c1")
+        case.investigation_status = "Ready for Decision"
+        case.evidence_completeness = 100
+        recommendation = await db.get(Recommendation, "r1")
+        recommendation.disposition_type = "Awaiting Source Data"
+        recommendation.action_class = "Source Sync Recheck"
+        await db.commit()
+
+        with pytest.raises(HTTPException) as refused:
+            await create_decision(
+                HumanDecisionCreate(
+                    case_id="c1",
+                    recommendation_id="r1",
+                    decision_type="Finance",
+                    decision="Approved",
+                    rationale="Source data must be synchronized before this recommendation can proceed.",
+                ),
+                db,
+                USER,
+            )
+        assert refused.value.status_code == 409
+        assert "source data" in refused.value.detail.lower()
+        assert recommendation.status == "Proposed"
+        assert case.status == "In Review"
+        assert not (await db.execute(select(HumanDecision))).scalars().all()
 
     run_with_db(scenario)
 

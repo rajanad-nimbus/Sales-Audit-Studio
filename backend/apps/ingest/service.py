@@ -600,10 +600,7 @@ def return_candidate_query(reference_keys: set[tuple[str, str]], window: tuple[s
     conditions = [
         and_(
             CanonicalTransaction.store_id == store_id,
-            or_(
-                SourceRecord.source_record_id == reference,
-                CanonicalTransaction.payment_reference == reference,
-            ),
+            source_reference_condition(reference),
         )
         for store_id, reference in reference_keys
     ]
@@ -623,6 +620,19 @@ def return_candidate_query(reference_keys: set[tuple[str, str]], window: tuple[s
     )
 
 
+def source_reference_condition(reference: str):
+    """Match exact source references and RTLOG's stable split/qualification suffixes."""
+    conditions = [
+        SourceRecord.source_record_id == reference,
+        CanonicalTransaction.payment_reference == reference,
+    ]
+    if reference.startswith("RTLOG-"):
+        conditions.append(
+            SourceRecord.source_record_id.startswith(reference + "-", autoescape=True)
+        )
+    return or_(*conditions)
+
+
 def cross_store_return_candidate_query(
     keys: set[tuple[str, str, str]], window: tuple[str, str]
 ):
@@ -631,10 +641,7 @@ def cross_store_return_candidate_query(
         and_(
             CanonicalTransaction.store_id != store_id,
             SourceRecord.source_system == source_system,
-            or_(
-                SourceRecord.source_record_id == reference,
-                CanonicalTransaction.payment_reference == reference,
-            ),
+            source_reference_condition(reference),
         )
         for store_id, reference, source_system in keys
     ]
@@ -649,6 +656,26 @@ def cross_store_return_candidate_query(
         .order_by(CanonicalTransaction.event_timestamp, CanonicalTransaction.id)
         .execution_options(yield_per=500)
     )
+
+
+def rtlog_reference_alias(source_record_id: str | None) -> str | None:
+    """Return the base POS transaction reference from a qualified or split RTLOG identity."""
+    if not source_record_id or not source_record_id.startswith("RTLOG-"):
+        return None
+    identity = source_record_id
+    split_side = identity.endswith(("-R", "-S"))
+    if identity.endswith(("-R", "-S")):
+        identity = identity[:-2]
+    base, marker, digest = identity.rpartition("-P")
+    if (
+        marker
+        and len(digest) == 16
+        and all(character in "0123456789abcdef" for character in digest)
+    ):
+        return base
+    if split_side and source_record_id.endswith("-S"):
+        return identity
+    return None
 
 
 async def link_return_page(
@@ -667,27 +694,56 @@ async def link_return_page(
             remaining += 1
     if not returns_by_reference:
         return 0
-    window = return_link_window(
-        transaction.business_date for returns in returns_by_reference.values() for transaction in returns
-    )
+    window = return_link_window(transaction.business_date for returns in returns_by_reference.values() for transaction in returns)
     candidates = await db.stream(return_candidate_query(set(returns_by_reference), window))
     linked = 0
+    qualified_keys = {key for key in returns_by_reference if key[1].startswith("RTLOG-")}
+    exact_sales: dict[tuple[str, str], dict[str, CanonicalTransaction]] = defaultdict(dict)
+    qualified_sales: dict[tuple[str, str], dict[str, CanonicalTransaction]] = defaultdict(dict)
     try:
         async for sale, source_record_id in candidates:
             references = {source_record_id, sale.payment_reference} - {None, ""}
             for reference in references:
-                matching_returns = returns_by_reference.get((sale.store_id, reference), ())
-                for return_transaction in matching_returns:
-                    if return_transaction.original_transaction_id is None:
-                        return_transaction.original_transaction_id = sale.id
-                        linked += 1
-                        remaining -= 1
-                if remaining == 0:
-                    break
-            if remaining == 0:
+                key = (sale.store_id, reference)
+                if key in returns_by_reference:
+                    if key in qualified_keys:
+                        exact_sales[key].setdefault(sale.id, sale)
+                    else:
+                        for return_transaction in returns_by_reference[key]:
+                            if return_transaction.original_transaction_id is None:
+                                return_transaction.original_transaction_id = sale.id
+                                linked += 1
+                                remaining -= 1
+            alias = rtlog_reference_alias(source_record_id)
+            if alias:
+                key = (sale.store_id, alias)
+                if key in qualified_keys:
+                    qualified_sales[key].setdefault(sale.id, sale)
+            if remaining == 0 and not qualified_keys:
                 break
     finally:
         await candidates.close()
+    for key in qualified_keys:
+        matching_returns = returns_by_reference[key]
+        qualified = qualified_sales.get(key, {})
+        exact = exact_sales.get(key, {})
+        if qualified:
+            matches = {**exact, **qualified}
+            if len(matches) != 1:
+                continue
+            sale = next(iter(matches.values()))
+        elif exact:
+            # Preserve the established earliest-match behavior for exact source/payment references.
+            sale = next(iter(exact.values()))
+        else:
+            continue
+        for return_transaction in matching_returns:
+            if return_transaction.original_transaction_id is None:
+                return_transaction.original_transaction_id = sale.id
+                linked += 1
+                remaining -= 1
+        if remaining == 0:
+            break
     if allow_cross_store and remaining:
         linked += await link_unambiguous_cross_store_returns(db, returns_by_reference)
     return linked
@@ -737,6 +793,7 @@ async def link_unambiguous_cross_store_returns(db, returns_by_reference) -> int:
                     and (
                         sale_source_id == reference
                         or sale.payment_reference == reference
+                        or rtlog_reference_alias(sale_source_id) == reference
                     )
                 ):
                     sales_by_key[key][sale.id] = sale

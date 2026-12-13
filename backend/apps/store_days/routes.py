@@ -25,7 +25,7 @@ from apps.ingest import reconciliation
 from apps.ingest.audit_rules import first_failing_stop_rule_key
 from apps.ingest.manifests import iter_manifests, validate_business_date
 from apps.ingest.models import RegisterEvent, SourceRecord
-from apps.ingest.sequence import find_gaps
+from apps.ingest.sequence import find_gaps, find_sequences, missing_numbers
 from apps.ingest.shopify.day_totals import RECORD_PREFIX as SHOPIFY_DAY_TOTAL_PREFIX
 from apps.search import contains_literal
 from apps.security import scope
@@ -1278,9 +1278,14 @@ async def store_day_sequence_gaps(
     """Return a bounded page of missing transaction numbers for one store day."""
     scope.require_store(user, store_id)
     day = await get_day(db, store_id, business_date)
-    gaps = (await find_gaps(db, business_date, store_id=store_id)).get(
+    observed_sequences = (await find_sequences(db, business_date, store_id=store_id)).get(
         (store_id, business_date), {}
     )
+    gaps = {
+        register: missing
+        for register, numbers in observed_sequences.items()
+        if (missing := missing_numbers(numbers))
+    }
     decisions = (
         (
             await db.execute(
@@ -1348,6 +1353,15 @@ async def store_day_sequence_gaps(
     return {
         "store_id": store_id,
         "business_date": business_date,
+        "summary": {
+            "active_gaps": sum(active_counts.values()),
+            "dismissed_gaps": total - sum(active_counts.values()),
+            "total_gaps": total,
+            "observed_registers": len(observed_sequences),
+            "observed_numbers": sum(len(numbers) for numbers in observed_sequences.values()),
+            "checked_registers": sum(len(numbers) >= 2 for numbers in observed_sequences.values()),
+            "uncheckable_registers": sum(len(numbers) < 2 for numbers in observed_sequences.values()),
+        },
         "registers": [registers[key] for key in sorted(registers)],
         "pagination": {"page": page, "page_size": page_size, "total": total, "pages": pages},
     }
