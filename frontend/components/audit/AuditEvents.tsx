@@ -124,22 +124,6 @@ export function AuditEventsView({ embedded = false }: { embedded?: boolean } = {
       `${url.pathname}${search ? `?${search}` : ''}${url.hash}`
     );
   }, [f, page]);
-  const download = async (format: 'csv' | 'json') => {
-    try {
-      const { data } = await api.get(`/api/audit/export?${params({ format })}`, {
-        responseType: 'blob',
-      });
-      const a = document.createElement('a');
-      const url = URL.createObjectURL(data);
-      a.href = url;
-      a.download = `audit-trail.${format}`;
-      a.click();
-      URL.revokeObjectURL(url);
-      toast(`Exported audit-trail.${format} (filters applied).`, 'success');
-    } catch {
-      toast('Export failed.', 'error');
-    }
-  };
   const iso = (d: Date) => d.toISOString().slice(0, 10);
   const preset = (days: number | null) =>
     set(
@@ -163,31 +147,11 @@ export function AuditEventsView({ embedded = false }: { embedded?: boolean } = {
     <div className="page-container">
       {embedded ? (
         <SummaryIntro
-          actions={
-            <>
-              <Button size="sm" onClick={() => download('csv')}>
-                Export filtered CSV
-              </Button>
-              <Button size="sm" onClick={() => download('json')}>
-                Export filtered JSON
-              </Button>
-            </>
-          }
         />
       ) : (
         <PageHeader
           title="Audit Trail"
           subtitle="Append-only. Each event is chained to the one before it."
-          actions={
-            <>
-              <Button size="sm" onClick={() => download('csv')}>
-                Export filtered CSV
-              </Button>
-              <Button size="sm" onClick={() => download('json')}>
-                Export filtered JSON
-              </Button>
-            </>
-          }
         />
       )}
       {error && (
@@ -319,19 +283,16 @@ export function AuditEventsView({ embedded = false }: { embedded?: boolean } = {
             {
               key: 'seq',
               header: '#',
-              csvValue: (e) => e.seq,
               render: (e) => <span className="text-sm">{e.seq}</span>,
             },
             {
               key: 'time',
               header: 'Time',
-              csvValue: (e) => e.created_at,
               render: (e) => <span className="text-sm nowrap">{formatDateTime(e.created_at)}</span>,
             },
             {
               key: 'event',
               header: 'Event',
-              csvValue: (e) => humanizeKey(e.event_type),
               render: (e) => (
                 <span
                   className={`badge badge-sm ${/FAIL|ERROR|REJECT|BREACH|QUARANTIN/i.test(e.event_type) ? 'badge-error' : /APPROV|CLOSED|COMPLETE|VALIDAT|RESOLV/i.test(e.event_type) ? 'badge-success' : /CREATED|RAISED|RECEIVED|EXPORT/i.test(e.event_type) ? 'badge-info' : 'badge-secondary'}`}
@@ -343,31 +304,21 @@ export function AuditEventsView({ embedded = false }: { embedded?: boolean } = {
             {
               key: 'actor',
               header: 'Actor',
-              csvValue: (e) => actorLabel(e.actor),
               render: (e) => <span title={e.actor}>{actorLabel(e.actor)}</span>,
             },
             {
               key: 'what',
               header: 'What happened',
-              csvValue: (e) => e.description,
               render: (e) => e.description,
             },
             {
               key: 'case',
               header: 'Case',
               stopRowClick: true,
-              csvValue: (e) => e.case_id ?? '',
               render: (e) => (e.case_id ? <CaseLink id={e.case_id}>Open</CaseLink> : '-'),
-            },
-            {
-              key: 'hash',
-              header: 'Hash',
-              csvValue: (e) => e.hash?.slice(0, 8) ?? '',
-              render: (e) => <code>{e.hash?.slice(0, 8)}</code>,
             },
           ]}
           rows={rows}
-          csvFileName="audit-trail-visible.csv"
           rowKey={(e) => String(e.id)}
           onRowClick={(e) => setOpen(open === e.id ? null : e.id)}
           rowClassName={(e) => `ac-row ${open === e.id ? 'open' : ''}`}
