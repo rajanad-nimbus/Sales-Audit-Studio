@@ -217,3 +217,28 @@ def test_an_informational_case_does_not_make_the_detail_status_differ_from_the_l
         assert listed["state"] == detail["state"]
 
     run_with_db(scenario)
+
+
+def test_a_past_day_nothing_arrived_for_is_not_opened_when_a_pos_day_close_is_required():
+    """Requiring a POS Day Close made an empty past day read Incomplete, so the next day opened anyway."""
+    from datetime import timedelta
+
+    from apps.store_days import automation
+
+    async def scenario(db):
+        db.add(SourceSetting(source_system="POS", require_day_close=True))
+        db.add(
+            FoundationReference(
+                id="s-p", category="Store", code="7001", name="Physical", active=True
+            )
+        )
+        await db.commit()
+        today = datetime.now(UTC).date()
+        two_days_ago = (today - timedelta(days=2)).isoformat()
+        # the day after two_days_ago is yesterday: past, with no data at all
+        assert await automation.open_following_day(db, "7001", two_days_ago) is False
+        # today's day still opens, as its data has yet to arrive
+        yesterday = (today - timedelta(days=1)).isoformat()
+        assert await automation.open_following_day(db, "7001", yesterday) is True
+
+    run_with_db(scenario)

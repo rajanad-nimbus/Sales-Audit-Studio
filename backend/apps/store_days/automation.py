@@ -939,7 +939,12 @@ async def open_following_day(
         return False
     if next_day < today:
         state = (await ingest_states(db, [(store_id, next_date)]))[(store_id, next_date)]
-        if state["state"] == NO_DATA:
+        # With a POS Day Close required, a day nothing arrived for reads Incomplete, not No data:
+        # it is still an empty day, so judge it by what arrived.
+        nothing_arrived = (
+            state["transactions"] == 0 and state.get("day_close", {}).get("events", 0) == 0
+        )
+        if state["state"] == NO_DATA or nothing_arrived:
             return False
     existing = await lock_store_days(db, {(store_id, next_date)})
     if (store_id, next_date) in existing:
