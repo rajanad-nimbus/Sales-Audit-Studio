@@ -930,3 +930,149 @@ def test_an_expected_register_roster_requires_the_marker_without_activity():
     view = with_day_close(COMPLETE, counts, required=True)
     assert view["state"] == INCOMPLETE
     assert "001" in view["detail"]
+
+
+def _missing_marker_state(store_id: str, business_date: str) -> dict:
+    return {
+        (store_id, business_date): {
+            "state": INCOMPLETE,
+            "day_close": {
+                "required": True,
+                "markers": 0,
+                "markers_complete": False,
+                "events": 3,
+                "pos_transactions": 3,
+            },
+        }
+    }
+
+
+def test_a_missing_day_close_is_not_raised_while_the_store_is_still_trading():
+    """Day Close arrives after trading ends; during the day its absence is not a finding."""
+    import uuid
+    from datetime import UTC, datetime
+
+    from apps.controls.foundation.models import FoundationReference
+    from apps.store_days.automation import sync_day_close_dependency_cases
+    from apps.store_days.models import StoreDay
+    from apps.store_days.tests.test_store_day_agent import run_with_db
+    from models import Case
+    from sqlalchemy import select
+
+    async def scenario(db):
+        db.add(
+            FoundationReference(
+                id=str(uuid.uuid4()),
+                category="Store",
+                code="S1",
+                name="Store 1",
+                active=True,
+                attributes={"iana_timezone": "America/New_York"},
+            )
+        )
+        day = StoreDay(
+            id=str(uuid.uuid4()), store_id="S1", business_date="2026-12-14", status="Open"
+        )
+        db.add(day)
+        await db.flush()
+        state = _missing_marker_state("S1", "2026-12-14")
+
+        # 23:30 in New York on the business date: still trading.
+        trading = datetime(2026, 12, 15, 4, 30, tzinfo=UTC)
+        assert await sync_day_close_dependency_cases(db, [day], state, now=trading) == 0
+        assert (await db.execute(select(Case))).scalars().all() == []
+
+        # 00:30 the next day in New York: the business day has ended.
+        ended = datetime(2026, 12, 15, 5, 30, tzinfo=UTC)
+        assert await sync_day_close_dependency_cases(db, [day], state, now=ended) == 1
+        case = (await db.execute(select(Case))).scalar_one()
+        assert case.case_type == "Store Day Not Ready"
+
+    run_with_db(scenario)
+
+
+def test_without_a_store_timezone_the_day_is_treated_as_ending_last_on_earth():
+    import uuid
+    from datetime import UTC, datetime
+
+    from apps.store_days.automation import sync_day_close_dependency_cases
+    from apps.store_days.models import StoreDay
+    from apps.store_days.tests.test_store_day_agent import run_with_db
+
+    async def scenario(db):
+        day = StoreDay(
+            id=str(uuid.uuid4()), store_id="S9", business_date="2026-12-14", status="Open"
+        )
+        db.add(day)
+        await db.flush()
+        state = _missing_marker_state("S9", "2026-12-14")
+        # The business date ends at 12:00 UTC the next day in UTC-12, the last zone to finish it.
+        before = datetime(2026, 12, 15, 11, 59, tzinfo=UTC)
+        after = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
+        assert await sync_day_close_dependency_cases(db, [day], state, now=before) == 0
+        assert await sync_day_close_dependency_cases(db, [day], state, now=after) == 1
+
+    run_with_db(scenario)
+
+
+def test_a_case_raised_during_trading_is_withdrawn_as_premature():
+    import uuid
+    from datetime import UTC, datetime, timedelta
+
+    from apps.audit.models import AuditEvent
+    from apps.cases.models import Case
+    from apps.cases.models import Exception as CaseException
+    from apps.store_days.automation import sync_day_close_dependency_cases
+    from apps.store_days.models import StoreDay
+    from apps.store_days.tests.test_store_day_agent import run_with_db
+    from sqlalchemy import select
+
+    async def scenario(db):
+        day = StoreDay(
+            id=str(uuid.uuid4()), store_id="S1", business_date="2026-12-14", status="Open"
+        )
+        case_id = str(uuid.uuid4())
+        db.add_all(
+            [
+                day,
+                Case(
+                    id=case_id,
+                    case_number="ZA-20261214-EARLY",
+                    case_type="Store Day Not Ready",
+                    status="Open",
+                    business_date=day.business_date,
+                    store_id="S1",
+                    investigation_status="Awaiting Dependency",
+                    priority="High",
+                    sla_due_at=datetime(2026, 12, 14, 7, tzinfo=UTC) + timedelta(hours=1),
+                ),
+                CaseException(
+                    id=str(uuid.uuid4()),
+                    case_id=case_id,
+                    exception_type="STORE_DAY_NOT_READY",
+                    exception_family="Store Day Readiness",
+                    source_system="POS",
+                    detection_origin="Store Day Readiness",
+                    detection_rule_id="POS_DAY_CLOSE_REQUIRED",
+                    exception_amount=0,
+                    estimated_exposure=0,
+                    severity="High",
+                    confidence="High",
+                    close_impact="Yes",
+                    status="Awaiting Dependency",
+                ),
+            ]
+        )
+        await db.flush()
+        mid_day = datetime(2026, 12, 14, 15, tzinfo=UTC)
+        state = _missing_marker_state("S1", "2026-12-14")
+        assert await sync_day_close_dependency_cases(db, [day], state, now=mid_day) == 1
+        assert (await db.get(Case, case_id)).status == "Closed"
+        event = (
+            await db.execute(
+                select(AuditEvent).where(AuditEvent.event_type == "STORE_DAY_DEPENDENCY_SATISFIED")
+            )
+        ).scalar_one()
+        assert event.after_state["resolution"] == "business_day_in_progress"
+
+    run_with_db(scenario)
