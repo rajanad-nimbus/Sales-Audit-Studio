@@ -165,7 +165,9 @@ async def dismiss_sequence_gap_range(
     first, last = min(open_numbers), max(open_numbers)
     # One decision covers first..last, so it must not reach a number that was received: a later
     # deletion of that transaction would otherwise be dismissed without anyone looking at it.
-    if last - first + 1 != len(open_numbers):
+    # Numbers already dismissed inside the run are still missing, so they do not break it.
+    missing = set(current.get(register_id, []))
+    if any(number not in missing for number in range(first, last + 1)):
         raise HTTPException(
             status_code=409,
             detail="The open gaps in this range are not one unbroken run; dismiss them separately",

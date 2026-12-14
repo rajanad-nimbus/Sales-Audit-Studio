@@ -731,3 +731,47 @@ def test_a_range_must_not_span_received_transactions():
         assert backwards.value.status_code == 422
 
     run_with_db(scenario)
+
+
+def test_a_range_may_cross_a_number_that_is_already_dismissed():
+    from apps.store_days.readiness import unresolved_sequence_gap_counts
+    from apps.store_days.sequence_gap_routes import (
+        SequenceGapDecision,
+        SequenceGapRangeDismissal,
+        decide_sequence_gap,
+        dismiss_sequence_gap_range,
+    )
+
+    async def scenario(db):
+        day = StoreDay(id="d", store_id="S1", business_date=DAY)
+        db.add(day)
+        await db.flush()
+        await ingest(db, "POS", "d1", [sale(1), sale(10)])
+        await db.commit()
+        auditor = {"user": "sales.auditor", "role": "analyst"}
+        await decide_sequence_gap(
+            "S1",
+            DAY,
+            "R1",
+            5,
+            SequenceGapDecision(decision="dismiss", reason="Training mode"),
+            db,
+            auditor,
+        )
+        # 2..9 were never received; 5 is already dismissed. Nothing received lies inside.
+        result = await dismiss_sequence_gap_range(
+            "S1",
+            DAY,
+            "R1",
+            SequenceGapRangeDismissal(
+                transaction_number_from=2, transaction_number_to=9, reason="Register reset"
+            ),
+            db,
+            auditor,
+        )
+        assert result["transaction_number_from"] == 2
+        assert result["transaction_number_to"] == 9
+        assert result["dismissed"] == 7
+        assert (await unresolved_sequence_gap_counts(db, [day]))[("S1", DAY)] == 0
+
+    run_with_db(scenario)
