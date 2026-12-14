@@ -34,7 +34,7 @@ RULE_CODES = sorted(
 ALL = scenarios.scenarios()
 
 
-def everything_raised(scenario) -> Counter:
+def everything_raised(scenario, online_store: bool = False) -> Counter:
     async def go():
         engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool)
         async with engine.begin() as conn:
@@ -64,6 +64,12 @@ def everything_raised(scenario) -> Counter:
                     id=str(uuid.uuid4()), category="Store", code="KNOWN-STORE",
                     name="Known store", active=True,
                 ))
+            if online_store:  # the stores in the scenario take web orders
+                for store in {record["store_id"] for record in scenario.pos}:
+                    db.add(FoundationReference(
+                        id=str(uuid.uuid4()), category="Store", code=store, name=store,
+                        active=True, attributes={"online_store": True},
+                    ))
             await service.ingest(db, "POS", "pos", scenario.pos)
             if scenario.processor:
                 await service.ingest(db, "Processor", "processor", scenario.processor)
@@ -102,11 +108,12 @@ def test_live_rules_leave_the_standard_audit_errors_unchanged(scenario):
     assert set(raised) - scenarios.AUDIT_ERRORS <= allowed
 
 
-def test_the_order_presence_rule_is_not_limited_to_stores_that_take_web_orders():
-    """Finding: NSA-TXN-DAY-NO-ORDERS has no location traits, so POS-only store days always trip it."""
+def test_the_order_presence_rule_applies_only_to_online_stores():
+    """An Order is an online record: a POS-only store day has none to expect, an online store day does."""
     rule = next(r for r in integration.audit_controls().transaction_rules if r.error_code == "NO_ORDERS_DAY")
     assert rule.location_traits == ()
-    assert everything_raised(ALL[0])["NO_ORDERS_DAY"] == 1
+    assert "NO_ORDERS_DAY" not in everything_raised(ALL[0])
+    assert everything_raised(ALL[0], online_store=True)["NO_ORDERS_DAY"] == 1
 
 
 # ---- each live rule on the records it targets --------------------------------------------------------

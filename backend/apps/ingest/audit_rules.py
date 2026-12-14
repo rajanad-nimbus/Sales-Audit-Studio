@@ -510,6 +510,14 @@ async def run_configured_transaction_rules(
             except ValueError:
                 traits_by_store[store_id] = set()
 
+    # An Order is an online record: a rule that expects Orders on a Store Day applies only to online
+    # stores. A physical store (POS only) is never expected to have any.
+    online_stores: set[str] = set()
+    if any(_expects_online_orders(rule) for rule in rules):
+        from apps.store_days.readiness import online_store_ids
+
+        online_stores = await online_store_ids(db, {store for store, _day in by_day})
+
     date_rules = [
         rule
         for rule in rules
@@ -581,6 +589,8 @@ async def run_configured_transaction_rules(
             if rule.location_traits and not set(rule.location_traits).intersection(
                 traits_by_store.get(store_id, set())
             ):
+                continue
+            if _expects_online_orders(rule) and store_id not in online_stores:
                 continue
             if rule.evaluation_scope == "TransactionLine":
                 matched_amounts = await matching_transaction_line_amounts(
@@ -844,6 +854,8 @@ async def first_failing_stop_rule_key(
             continue
         if rule.location_traits and not set(rule.location_traits).intersection(traits):
             continue
+        if _expects_online_orders(rule) and store_id not in await _online_store_set(db, store_id):
+            continue
         if rule.evaluation_scope == "TransactionLine":
             failed = bool(await matching_transaction_line_amounts(db, rule, day_transactions))
         elif any(
@@ -871,6 +883,17 @@ async def first_failing_stop_rule_key(
         if failed:
             return (rule.execution_order, rule.name, rule.id)
     return None
+
+
+async def _online_store_set(db, store_id: str) -> set[str]:
+    from apps.store_days.readiness import online_store_ids
+
+    return await online_store_ids(db, {store_id})
+
+
+def _expects_online_orders(rule) -> bool:
+    """A Store Day absence rule for Orders, which only an online store has."""
+    return rule.evaluation_scope == "StoreDayAbsence" and rule.record_type == "Order"
 
 
 def _stop_rule_matches(rule, transaction, zone: ZoneInfo | None) -> bool:
