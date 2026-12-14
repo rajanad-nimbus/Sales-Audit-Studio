@@ -24,7 +24,7 @@ import {
 import { describe, pretty, statusLabel, statusVariant } from '@/lib/corrections';
 import type { Adjustment } from '@/lib/corrections';
 import { RegisterEventCorrectionQueue } from '@/components/registerEvents/PaidOutCorrectionQueue';
-import { useMe } from '@/components/MeProvider';
+import { useCanOpen, useMe } from '@/components/MeProvider';
 
 type Filter = 'All' | 'Proposed' | 'Approved' | 'Rejected';
 const FILTERS: Filter[] = ['All', 'Proposed', 'Approved', 'Rejected'];
@@ -40,12 +40,11 @@ const needsIndependentReviewer = (row: Adjustment, reviewer?: string | null) =>
 
 export default function CorrectionsPage() {
   const { me } = useMe();
-  const canProposeCorrection = [
-    'admin',
-    'finance',
-    'it',
-    'analyst',
-  ].includes(me?.role ?? '');
+  const canProposeCorrection = ['admin', 'finance', 'it', 'analyst'].includes(me?.role ?? '');
+  const canOpen = useCanOpen();
+  // The register-event queue needs the Register Events screen and a Finance or IT reviewer.
+  const canReviewRegisterEvents =
+    canOpen('/register-events') && ['admin', 'finance', 'it'].includes(me?.role ?? '');
   const router = useRouter();
   const toast = useToast();
   const [rows, setRows] = useState<Adjustment[] | null>(null);
@@ -198,7 +197,7 @@ export default function CorrectionsPage() {
           onClick={() => setFilter('Rejected')}
         />
       </MetricGrid>
-      <RegisterEventCorrectionQueue />
+      {canReviewRegisterEvents && <RegisterEventCorrectionQueue />}
       <Card title={`Finance review queue (${formatNumber(total)})`}>
         <p className="hint">Select a correction to review its evidence and rationale.</p>
         <Toolbar>
@@ -355,8 +354,8 @@ export default function CorrectionsPage() {
                 <>
                   <dt>Next step</dt>
                   <dd>
-                    Re-audit the affected transaction and re-total its Store Day.
-                    Review any linked cases against the updated evidence.
+                    Re-audit the affected transaction and re-total its Store Day. Review any linked
+                    cases against the updated evidence.
                   </dd>
                 </>
               )}

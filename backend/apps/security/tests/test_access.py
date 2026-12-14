@@ -338,3 +338,10 @@ def test_sales_audit_roles_do_not_get_a_general_ledger_screen():
     screen_roles = {s.key: s.roles for s in access.SCREENS}
     assert "ledger-view" not in screen_roles
     assert "/ledger" not in {screen.path for screen in access.SCREENS}
+
+
+def test_a_sales_auditor_can_read_the_default_chain_for_a_new_correction():
+    path = "/api/system-options/default-chain"
+    assert access.api_allowed("analyst", path)[0]
+    assert access.api_allowed("it", path)[0]  # Settings still reads and changes it
+    assert not access.api_allowed("analyst", "/api/system-options/automatic-store-day-close")[0]
