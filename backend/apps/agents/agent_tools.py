@@ -46,9 +46,9 @@ from apps.exports.models import ExportBatch, ExportDestination, ExportItem
 from apps.ingest.models import RegisterEvent, ShopifyReferenceSyncState, SourceRecord
 from apps.ingest.pos_formats import standard
 from apps.ingest.sequence import (
-    GAP_DECISION_EVENTS,
+    GAP_DISMISSED,
     find_gaps,
-    latest_gap_decisions,
+    load_gap_decisions,
     undismissed_gaps,
 )
 from apps.ingest.transaction_counts import refund_activity_evidence
@@ -616,9 +616,7 @@ class EvidenceTools:
                     "status": t.reconciliation_status,
                 }
             )
-        is_refund_activity_case = "EXCESSIVE_REFUNDS" in getattr(
-            self.case, "exception_types", ()
-        )
+        is_refund_activity_case = "EXCESSIVE_REFUNDS" in getattr(self.case, "exception_types", ())
         if not is_refund_activity_case and (case_id := getattr(self.case, "id", None)):
             is_refund_activity_case = bool(
                 await self.db.scalar(
@@ -907,17 +905,18 @@ class EvidenceTools:
                 post_void_cashier_counts[cashier_id] = (
                     post_void_cashier_counts.get(cashier_id, 0) + count
                 )
-        post_void_rules = [
-            rule
-            for rule in controls.register_event_rules
-            if rule.event_type == standard.POST_VOID
-            and (rule.start_date is None or rule.start_date <= self.case.business_date)
-            and (rule.end_date is None or rule.end_date >= self.case.business_date)
-            and (
-                not rule.location_traits
-                or bool(set(rule.location_traits) & store_traits)
-            )
-        ] if not location_traits_unverified and no_sale_policy_status != "unavailable" else []
+        post_void_rules = (
+            [
+                rule
+                for rule in controls.register_event_rules
+                if rule.event_type == standard.POST_VOID
+                and (rule.start_date is None or rule.start_date <= self.case.business_date)
+                and (rule.end_date is None or rule.end_date >= self.case.business_date)
+                and (not rule.location_traits or bool(set(rule.location_traits) & store_traits))
+            ]
+            if not location_traits_unverified and no_sale_policy_status != "unavailable"
+            else []
+        )
         post_void_policy_status = (
             "unavailable"
             if no_sale_policy_status == "unavailable"
@@ -1014,51 +1013,21 @@ class EvidenceTools:
                     StoreDay.business_date == self.case.business_date,
                 )
             )
-            decision_rows = (
-                (
-                    await self.db.execute(
-                        select(AuditEvent)
-                        .where(
-                            AuditEvent.object_type == "RegisterSequenceGap",
-                            AuditEvent.object_id == day_id,
-                            AuditEvent.event_type.in_(GAP_DECISION_EVENTS),
-                        )
-                        .order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc())
-                    )
-                )
-                .scalars()
-                .all()
-                if day_id
-                else []
-            )
-            latest_decisions = {
-                (register, number): decision
-                for (_day_id, register, number), decision in latest_gap_decisions(
-                    decision_rows
-                ).items()
-            }
-            register_ids = set(all_register_gaps) | {
-                register for register, _number in latest_decisions
-            }
+            decisions = await load_gap_decisions(self.db, [day_id])
+            register_ids = set(all_register_gaps) | decisions.registers(day_id)
             register_rows = []
             total_gaps = 0
             any_register_truncated = False
             for register in sorted(register_ids):
                 missing = all_register_gaps.get(register, [])
-                missing_set = set(missing)
                 active = set(register_gaps.get(register, []))
                 dismissed = []
                 restored = []
-                for (decision_register, number), decision in latest_decisions.items():
-                    if decision_register != register:
+                for parsed_number in missing:
+                    decision = decisions.latest(day_id, register, parsed_number)
+                    if decision is None:
                         continue
                     state = decision.after_state or {}
-                    try:
-                        parsed_number = int(number)
-                    except (TypeError, ValueError):
-                        continue
-                    if parsed_number not in missing_set:
-                        continue
                     self.seen_ids.add(decision.id)
                     disposition = {
                         "number": parsed_number,
@@ -1067,7 +1036,7 @@ class EvidenceTools:
                         "decided_at": decision.created_at.isoformat(),
                         "event_id": decision.id,
                     }
-                    if decision.event_type == "REGISTER_SEQUENCE_GAP_DISMISSED":
+                    if decision.event_type == GAP_DISMISSED:
                         active.discard(parsed_number)
                         dismissed.append(disposition)
                     else:

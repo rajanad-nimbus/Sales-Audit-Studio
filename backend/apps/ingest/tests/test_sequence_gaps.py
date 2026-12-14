@@ -775,3 +775,34 @@ def test_a_range_may_cross_a_number_that_is_already_dismissed():
         assert (await unresolved_sequence_gap_counts(db, [day]))[("S1", DAY)] == 0
 
     run_with_db(scenario)
+
+
+def test_gap_decisions_keep_a_range_as_one_entry_and_the_newest_decision_wins():
+    from types import SimpleNamespace
+
+    from apps.ingest.sequence import (
+        GAP_DISMISSED,
+        GAP_RESTORED,
+        MAX_GAP_SPAN,
+        GapDecisions,
+    )
+
+    def event(event_type, **state):
+        return SimpleNamespace(
+            object_id="d", event_type=event_type, after_state={"register_id": "R1", **state}
+        )
+
+    restore = event(GAP_RESTORED, transaction_number=250)
+    jump = event(GAP_DISMISSED, transaction_number_from=1, transaction_number_to=1 + MAX_GAP_SPAN)
+    too_wide = event(
+        GAP_DISMISSED, transaction_number_from=0, transaction_number_to=MAX_GAP_SPAN + 1
+    )
+    decisions = GapDecisions([restore, jump, too_wide])  # newest first
+
+    assert len(decisions._by_register[("d", "R1")]) == 2  # the over-wide range is ignored
+    assert decisions.latest("d", "R1", 250) is restore
+    assert decisions.is_dismissed("d", "R1", 1 + MAX_GAP_SPAN)
+    assert not decisions.is_dismissed("d", "R1", 250)
+    assert not decisions.is_dismissed("d", "R1", 2 + MAX_GAP_SPAN)
+    assert not decisions.is_dismissed("other-day", "R1", 5)
+    assert decisions.registers("d") == {"R1"}

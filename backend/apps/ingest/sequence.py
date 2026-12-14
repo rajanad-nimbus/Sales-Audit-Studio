@@ -34,7 +34,9 @@ def missing_numbers(numbers: set[int]) -> list[int]:
     return [n for n in range(low + 1, high) if n not in numbers]
 
 
-GAP_DECISION_EVENTS = ("REGISTER_SEQUENCE_GAP_DISMISSED", "REGISTER_SEQUENCE_GAP_RESTORED")
+GAP_DISMISSED = "REGISTER_SEQUENCE_GAP_DISMISSED"
+GAP_RESTORED = "REGISTER_SEQUENCE_GAP_RESTORED"
+GAP_DECISION_EVENTS = (GAP_DISMISSED, GAP_RESTORED)
 
 
 def gap_decision_numbers(state: dict) -> range:
@@ -51,20 +53,60 @@ def gap_decision_numbers(state: dict) -> range:
     return range(low, high + 1)
 
 
-def latest_gap_decisions(events) -> dict[tuple[str, str, int], AuditEvent]:
-    """The newest decision per (store day id, register, number), from events listed newest first.
+class GapDecisions:
+    """Audited gap decisions by store day and register, answering "what was decided for this number".
 
-    A range decision covers every number in it, so a later single-number restore still wins.
+    Built from events listed newest first. A range decision is kept as one range rather than one
+    entry per number, so a numbering reset of thousands of numbers costs one lookup step; the
+    newest decision covering a number wins, so a later single-number restore beats an older range.
     """
-    latest: dict[tuple[str, str, int], AuditEvent] = {}
-    for event in events:
+
+    def __init__(self, events=()):
+        self._by_register: dict[tuple[str, str], list[tuple[range, AuditEvent]]] = defaultdict(list)
+        for event in events:
+            self.add(event)
+
+    def add(self, event: AuditEvent) -> None:
+        """Record an event older than every event added before it."""
         state = event.after_state or {}
         register = state.get("register_id")
-        if register is None or register == "":
-            continue
-        for number in gap_decision_numbers(state):
-            latest.setdefault((event.object_id, str(register), number), event)
-    return latest
+        numbers = gap_decision_numbers(state)
+        if register is None or register == "" or not numbers:
+            return
+        self._by_register[(event.object_id, str(register))].append((numbers, event))
+
+    def latest(self, day_id: str, register: str, number: int) -> AuditEvent | None:
+        for numbers, event in self._by_register.get((day_id, register), ()):
+            if number in numbers:
+                return event
+        return None
+
+    def is_dismissed(self, day_id: str, register: str, number: int) -> bool:
+        event = self.latest(day_id, register, number)
+        return event is not None and event.event_type == GAP_DISMISSED
+
+    def registers(self, day_id: str) -> set[str]:
+        """Registers with at least one decision on this store day."""
+        return {register for key_day, register in self._by_register if key_day == day_id}
+
+
+async def load_gap_decisions(db: AsyncSession, day_ids) -> GapDecisions:
+    """Every gap decision for these store days."""
+    decisions = GapDecisions()
+    day_ids = [day_id for day_id in day_ids if day_id]
+    for offset in range(0, len(day_ids), CHUNK):
+        events = await db.execute(
+            select(AuditEvent)
+            .where(
+                AuditEvent.object_type == "RegisterSequenceGap",
+                AuditEvent.object_id.in_(day_ids[offset : offset + CHUNK]),
+                AuditEvent.event_type.in_(GAP_DECISION_EVENTS),
+            )
+            .order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc())
+        )
+        for event in events.scalars():
+            decisions.add(event)
+    return decisions
 
 
 def parse(number: str | None) -> int | None:
@@ -169,27 +211,7 @@ async def undismissed_gaps(
     if not day_id_by_key:
         return by_day
 
-    key_by_day_id = {day_id: key for key, day_id in day_id_by_key.items()}
-    latest: dict[tuple[str, str, int], AuditEvent] = {}
-    day_ids = list(key_by_day_id)
-    for offset in range(0, len(day_ids), CHUNK):
-        events = await db.execute(
-            select(AuditEvent)
-            .where(
-                AuditEvent.object_type == "RegisterSequenceGap",
-                AuditEvent.object_id.in_(day_ids[offset : offset + CHUNK]),
-                AuditEvent.event_type.in_(GAP_DECISION_EVENTS),
-            )
-            .order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc())
-        )
-        for key, event in latest_gap_decisions(events.scalars()).items():
-            latest.setdefault(key, event)
-
-    dismissed = {
-        (key_by_day_id[day_id], register, number)
-        for (day_id, register, number), event in latest.items()
-        if event.event_type == "REGISTER_SEQUENCE_GAP_DISMISSED"
-    }
+    decisions = await load_gap_decisions(db, list(day_id_by_key.values()))
     active: dict[tuple[str, str], dict[str, list[int]]] = {}
     for key, registers in by_day.items():
         day_id = day_id_by_key.get(key)
@@ -197,7 +219,7 @@ async def undismissed_gaps(
             register: [
                 number
                 for number in numbers
-                if day_id is None or (key, register, number) not in dismissed
+                if day_id is None or not decisions.is_dismissed(day_id, register, number)
             ]
             for register, numbers in registers.items()
         }

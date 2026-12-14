@@ -26,10 +26,10 @@ from apps.ingest.audit_rules import first_failing_stop_rule_key
 from apps.ingest.manifests import iter_manifests, validate_business_date
 from apps.ingest.models import RegisterEvent, SourceRecord
 from apps.ingest.sequence import (
-    GAP_DECISION_EVENTS,
+    GAP_DISMISSED,
     find_gaps,
     find_sequences,
-    latest_gap_decisions,
+    load_gap_decisions,
     missing_numbers,
 )
 from apps.ingest.shopify.day_totals import RECORD_PREFIX as SHOPIFY_DAY_TOTAL_PREFIX
@@ -1287,29 +1287,13 @@ async def store_day_sequence_gaps(
         for register, numbers in observed_sequences.items()
         if (missing := missing_numbers(numbers))
     }
-    decisions = (
-        (
-            await db.execute(
-                select(AuditEvent)
-                .where(
-                    AuditEvent.object_type == "RegisterSequenceGap",
-                    AuditEvent.object_id == day.id,
-                    AuditEvent.event_type.in_(GAP_DECISION_EVENTS),
-                )
-                .order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc())
-            )
-        )
-        .scalars()
-        .all()
-    )
-    latest_decisions = {
-        (register, number): event
-        for (_day_id, register, number), event in latest_gap_decisions(decisions).items()
-    }
+    decisions = await load_gap_decisions(db, [day.id])
     dismissed = {
-        key: event
-        for key, event in latest_decisions.items()
-        if event.event_type == "REGISTER_SEQUENCE_GAP_DISMISSED"
+        (register, number): event
+        for register, numbers in gaps.items()
+        for number in numbers
+        if (event := decisions.latest(day.id, register, number)) is not None
+        and event.event_type == GAP_DISMISSED
     }
     active_counts = {
         register: sum((register, number) not in dismissed for number in numbers)
