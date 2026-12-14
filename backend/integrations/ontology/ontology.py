@@ -749,6 +749,7 @@ EXCEPTION_TYPES = {
 #   {"totals": True}         the store day's audit totals
 #   {"audited_totals_exports": True} audited total export batches for this store day
 #   {"ontology": True}       the ontology's own definition for the exception type
+#   {"tax_code_references": True} Foundation TaxCode references for the tax codes on the case's transactions
 #   None                     not held in any ingested data: always "Unavailable" until a person supplies it
 EVIDENCE_SOURCES: dict[str, dict | None] = {
     "POS transaction": {"source": "POS"},
@@ -797,7 +798,7 @@ EVIDENCE_SOURCES: dict[str, dict | None] = {
     "Item master": {"item_catalog": True},  # Legacy evidence snapshots remain resolvable.
     "Store reference": {"store_reference": True},
     "Register event log": {"register_events": True},
-    "Tax rates": None,
+    "Tax rates": {"tax_code_references": True},
     "Original sale": {"any": True},
     "Export batch": None,  # reviewer reads the batch on the Exports screen
     "Return detail": {"any": True},

@@ -28,7 +28,7 @@ export function GuideSection({
   tone?: 'tip';
 }) {
   return (
-    <section className={`guide-card${tone ? ` guide-${tone}` : ''}`} id={id} aria-label={title}>
+    <section className={`guide-section${tone ? ` guide-${tone}` : ''}`} id={id} aria-label={title}>
       <h2>{title}</h2>
       {children}
     </section>
@@ -97,7 +97,7 @@ export function ScenarioCard({
       <span className="guide-scn-foot">
         {scenario.actions.length} {scenario.actions.length === 1 ? 'step' : 'steps'} with
         screenshots
-        <b aria-hidden="true">Read walkthrough →</b>
+        <b aria-hidden="true">Read walkthrough</b>
       </span>
     </Link>
   );

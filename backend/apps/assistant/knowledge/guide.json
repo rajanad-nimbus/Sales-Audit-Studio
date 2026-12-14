@@ -1547,18 +1547,18 @@
   "text": "Over/short for Outlet Credit Card tender\nKind: Combined. Measure: Amount.\nBuilt from: + Outlet Card (calculated) - Outlet Card (declared)"
  },
  {
-  "id": "total:BALANCE_LEVEL_OVER_SHORT",
+  "id": "total:OVER_SHORT_ACCOUNTABLE_FOR",
   "kind": "Total",
-  "title": "Balance-level over/short (BALANCE_LEVEL_OVER_SHORT)",
-  "url": "/user-guide/total-codes#balance_level_over_short",
-  "text": "Balance-level Over/Short\nKind: Combined. Measure: Amount.\nBuilt from: + Balance-level over/short, part 1 + Balance-level over/short, part 2 + Balance-level over/short, part 3"
+  "title": "Over/short: accountable for (OVER_SHORT_ACCOUNTABLE_FOR)",
+  "url": "/user-guide/total-codes#over_short_accountable_for",
+  "text": "What the store is accountable for: every Accountable For total added together. It is one side of over/short, not a difference; add Over/short: accounted for to get the store's over/short.\nKind: Combined. Measure: Amount.\nBuilt from: + Over/short: accountable for, part 1 + Over/short: accountable for, part 2 + Over/short: accountable for, part 3"
  },
  {
-  "id": "total:DECLARED_SIDE_OF_OVER_SHORT",
+  "id": "total:OVER_SHORT_ACCOUNTED_FOR",
   "kind": "Total",
-  "title": "Declared side of over/short (DECLARED_SIDE_OF_OVER_SHORT)",
-  "url": "/user-guide/total-codes#declared_side_of_over_short",
-  "text": "POS declared side of over/short. Store-level Over/Short\nKind: Combined. Measure: Amount.\nBuilt from: + Declared side of over/short, part 1 + Declared side of over/short, part 2 + Declared side of over/short, part 3"
+  "title": "Over/short: accounted for (OVER_SHORT_ACCOUNTED_FOR)",
+  "url": "/user-guide/total-codes#over_short_accounted_for",
+  "text": "What the store accounted for: every POS-declared (Accounted For) total, subtracted. It is one side of over/short; add Over/short: accountable for to get the store's over/short.\nKind: Combined. Measure: Amount.\nBuilt from: + Over/short: accounted for, part 1 + Over/short: accounted for, part 2 + Over/short: accounted for, part 3"
  },
  {
   "id": "total:PAY_ADVANCE_OVER_SHORT",
@@ -2135,46 +2135,46 @@
   "text": "Count of Orphaned Transactions\nKind: Raw. Measure: Amount.\nIncludes rows where:\n- Transaction transaction subtype = ORPHAN"
  },
  {
-  "id": "total:BALANCE_LEVEL_OVER_SHORT_1",
+  "id": "total:OVER_SHORT_ACCOUNTABLE_FOR_1",
   "kind": "Total",
-  "title": "Balance-level over/short, part 1 (BALANCE_LEVEL_OVER_SHORT_1)",
-  "url": "/user-guide/total-codes#balance_level_over_short_1",
-  "text": "Balance-level Over/Short (part 1)\nKind: Combined. Measure: Amount.\nBuilt from: + Agency Voucher (calculated) + Amazon (AR) (calculated) + American Express (calculated) + Collection on Bealls PLCC + Bealls Credit Card (calculated) + Bealls Pride expense + Cash (calculated) + All cash (calculated) + Checks (calculated) + Corp check request + Courtesy - stamp replenish - BSI Stores only + Courtesy - Meter sales + Courtesy - Stamp sales + Customer Goodwill + Discover (calculated) + Display supplies + Donations Collected + Donations + eBay (AR) (calculated) + Facility Repairs"
+  "title": "Over/short: accountable for, part 1 (OVER_SHORT_ACCOUNTABLE_FOR_1)",
+  "url": "/user-guide/total-codes#over_short_accountable_for_1",
+  "text": "What the store is accountable for: every Accountable For total added together. It is one side of over/short, not a difference; add Over/short: accounted for to get the store's over/short. Part 1.\nKind: Combined. Measure: Amount.\nBuilt from: + Agency Voucher (calculated) + Amazon (AR) (calculated) + American Express (calculated) + Collection on Bealls PLCC + Bealls Credit Card (calculated) + Bealls Pride expense + Cash (calculated) + All cash (calculated) + Checks (calculated) + Corp check request + Courtesy - stamp replenish - BSI Stores only + Courtesy - Meter sales + Courtesy - Stamp sales + Customer Goodwill + Discover (calculated) + Display supplies + Donations Collected + Donations + eBay (AR) (calculated) + Facility Repairs"
  },
  {
-  "id": "total:BALANCE_LEVEL_OVER_SHORT_2",
+  "id": "total:OVER_SHORT_ACCOUNTABLE_FOR_2",
   "kind": "Total",
-  "title": "Balance-level over/short, part 2 (BALANCE_LEVEL_OVER_SHORT_2)",
-  "url": "/user-guide/total-codes#balance_level_over_short_2",
-  "text": "Balance-level Over/Short (part 2)\nKind: Combined. Measure: Amount.\nBuilt from: + Gift card and MCR sales + Gift wrap remote sales + Gift card/MCR (calculated) + Hurricane Donation Collection + Inventory expense + Mastercard (calculated) + Mastercard and Visa debit (calculated) + Miscellaneous Expense + Misc income + Outlet collection on PLCC + Outlet Card (calculated) + Pay advance + Pay advance payback + Paypal (AR) (calculated) + Postage sales + Promo expense PLCC + Promo postage expense - BLS + E-commerce register sales + Store sales, all stores (merchandise only) + Amazon shipping fees"
+  "title": "Over/short: accountable for, part 2 (OVER_SHORT_ACCOUNTABLE_FOR_2)",
+  "url": "/user-guide/total-codes#over_short_accountable_for_2",
+  "text": "What the store is accountable for: every Accountable For total added together. It is one side of over/short, not a difference; add Over/short: accounted for to get the store's over/short. Part 2.\nKind: Combined. Measure: Amount.\nBuilt from: + Gift card and MCR sales + Gift wrap remote sales + Gift card/MCR (calculated) + Hurricane Donation Collection + Inventory expense + Mastercard (calculated) + Mastercard and Visa debit (calculated) + Miscellaneous Expense + Misc income + Outlet collection on PLCC + Outlet Card (calculated) + Pay advance + Pay advance payback + Paypal (AR) (calculated) + Postage sales + Promo expense PLCC + Promo postage expense - BLS + E-commerce register sales + Store sales, all stores (merchandise only) + Amazon shipping fees"
  },
  {
-  "id": "total:BALANCE_LEVEL_OVER_SHORT_3",
+  "id": "total:OVER_SHORT_ACCOUNTABLE_FOR_3",
   "kind": "Total",
-  "title": "Balance-level over/short, part 3 (BALANCE_LEVEL_OVER_SHORT_3)",
-  "url": "/user-guide/total-codes#balance_level_over_short_3",
-  "text": "Balance-level Over/Short (part 3)\nKind: Combined. Measure: Amount.\nBuilt from: + eBay shipping fees + Walmart shipping fees + Store sales tax + Amazon sales tax + eBay sales tax + SOS postage expense + Store travel expenses + Virtual Gift Card (calculated) + VISA (calculated) + Walmart (AR) (calculated)"
+  "title": "Over/short: accountable for, part 3 (OVER_SHORT_ACCOUNTABLE_FOR_3)",
+  "url": "/user-guide/total-codes#over_short_accountable_for_3",
+  "text": "What the store is accountable for: every Accountable For total added together. It is one side of over/short, not a difference; add Over/short: accounted for to get the store's over/short. Part 3.\nKind: Combined. Measure: Amount.\nBuilt from: + eBay shipping fees + Walmart shipping fees + Store sales tax + Amazon sales tax + eBay sales tax + SOS postage expense + Store travel expenses + Virtual Gift Card (calculated) + VISA (calculated) + Walmart (AR) (calculated)"
  },
  {
-  "id": "total:DECLARED_SIDE_OF_OVER_SHORT_1",
+  "id": "total:OVER_SHORT_ACCOUNTED_FOR_1",
   "kind": "Total",
-  "title": "Declared side of over/short, part 1 (DECLARED_SIDE_OF_OVER_SHORT_1)",
-  "url": "/user-guide/total-codes#declared_side_of_over_short_1",
-  "text": "POS declared side of over/short. Store-level Over/Short (part 1)\nKind: Combined. Measure: Amount.\nBuilt from: - Agency voucher (declared) - Amazon (AR) (declared) - American Express (declared) - Bealls collection on PLCC (declared) - Bealls Credit Card (declared) - Bealls Pride expense (declared) - Cash (declared) - All cash (declared) - Checks (declared) - Corp check request (declared) - Courtesy - Meter sales (declared) - Courtesy - Stamp sales (declared) - Courtesy - stamp replenish (declared) - Customer Goodwill (declared) - Discover (declared) - Display supplies (declared) - Donations collected (declared) - Donations (declared) - eBay (AR) (declared) - Facility Repairs (declared)"
+  "title": "Over/short: accounted for, part 1 (OVER_SHORT_ACCOUNTED_FOR_1)",
+  "url": "/user-guide/total-codes#over_short_accounted_for_1",
+  "text": "What the store accounted for: every POS-declared (Accounted For) total, subtracted. It is one side of over/short; add Over/short: accountable for to get the store's over/short. Part 1.\nKind: Combined. Measure: Amount.\nBuilt from: - Agency voucher (declared) - Amazon (AR) (declared) - American Express (declared) - Bealls collection on PLCC (declared) - Bealls Credit Card (declared) - Bealls Pride expense (declared) - Cash (declared) - All cash (declared) - Checks (declared) - Corp check request (declared) - Courtesy - Meter sales (declared) - Courtesy - Stamp sales (declared) - Courtesy - stamp replenish (declared) - Customer Goodwill (declared) - Discover (declared) - Display supplies (declared) - Donations collected (declared) - Donations (declared) - eBay (AR) (declared) - Facility Repairs (declared)"
  },
  {
-  "id": "total:DECLARED_SIDE_OF_OVER_SHORT_2",
+  "id": "total:OVER_SHORT_ACCOUNTED_FOR_2",
   "kind": "Total",
-  "title": "Declared side of over/short, part 2 (DECLARED_SIDE_OF_OVER_SHORT_2)",
-  "url": "/user-guide/total-codes#declared_side_of_over_short_2",
-  "text": "POS declared side of over/short. Store-level Over/Short (part 2)\nKind: Combined. Measure: Amount.\nBuilt from: - Gift Card/MCR sales (declared) - Gift wrap remote sales (declared) - Gift card/MCR (declared) - Hurricane donations (declared) - Inventory expense (declared) - Mastercard (declared) - Mastercard and Visa debit (declared) - Misc expense (declared) - Misc income (declared) - Outlet collection on PLCC (declared) - Outlet Card (declared) - Pay advance (declared) - Pay advance payback (declared) - Paypal (AR) (declared) - Postage sales (declared) - Promo expense PLCC (declared) - Promo postage expense - BLS (declared) - E-commerce sales clearing (declared) - Store sales clearing (declared) - Amazon Shipping (declared)"
+  "title": "Over/short: accounted for, part 2 (OVER_SHORT_ACCOUNTED_FOR_2)",
+  "url": "/user-guide/total-codes#over_short_accounted_for_2",
+  "text": "What the store accounted for: every POS-declared (Accounted For) total, subtracted. It is one side of over/short; add Over/short: accountable for to get the store's over/short. Part 2.\nKind: Combined. Measure: Amount.\nBuilt from: - Gift Card/MCR sales (declared) - Gift wrap remote sales (declared) - Gift card/MCR (declared) - Hurricane donations (declared) - Inventory expense (declared) - Mastercard (declared) - Mastercard and Visa debit (declared) - Misc expense (declared) - Misc income (declared) - Outlet collection on PLCC (declared) - Outlet Card (declared) - Pay advance (declared) - Pay advance payback (declared) - Paypal (AR) (declared) - Postage sales (declared) - Promo expense PLCC (declared) - Promo postage expense - BLS (declared) - E-commerce sales clearing (declared) - Store sales clearing (declared) - Amazon Shipping (declared)"
  },
  {
-  "id": "total:DECLARED_SIDE_OF_OVER_SHORT_3",
+  "id": "total:OVER_SHORT_ACCOUNTED_FOR_3",
   "kind": "Total",
-  "title": "Declared side of over/short, part 3 (DECLARED_SIDE_OF_OVER_SHORT_3)",
-  "url": "/user-guide/total-codes#declared_side_of_over_short_3",
-  "text": "POS declared side of over/short. Store-level Over/Short (part 3)\nKind: Combined. Measure: Amount.\nBuilt from: - eBay Shipping (declared) - Walmart shipping (declared) - Store Sales Tax (declared) - Amazon Sales Tax (declared) - eBay sales tax (declared) - SOS postage expense (declared) - Store travel (declared) - Virtual Gift Card (declared) - VISA (declared) - Walmart (AR) (declared)"
+  "title": "Over/short: accounted for, part 3 (OVER_SHORT_ACCOUNTED_FOR_3)",
+  "url": "/user-guide/total-codes#over_short_accounted_for_3",
+  "text": "What the store accounted for: every POS-declared (Accounted For) total, subtracted. It is one side of over/short; add Over/short: accountable for to get the store's over/short. Part 3.\nKind: Combined. Measure: Amount.\nBuilt from: - eBay Shipping (declared) - Walmart shipping (declared) - Store Sales Tax (declared) - Amazon Sales Tax (declared) - eBay sales tax (declared) - SOS postage expense (declared) - Store travel (declared) - Virtual Gift Card (declared) - VISA (declared) - Walmart (AR) (declared)"
  },
  {
   "id": "total:ECOMMERCE_SALES_CLEARING_1",

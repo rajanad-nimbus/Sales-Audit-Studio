@@ -34,6 +34,39 @@ def missing_numbers(numbers: set[int]) -> list[int]:
     return [n for n in range(low + 1, high) if n not in numbers]
 
 
+GAP_DECISION_EVENTS = ("REGISTER_SEQUENCE_GAP_DISMISSED", "REGISTER_SEQUENCE_GAP_RESTORED")
+
+
+def gap_decision_numbers(state: dict) -> range:
+    """Transaction numbers one gap decision covers: a single number or an inclusive range."""
+    try:
+        if state.get("transaction_number") is not None:
+            number = int(state["transaction_number"])
+            return range(number, number + 1)
+        low, high = int(state["transaction_number_from"]), int(state["transaction_number_to"])
+    except (KeyError, TypeError, ValueError):
+        return range(0)
+    if high < low or high - low > MAX_GAP_SPAN:
+        return range(0)
+    return range(low, high + 1)
+
+
+def latest_gap_decisions(events) -> dict[tuple[str, str, int], AuditEvent]:
+    """The newest decision per (store day id, register, number), from events listed newest first.
+
+    A range decision covers every number in it, so a later single-number restore still wins.
+    """
+    latest: dict[tuple[str, str, int], AuditEvent] = {}
+    for event in events:
+        state = event.after_state or {}
+        register = state.get("register_id")
+        if register is None or register == "":
+            continue
+        for number in gap_decision_numbers(state):
+            latest.setdefault((event.object_id, str(register), number), event)
+    return latest
+
+
 def parse(number: str | None) -> int | None:
     """Real transaction numbers only; "0" marks records that carry none (till totals)."""
     if number is None or not number.isdigit():
@@ -145,21 +178,12 @@ async def undismissed_gaps(
             .where(
                 AuditEvent.object_type == "RegisterSequenceGap",
                 AuditEvent.object_id.in_(day_ids[offset : offset + CHUNK]),
-                AuditEvent.event_type.in_(
-                    ["REGISTER_SEQUENCE_GAP_DISMISSED", "REGISTER_SEQUENCE_GAP_RESTORED"]
-                ),
+                AuditEvent.event_type.in_(GAP_DECISION_EVENTS),
             )
             .order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc())
         )
-        for event in events.scalars():
-            state = event.after_state or {}
-            register, number = state.get("register_id"), state.get("transaction_number")
-            if register is None or number is None:
-                continue
-            try:
-                latest.setdefault((event.object_id, str(register), int(number)), event)
-            except (TypeError, ValueError):
-                continue
+        for key, event in latest_gap_decisions(events.scalars()).items():
+            latest.setdefault(key, event)
 
     dismissed = {
         (key_by_day_id[day_id], register, number)

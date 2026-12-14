@@ -66,7 +66,7 @@ function Results() {
         </EmptyGuide>
       )}
       {screens.length > 0 && (
-        <section className="guide-card" aria-label="Topics">
+        <section className="guide-section" aria-label="Topics">
           <h3>Topics</h3>
           <ul className="guide-list">
             {screens.map((t) => (
@@ -79,7 +79,7 @@ function Results() {
         </section>
       )}
       {workflows.length > 0 && (
-        <section className="guide-card" aria-label="Workflows">
+        <section className="guide-section" aria-label="Workflows">
           <h3>Workflows</h3>
           <ul className="guide-list">
             {workflows.map((w) => (
@@ -92,7 +92,7 @@ function Results() {
         </section>
       )}
       {scenarios.length > 0 && (
-        <section className="guide-card" aria-label="Scenarios">
+        <section className="guide-section" aria-label="Scenarios">
           <h3>Scenarios</h3>
           <ul className="guide-list">
             {scenarios.map((s) => (
@@ -105,7 +105,7 @@ function Results() {
         </section>
       )}
       {calcs.length > 0 && (
-        <section className="guide-card" aria-label="Calculations">
+        <section className="guide-section" aria-label="Calculations">
           <h3>Calculations</h3>
           <ul className="guide-list">
             {calcs.map((c) => (
@@ -118,7 +118,7 @@ function Results() {
         </section>
       )}
       {terms.length > 0 && (
-        <section className="guide-card" aria-label="Definitions">
+        <section className="guide-section" aria-label="Definitions">
           <h3>Definitions</h3>
           <dl className="guide-defs">
             {terms.map((t) => (

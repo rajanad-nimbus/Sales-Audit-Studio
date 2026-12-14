@@ -25,7 +25,13 @@ from apps.ingest import reconciliation
 from apps.ingest.audit_rules import first_failing_stop_rule_key
 from apps.ingest.manifests import iter_manifests, validate_business_date
 from apps.ingest.models import RegisterEvent, SourceRecord
-from apps.ingest.sequence import find_gaps, find_sequences, missing_numbers
+from apps.ingest.sequence import (
+    GAP_DECISION_EVENTS,
+    find_gaps,
+    find_sequences,
+    latest_gap_decisions,
+    missing_numbers,
+)
 from apps.ingest.shopify.day_totals import RECORD_PREFIX as SHOPIFY_DAY_TOTAL_PREFIX
 from apps.search import contains_literal
 from apps.security import scope
@@ -1288,9 +1294,7 @@ async def store_day_sequence_gaps(
                 .where(
                     AuditEvent.object_type == "RegisterSequenceGap",
                     AuditEvent.object_id == day.id,
-                    AuditEvent.event_type.in_(
-                        ["REGISTER_SEQUENCE_GAP_DISMISSED", "REGISTER_SEQUENCE_GAP_RESTORED"]
-                    ),
+                    AuditEvent.event_type.in_(GAP_DECISION_EVENTS),
                 )
                 .order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc())
             )
@@ -1298,12 +1302,10 @@ async def store_day_sequence_gaps(
         .scalars()
         .all()
     )
-    latest_decisions = {}
-    for event in decisions:
-        state = event.after_state or {}
-        key = (state.get("register_id"), state.get("transaction_number"))
-        if key[0] and key[1] is not None:
-            latest_decisions.setdefault(key, event)
+    latest_decisions = {
+        (register, number): event
+        for (_day_id, register, number), event in latest_gap_decisions(decisions).items()
+    }
     dismissed = {
         key: event
         for key, event in latest_decisions.items()

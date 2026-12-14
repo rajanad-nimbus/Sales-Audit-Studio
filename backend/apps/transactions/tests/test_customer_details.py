@@ -87,6 +87,7 @@ def test_transaction_and_source_projections_gate_customer_details_to_finance_and
         user_references={},
         paid_out_details={},
         register_id=None,
+        transaction_number=None,
         cashier_id=None,
         salesperson_id=None,
         transaction_type="Sale",

@@ -1,7 +1,7 @@
 'use client';
 
 import './guide.css';
-import { useState, type FormEvent } from 'react';
+import { Fragment, useState, type FormEvent } from 'react';
 import { Logo } from '@/components/Logo';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -9,7 +9,7 @@ import { useGuide } from '@/components/guide/useGuide';
 import { TOTAL_CODES } from '@/lib/help-total-codes';
 import { GUIDE_CALCULATIONS } from '@/lib/help-calculations';
 import { GUIDE_DEFINITION_GROUPS } from '@/lib/help-scenarios';
-import { GUIDE_HOME, topicHref } from '@/lib/help-routes';
+import { GUIDE_HOME, topicHref, workflowHref } from '@/lib/help-routes';
 
 export default function UserGuideLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -81,35 +81,53 @@ export default function UserGuideLayout({ children }: { children: React.ReactNod
         </form>
         <nav className="guide-nav" aria-label="User guide sections">
           {sections.map((section) => (
-            <Link
-              key={section.href}
-              href={section.href}
-              className={`guide-link${on(section.href, section.exact) ? ' on' : ''}`}
-              aria-current={on(section.href, section.exact) ? 'page' : undefined}
-            >
-              <b>{section.label}</b>
-              <small>{section.hint}</small>
-            </Link>
-          ))}
-          {on(`${GUIDE_HOME}/topics`) && (
-            <div className="guide-subnav" aria-label="Topics">
-              {guide.groups.map((group) => (
-                <details key={group.title} open={group.topics.some((t) => on(topicHref(t.path)))}>
-                  <summary>{group.title}</summary>
-                  {group.topics.map((topic) => (
-                    <Link
-                      key={topic.path}
-                      href={topicHref(topic.path)}
-                      className={on(topicHref(topic.path)) ? 'on' : undefined}
-                      aria-current={on(topicHref(topic.path)) ? 'page' : undefined}
+            <Fragment key={section.href}>
+              <Link
+                href={section.href}
+                className={`guide-link${on(section.href, section.exact) ? ' on' : ''}`}
+                aria-current={on(section.href, section.exact) ? 'page' : undefined}
+              >
+                <b>{section.label}</b>
+                <small>{section.hint}</small>
+              </Link>
+              {section.href === `${GUIDE_HOME}/topics` && on(section.href) && (
+                <div className="guide-subnav" aria-label="Topics">
+                  {guide.groups.map((group) => (
+                    <details
+                      key={group.title}
+                      open={group.topics.some((t) => on(topicHref(t.path)))}
                     >
-                      {guide.labelFor(topic.path) ?? topic.title}
+                      <summary>{group.title}</summary>
+                      {group.topics.map((topic) => (
+                        <Link
+                          key={topic.path}
+                          href={topicHref(topic.path)}
+                          className={on(topicHref(topic.path)) ? 'on' : undefined}
+                          aria-current={on(topicHref(topic.path)) ? 'page' : undefined}
+                        >
+                          {guide.labelFor(topic.path) ?? topic.title}
+                        </Link>
+                      ))}
+                    </details>
+                  ))}
+                </div>
+              )}
+              {section.href === `${GUIDE_HOME}/workflows` && on(section.href) && (
+                <div className="guide-subnav guide-subnav-flat" aria-label="Workflows">
+                  {guide.workflows.map((workflow) => (
+                    <Link
+                      key={workflow.id}
+                      href={workflowHref(workflow.id)}
+                      className={on(workflowHref(workflow.id)) ? 'on' : undefined}
+                      aria-current={on(workflowHref(workflow.id)) ? 'page' : undefined}
+                    >
+                      {workflow.title}
                     </Link>
                   ))}
-                </details>
-              ))}
-            </div>
-          )}
+                </div>
+              )}
+            </Fragment>
+          ))}
         </nav>
       </aside>
       <main className="guide-body" id="main-content">

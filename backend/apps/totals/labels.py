@@ -44,8 +44,8 @@ _SUBJECTS = {
 
 _LABELS = {
     "OVRSHT_S": "POS sales net of returns",
-    "OVRSHT_B": "Balance-level over/short",
-    "OVRSHT_POS": "Declared side of over/short",
+    "OVRSHT_B": "Over/short: accountable for",
+    "OVRSHT_POS": "Over/short: accounted for",
     "SLSTAXACC": "Store sales tax",
     "SLSTXAMZN": "Amazon sales tax",
     "SLSTXEBAY": "eBay sales tax",
@@ -76,6 +76,10 @@ _LABELS = {
 }
 
 _DESCRIPTIONS = {
+    "OVRSHT_B": "What the store is accountable for: every Accountable For total added together. It is one "
+    "side of over/short, not a difference; add Over/short: accounted for to get the store's over/short.",
+    "OVRSHT_POS": "What the store accounted for: every POS-declared (Accounted For) total, subtracted. It is "
+    "one side of over/short; add Over/short: accountable for to get the store's over/short.",
     "OVRSHT_S": "Net of POS sales and returns. Kept because the system requires a total with this code; it is not "
     "an over/short figure.",
 }

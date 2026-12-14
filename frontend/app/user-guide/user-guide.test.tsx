@@ -113,7 +113,7 @@ it('walks through a workflow step by step with links to each screen', async () =
 
 it('shows how many worked scenarios each topic holds', async () => {
   await renderAs(<ScreenGuides />, ME('finance', 'auditor', { screens }));
-  expect((await screen.findAllByText(/worked scenarios? ·/)).length).toBeGreaterThan(0);
+  expect((await screen.findAllByText(/^\d+ scenarios?$/)).length).toBeGreaterThan(0);
 });
 
 it('keeps the scenario catalog document in step with the data', () => {

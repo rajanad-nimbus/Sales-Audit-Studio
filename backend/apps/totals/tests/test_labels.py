@@ -21,12 +21,12 @@ from apps.totals.standard import STANDARD_TOTALS
         (
             "OVRSHT_B",
             "Balance-level Over/Short  [Over/Short]",
-            "Balance-level over/short",
+            "Over/short: accountable for",
         ),
         (
             "OVRSHT_B_2",
             "Balance-level Over/Short [Over/Short] (part 2)",
-            "Balance-level over/short, part 2",
+            "Over/short: accountable for, part 2",
         ),
         ("OVRSHT_S", "Store-level over/short", "POS sales net of returns"),
         ("SLSTAXACC", "Total Tax by Store [Tax]", "Store sales tax"),
@@ -45,10 +45,12 @@ def test_description_drops_the_category_suffix_and_typos():
     assert total_description("REMSLSCL", "Sales for eccommerce") == "Sales for e-commerce"
     assert total_description(
         "OVRSHT_POS_1", "Workbook OVRSHT_S: POS declared side [Over/Short] (part 1)"
-    ) == ("POS declared side (part 1)")
-    assert total_description(
+    ).endswith("Part 1.")
+    accounted = total_description(
         "OVRSHT_POS", "Workbook OVRSHT_S: POS declared side of over/short. Store-level Over/Short [Over/Short]"
-    ) == "POS declared side of over/short. Store-level Over/Short"
+    )
+    assert accounted.startswith("What the store accounted for") and "not a difference" not in accounted
+    assert "not a difference" in total_description("OVRSHT_B", "Balance-level Over/Short [Over/Short]")
     assert "not an over/short figure" in total_description("OVRSHT_S", "Store-level over/short")
 
 
@@ -85,7 +87,7 @@ def test_row_fields_keep_the_code_and_leave_built_in_totals_alone():
         (
             "OVRSHT_B_2",
             "Balance-level Over/Short [Over/Short] (part 2)",
-            "BALANCE_LEVEL_OVER_SHORT_2",
+            "OVER_SHORT_ACCOUNTABLE_FOR_2",
         ),
         ("REMSLSCL", "Sales for eccommerce", "ECOMMERCE_SALES_CLEARING"),
     ],

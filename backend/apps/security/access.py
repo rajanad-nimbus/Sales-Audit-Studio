@@ -172,7 +172,12 @@ SCREENS: tuple[Screen, ...] = (
         "Transaction Corrections",
         "Investigate & Correct",
         ("analyst", "finance"),
-        ("/api/transaction-adjustments", "/api/transactions"),
+        (
+            "/api/transaction-adjustments",
+            "/api/transactions",
+            # New correction prefills the chain; changing it stays an IT-only write.
+            "/api/system-options/default-chain",
+        ),
     ),
     Screen(
         "audit",
@@ -292,6 +297,7 @@ SCREENS: tuple[Screen, ...] = (
             "/api/production-readiness",
             "/api/reconciliation/policy",
             "/api/system-options",
+            "/api/system-options/default-chain",
             "/api/vouchers/options",
             "/api/vouchers/policy-package",
             "/api/vouchers/routing-policy",

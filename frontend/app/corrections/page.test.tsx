@@ -448,3 +448,36 @@ it('keeps the selected status when an earlier queue request finishes late', asyn
     expect(screen.queryByText('Proposed', { selector: '.badge' })).not.toBeInTheDocument()
   );
 });
+
+it('shows the register-event review queue only to a Finance or IT reviewer who can open Register Events', async () => {
+  const empty = { items: [], total: 0, pages: 1, status_counts: {} };
+  const registerEvents = {
+    key: 'register-events',
+    path: '/register-events',
+    label: 'Register Events',
+    group: 'Store Day Audit',
+    allowed: true,
+    roles: [],
+  };
+  const routes = {
+    'GET /api/transaction-adjustments': empty,
+    'GET /api/register-events/detail-corrections': empty,
+  };
+
+  const auditor = await renderAs(
+    <CorrectionsPage />,
+    ME('analyst', 'sales.auditor', { screens: [registerEvents] }),
+    routes
+  );
+  expect(await screen.findByRole('heading', { name: 'Corrections' })).toBeVisible();
+  expect(screen.queryByText(/Register-event correction review/)).not.toBeInTheDocument();
+  expect(calls('get', '/api/register-events/detail-corrections')).toHaveLength(0);
+  auditor.unmount();
+
+  await renderAs(
+    <CorrectionsPage />,
+    ME('finance', 'reviewer', { screens: [registerEvents] }),
+    routes
+  );
+  expect(await screen.findByText(/Register-event correction review/)).toBeInTheDocument();
+});

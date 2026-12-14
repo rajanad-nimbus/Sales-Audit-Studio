@@ -6,6 +6,7 @@ import logging
 import os
 import uuid
 from datetime import UTC, date, datetime, time, timedelta
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import HTTPException
 from integrations.ontology.nimbus import audit
@@ -477,10 +478,50 @@ async def closed_store_ids_for_date(
     return set((await db.execute(query)).scalars().all())
 
 
+# The last time zone on Earth to finish a calendar date. Used when a Store has no usable
+# ERP-synced timezone: it can only delay a Day Close finding, never raise one early.
+LATEST_BUSINESS_DAY_ZONE = ZoneInfo("Etc/GMT+12")
+
+
+async def store_zones_for_day_end(db: AsyncSession, store_ids: set[str]) -> dict[str, ZoneInfo]:
+    """Each Store's ERP-synced timezone, falling back to the latest zone when missing or invalid."""
+    zones = {store_id: LATEST_BUSINESS_DAY_ZONE for store_id in store_ids}
+    if not store_ids:
+        return zones
+    rows = await db.execute(
+        select(FoundationReference.code, FoundationReference.attributes).where(
+            FoundationReference.category == "Store",
+            FoundationReference.active.is_(True),
+            FoundationReference.code.in_(store_ids),
+        )
+    )
+    for store_id, attributes in rows:
+        timezone = attributes.get("iana_timezone") if isinstance(attributes, dict) else None
+        if isinstance(timezone, str) and timezone.strip():
+            try:
+                zones[store_id] = ZoneInfo(timezone.strip())
+            except (ZoneInfoNotFoundError, ValueError):
+                pass
+    return zones
+
+
+def business_day_ended(business_date: str, zone: ZoneInfo, now: datetime) -> bool:
+    """Has the Store's local calendar moved past the business date?"""
+    next_day = date.fromisoformat(business_date) + timedelta(days=1)
+    return now >= datetime.combine(next_day, time(), tzinfo=zone)
+
+
 async def sync_day_close_dependency_cases(
-    db: AsyncSession, days: list[StoreDay], ingest: dict[tuple[str, str], dict]
+    db: AsyncSession,
+    days: list[StoreDay],
+    ingest: dict[tuple[str, str], dict],
+    now: datetime | None = None,
 ) -> int:
-    """Raise/update a blocking dependency case until a required POS close marker arrives."""
+    """Raise/update a blocking dependency case until a required POS close marker arrives.
+
+    Day Close is sent after trading ends, so the marker counts as missing only once the business
+    date has ended in the Store's local time. A case raised earlier is withdrawn as premature.
+    """
     from apps.audit.models import AuditEvent
     from apps.cases.identifiers import generate_case_number
 
@@ -508,14 +549,18 @@ async def sync_day_close_dependency_cases(
             .first()
         )
 
+    now = now or utcnow()
+    zones = await store_zones_for_day_end(db, {day.store_id for day in days})
     changed = 0
     for day in days:
         state = ingest[(day.store_id, day.business_date)]
-        marker_missing = (
+        marker_absent = (
             state.get("day_close", {}).get("required")
             and not state.get("day_close", {}).get("markers_complete")
             and state.get("day_close", {}).get("pos_transactions", 0) > 0
         )
+        trading = not business_day_ended(day.business_date, zones[day.store_id], now)
+        marker_missing = marker_absent and not trading
         existing = await open_dependency_case(day)
         opens = marker_missing and existing is None
         closes = not marker_missing and existing is not None
@@ -600,7 +645,13 @@ async def sync_day_close_dependency_cases(
                 "exception_status": exception.status if exception else None,
             }
             marker_received = state.get("day_close", {}).get("markers_complete", False)
-            resolution = "marker_received" if marker_received else "requirement_disabled"
+            resolution = (
+                "marker_received"
+                if marker_received
+                else "business_day_in_progress"
+                if marker_absent and trading
+                else "requirement_disabled"
+            )
             existing.status = "Closed"
             existing.investigation_status = "Dependency Satisfied"
             if exception is not None:
@@ -614,11 +665,18 @@ async def sync_day_close_dependency_cases(
                     object_type="Case",
                     object_id=existing.id,
                     case_id=existing.id,
-                    action_description=(
-                        "Required POS Day Close marker received; dependency satisfied"
-                        if marker_received
-                        else "POS Day Close marker requirement disabled; dependency satisfied"
-                    ),
+                    action_description={
+                        "marker_received": (
+                            "Required POS Day Close marker received; dependency satisfied"
+                        ),
+                        "business_day_in_progress": (
+                            "Business day has not ended in the store's time zone; the missing "
+                            "POS Day Close is not yet a finding"
+                        ),
+                        "requirement_disabled": (
+                            "POS Day Close marker requirement disabled; dependency satisfied"
+                        ),
+                    }[resolution],
                     before_state=before,
                     after_state={
                         "case_status": "Closed",

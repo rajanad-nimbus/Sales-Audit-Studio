@@ -6828,6 +6828,52 @@ describe('Case detail: incomplete evidence decision gate', () => {
     expect(conflictNotice).toHaveTextContent('Treat Product absence as unverified');
   });
 
+  it('names the reference a missing evidence requirement is waiting for', async () => {
+    const caseId = 'case-tax-rate-gap';
+    const routes = pendingValidationScenario(caseId, 'generic', ['TAX_MISMATCH']);
+    const casePath = `GET /api/cases/${caseId}`;
+    const detail = (routes[casePath] as () => Record<string, any>)();
+    routes[casePath] = {
+      ...detail,
+      case: { ...detail.case, evidence_completeness: 50 },
+      required_evidence: ['Transaction detail', 'Tax rates'],
+    };
+    routes[`GET /api/cases/${caseId}/evidence`] = [
+      {
+        id: 'transaction-detail',
+        evidence_type: 'Transaction detail',
+        status: 'Complete',
+        source_system: 'POS',
+        retrieved_at: '2026-10-01T10:00:00Z',
+        source_record_ids: ['POS-RECORD-17'],
+      },
+      {
+        id: 'tax-rates',
+        evidence_type: 'Tax rates',
+        status: 'Unavailable',
+        source_system: 'Unavailable',
+        retrieved_at: '2026-10-01T10:01:00Z',
+        source_record_ids: [],
+        reason: 'Tax code DSTRCT is not in Foundation data',
+      },
+    ];
+    const params = Object.assign(Promise.resolve({ id: caseId }), {
+      status: 'fulfilled' as const,
+      value: { id: caseId },
+    });
+
+    await renderAs(
+      <Suspense fallback="Loading case">
+        <CaseDetailPage params={params} />
+      </Suspense>,
+      ME('finance'),
+      routes
+    );
+
+    const gaps = await screen.findByLabelText('Required evidence gaps');
+    expect(gaps).toHaveTextContent('Tax code DSTRCT is not in Foundation data');
+  });
+
   it('matches a completed legacy Item master snapshot to the generic Product table requirement', async () => {
     const caseId = 'case-product-legacy-evidence-label';
     const routes = pendingValidationScenario(caseId, 'generic', ['SKU_NOT_FOUND']);

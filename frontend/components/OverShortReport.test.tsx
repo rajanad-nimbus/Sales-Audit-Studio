@@ -44,6 +44,11 @@ describe('OverShortReport', () => {
     const { container } = render(<OverShortReport />);
 
     expect(await screen.findByText('No cash declarations in this range')).toBeInTheDocument();
+    // POS-declared cash lives on the Store Day, so an empty report points there.
+    expect(screen.getByRole('link', { name: 'Store Days & Totals' })).toHaveAttribute(
+      'href',
+      '/store-days'
+    );
     expect(container.querySelector('.cc-kpis')).not.toBeInTheDocument();
     expect(screen.queryByText('0 visible rows')).not.toBeInTheDocument();
   });

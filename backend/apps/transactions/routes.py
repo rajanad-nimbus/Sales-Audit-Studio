@@ -172,9 +172,15 @@ def conditions(
     if currency:
         c.append(CanonicalTransaction.currency == currency)
     if audit_case:
-        open_case_ids = select(AuditEvent.case_id).where(
-            AuditEvent.event_type == "CASE_CREATED",
-            case_creation_mentions_transaction(db, CanonicalTransaction.id),
+        # Correlate explicitly: nested two levels deep, the outer transaction is not picked up
+        # automatically and each row would count every linked case in its store.
+        open_case_ids = (
+            select(AuditEvent.case_id)
+            .where(
+                AuditEvent.event_type == "CASE_CREATED",
+                case_creation_mentions_transaction(db, CanonicalTransaction.id),
+            )
+            .correlate(CanonicalTransaction)
         )
         matching_open_case = (
             select(Case.id)
@@ -274,9 +280,14 @@ async def list_transactions(
     date_to = canonical_date_filter(date_to, "date_to")
     if date_from and date_to and date_from > date_to:
         raise HTTPException(status_code=422, detail="date_from must not be after date_to")
-    causal_case_ids = select(AuditEvent.case_id).where(
-        AuditEvent.event_type == "CASE_CREATED",
-        case_creation_mentions_transaction(db, CanonicalTransaction.id),
+    # Correlated explicitly for the same reason as the audit-case filter in `conditions`.
+    causal_case_ids = (
+        select(AuditEvent.case_id)
+        .where(
+            AuditEvent.event_type == "CASE_CREATED",
+            case_creation_mentions_transaction(db, CanonicalTransaction.id),
+        )
+        .correlate(CanonicalTransaction)
     )
     open_case_count = (
         select(func.count(func.distinct(Case.id)))
