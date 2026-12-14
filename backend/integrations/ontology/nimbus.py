@@ -108,11 +108,14 @@ def investigate(
     product_code_suppressed_by_pos = False
     suppression_source_ids = set()
     for req in required:
-        records = evidence_by_requirement.get(req, [])
+        # A `missing` record explains a gap (e.g. a tax code absent from Foundation data); it is not evidence.
+        gaps = [r for r in evidence_by_requirement.get(req, []) if r.get("missing")]
+        records = [r for r in evidence_by_requirement.get(req, []) if not r.get("missing")]
         truncated = any(r.get("truncated", False) for r in records)
         stale = any(r.get("stale", False) for r in records)
-        incomplete = truncated or stale
+        incomplete = truncated or stale or bool(gaps)
         status = "Partial" if records and incomplete else "Complete" if records else "Unavailable"
+        gap_reason = "; ".join(dict.fromkeys(r["reason"] for r in gaps if r.get("reason")))
         if records and not incomplete:
             complete += 1
         source_details = [
@@ -288,6 +291,7 @@ def investigate(
                     **({"source_details": source_details} if source_details else {}),
                     **({"findings": linked_findings} if linked_findings else {}),
                     **({"human_assertions": human_assertions} if human_assertions else {}),
+                    **({"reason": gap_reason} if gap_reason else {}),
                 },
                 retrieved_at=utcnow(),
             )

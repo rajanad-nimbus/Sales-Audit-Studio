@@ -222,6 +222,7 @@ def test_every_ontology_evidence_requirement_has_an_explicit_retrieval_mapping()
             "configured_rule",
             "configured_transaction_rule",
             "item_catalog",
+            "tax_code_references",
             "store_reference",
             "connector_log",
             "related_shopify_decision",
@@ -1326,10 +1327,13 @@ def test_evaluation_scenario_evidence_is_scoped_and_citable(scenario):
                 }
                 recommendation = nimbus.investigate(db, case, [error], complete_evidence)
                 await db.flush()
+                # A `missing` record names a gap (e.g. an unusable tax code); it is not evidence.
                 complete_investigation = all(
                     records
                     and not any(
-                        record.get("truncated", False) or record.get("stale", False)
+                        record.get("truncated", False)
+                        or record.get("stale", False)
+                        or record.get("missing", False)
                         for record in records
                     )
                     for records in complete_evidence.values()
@@ -1346,7 +1350,9 @@ def test_evaluation_scenario_evidence_is_scoped_and_citable(scenario):
                         sum(
                             bool(records)
                             and not any(
-                                record.get("truncated", False) or record.get("stale", False)
+                                record.get("truncated", False)
+                                or record.get("stale", False)
+                                or record.get("missing", False)
                                 for record in records
                             )
                             for records in complete_evidence.values()

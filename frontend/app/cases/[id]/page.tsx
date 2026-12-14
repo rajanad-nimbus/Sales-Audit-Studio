@@ -1233,12 +1233,17 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
           {
             evidence_type: activeEvidenceRequirementLabels.get(evidenceType) ?? evidenceType,
             status: latest?.status ?? 'Missing',
+            reason: latest?.reason ?? null,
           },
         ];
       })
     : latestEvidence
         .filter((item) => item.status !== 'Complete')
-        .map((item) => ({ evidence_type: item.evidence_type, status: item.status }));
+        .map((item) => ({
+          evidence_type: item.evidence_type,
+          status: item.status,
+          reason: item.reason ?? null,
+        }));
   const incompleteEvidence = latestEvidence.filter(
     (item) =>
       ['Unavailable', 'Partial'].includes(item.status) &&
@@ -3179,6 +3184,7 @@ export default function CaseDetailPage({ params }: { params: Promise<{ id: strin
                         :{' '}
                         {conciseEvidenceRequirement(item.evidence_type) ??
                           pretty(item.evidence_type)}
+                        {item.reason ? ` — ${genericAuditTerms(item.reason)}` : ''}
                       </span>
                     ))}
                     {c.investigation_status !== 'Awaiting Evidence' && (

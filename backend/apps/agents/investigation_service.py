@@ -76,6 +76,7 @@ class CaseSourceRows:
     audited_totals_exports: tuple[dict, ...] = ()
     store_references: dict | None = None
     configured_transaction_rules: tuple[dict, ...] = ()
+    tax_code_references: dict | None = None
 
     def __iter__(self):
         return iter(self.records)
@@ -88,6 +89,55 @@ class InvestigationException:
     id: str
     exception_type: str
     exception_amount: Decimal
+
+
+def tax_rate_evidence(lookup: dict) -> list[dict]:
+    """Usable Foundation tax rates, plus a `missing` record naming each code that has none.
+
+    A `missing` record is not evidence: it explains why the requirement is not met, so the
+    case can name the reference to load instead of only saying "Tax rates".
+    """
+    if lookup.get("error"):
+        return []
+    records = []
+    for tax in lookup.get("tax_codes", []):
+        code = tax.get("tax_code")
+        problem = None
+        if tax.get("status") == "not_found_in_available_references":
+            problem = f"Tax code {code} is not in Foundation data"
+        elif tax.get("status") != "active":
+            problem = f"Tax code {code} is inactive in Foundation data"
+        elif tax.get("rate_status") != "present":
+            problem = f"Tax code {code} has no rate in Foundation data"
+        elif tax.get("effective_date_status") == "not_recorded":
+            # A current rate without dates does not establish the rate on the business date.
+            problem = (
+                f"Tax code {code} has no effective dates in Foundation data, so its rate on "
+                f"{lookup.get('business_date')} is not established"
+            )
+        elif tax.get("effective_date_status") != "applicable":
+            problem = f"Tax code {code} is not effective on {lookup.get('business_date')}"
+        if problem:
+            records.append(
+                {
+                    "missing": True,
+                    "reason": problem,
+                    "source_record_id": f"tax-code:{code}",
+                    "source_system": "Foundation tax codes",
+                    "tax_code": code,
+                }
+            )
+            continue
+        configuration = tax.get("configuration") or {}
+        records.append(
+            {
+                "source_record_id": tax.get("reference_id"),
+                "source_system": "Foundation tax codes",
+                "tax_code": code,
+                "rate": configuration.get("rate", configuration.get("tax_rate")),
+            }
+        )
+    return records
 
 
 def evidence_for_requirement(
@@ -203,6 +253,10 @@ def evidence_for_requirement(
                         }
                     )
         return evidence
+    if spec.get("tax_code_references"):
+        if not isinstance(rows, CaseSourceRows) or not rows.tax_code_references:
+            return []
+        return tax_rate_evidence(rows.tax_code_references)
     if spec.get("store_reference"):
         if not isinstance(rows, CaseSourceRows) or not rows.store_references:
             return []
@@ -611,6 +665,19 @@ async def case_source_rows(db: AsyncSession, case: Case, requirements: list[str]
         listed = await tools.call("list_transactions", {})
         if listed.get("transactions"):
             store_references = await tools.call("lookup_store_references", {})
+    tax_code_references = None
+    if any(
+        (ontology.EVIDENCE_SOURCES.get(requirement) or {}).get("tax_code_references")
+        for requirement in requirements
+    ):
+        from apps.agents.agent_tools import EvidenceTools
+
+        tools = EvidenceTools(db, case)
+        listed = await tools.call("list_transactions", {})
+        transaction_ids = [row["transaction_id"] for row in listed.get("transactions", [])]
+        if transaction_ids:
+            await tools.call("list_transaction_details", {"transaction_ids": transaction_ids})
+            tax_code_references = await tools.call("lookup_tax_code_references", {})
     return CaseSourceRows(
         ordered_records,
         frozenset(truncated_scopes),
@@ -635,6 +702,7 @@ async def case_source_rows(db: AsyncSession, case: Case, requirements: list[str]
         audited_totals_exports,
         store_references,
         configured_transaction_rules,
+        tax_code_references,
     )
 
 
@@ -661,7 +729,7 @@ def _evidence_scopes(requirements: list[str]) -> set[tuple[str | None, str | Non
             continue
         if spec.get("item_catalog"):
             continue
-        if spec.get("store_reference"):
+        if spec.get("store_reference") or spec.get("tax_code_references"):
             continue
         if spec.get("connector_log"):
             continue
@@ -3475,6 +3543,7 @@ async def resume_waiting_cases(
                 record["source_record_id"] not in previous.get(requirement, set())
                 for requirement, records in current.items()
                 for record in records
+                if not record.get("missing")
             )
             if not has_new_source_evidence:
                 continue
