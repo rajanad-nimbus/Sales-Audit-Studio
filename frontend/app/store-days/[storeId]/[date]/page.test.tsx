@@ -1324,6 +1324,51 @@ describe('Store day detail: completeness and readiness', () => {
     expect(document.querySelector('.toast-stack')).toBeEmptyDOMElement();
   });
 
+  it('dismisses a numbering jump as one range with one reason', async () => {
+    const user = userEvent.setup();
+    let dismissed = false;
+    await open(detail(), ME('analyst'), {
+      [`GET ${DAY}/sequence-gaps`]: () => ({
+        registers: [
+          {
+            register_id: 'R1',
+            missing: dismissed ? [] : [72, 73, 74],
+            count: dismissed ? 0 : 9927,
+            dismissed: [],
+          },
+        ],
+        pagination: { page: 1, page_size: 100, total: dismissed ? 0 : 9927, pages: 1 },
+      }),
+      [`POST ${DAY}/sequence-gaps/R1/dismiss-range`]: () => {
+        dismissed = true;
+        return { dismissed: 9927, status: 'Dismissed' };
+      },
+    });
+    await user.click(screen.getByRole('tab', { name: /Missing transactions/ }));
+    const range = screen.getByRole('group', { name: 'Dismiss a range on register R1' });
+    const submit = within(range).getByRole('button', { name: 'Mark range not transactions' });
+    expect(submit).toBeDisabled();
+    await user.type(within(range).getByRole('spinbutton', { name: 'First missing number' }), '72');
+    await user.type(within(range).getByRole('spinbutton', { name: 'Last missing number' }), '9998');
+    await user.type(
+      within(range).getByRole('textbox', { name: 'Reason the range is not expected' }),
+      'Register numbering jumped to 9999'
+    );
+    await user.click(submit);
+
+    await waitFor(() =>
+      expect(calls('post', `${DAY}/sequence-gaps/R1/dismiss-range`)).toHaveLength(1)
+    );
+    expect(calls('post', `${DAY}/sequence-gaps/R1/dismiss-range`)[0][1]).toEqual({
+      transaction_number_from: 72,
+      transaction_number_to: 9998,
+      reason: 'Register numbering jumped to 9999',
+    });
+    expect(
+      await screen.findByText('9,927 gaps marked as not transactions.', { exact: true })
+    ).toBeInTheDocument();
+  });
+
   it('restores a dismissed gap to review', async () => {
     const user = userEvent.setup();
     let restored = false;

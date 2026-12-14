@@ -45,7 +45,12 @@ from apps.controls.foundation.product_effectivity import (
 from apps.exports.models import ExportBatch, ExportDestination, ExportItem
 from apps.ingest.models import RegisterEvent, ShopifyReferenceSyncState, SourceRecord
 from apps.ingest.pos_formats import standard
-from apps.ingest.sequence import find_gaps, undismissed_gaps
+from apps.ingest.sequence import (
+    GAP_DECISION_EVENTS,
+    find_gaps,
+    latest_gap_decisions,
+    undismissed_gaps,
+)
 from apps.ingest.transaction_counts import refund_activity_evidence
 from apps.security.sensitive_data import redact_sensitive_preview
 from apps.store_days.models import (
@@ -1016,12 +1021,7 @@ class EvidenceTools:
                         .where(
                             AuditEvent.object_type == "RegisterSequenceGap",
                             AuditEvent.object_id == day_id,
-                            AuditEvent.event_type.in_(
-                                [
-                                    "REGISTER_SEQUENCE_GAP_DISMISSED",
-                                    "REGISTER_SEQUENCE_GAP_RESTORED",
-                                ]
-                            ),
+                            AuditEvent.event_type.in_(GAP_DECISION_EVENTS),
                         )
                         .order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc())
                     )
@@ -1031,12 +1031,12 @@ class EvidenceTools:
                 if day_id
                 else []
             )
-            latest_decisions = {}
-            for decision in decision_rows:
-                state = decision.after_state or {}
-                key = (str(state.get("register_id") or ""), state.get("transaction_number"))
-                if key[0] and key[1] is not None:
-                    latest_decisions.setdefault(key, decision)
+            latest_decisions = {
+                (register, number): decision
+                for (_day_id, register, number), decision in latest_gap_decisions(
+                    decision_rows
+                ).items()
+            }
             register_ids = set(all_register_gaps) | {
                 register for register, _number in latest_decisions
             }
@@ -1045,6 +1045,7 @@ class EvidenceTools:
             any_register_truncated = False
             for register in sorted(register_ids):
                 missing = all_register_gaps.get(register, [])
+                missing_set = set(missing)
                 active = set(register_gaps.get(register, []))
                 dismissed = []
                 restored = []
@@ -1056,7 +1057,7 @@ class EvidenceTools:
                         parsed_number = int(number)
                     except (TypeError, ValueError):
                         continue
-                    if parsed_number not in missing:
+                    if parsed_number not in missing_set:
                         continue
                     self.seen_ids.add(decision.id)
                     disposition = {

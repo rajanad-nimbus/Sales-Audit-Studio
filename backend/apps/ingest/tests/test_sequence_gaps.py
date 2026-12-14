@@ -613,3 +613,121 @@ def test_duplicate_missing_checks_option_gates_only_duplicate_and_sequence_findi
         assert enabled["exceptions"].get("MISSING_TRAN") == 1
 
     run_with_db(scenario)
+
+
+def test_a_numbering_jump_is_dismissed_as_one_range_and_one_number_can_be_restored():
+    from apps.store_days.readiness import unresolved_sequence_gap_counts
+    from apps.store_days.sequence_gap_routes import (
+        SequenceGapDecision,
+        SequenceGapRangeDismissal,
+        decide_sequence_gap,
+        dismiss_sequence_gap_range,
+    )
+
+    async def scenario(db):
+        day = StoreDay(id="d", store_id="S1", business_date=DAY)
+        db.add(day)
+        await db.flush()
+        # Numbers 1-3, then a jump to 500: 4..499 never existed.
+        await ingest(db, "POS", "d1", [sale(1), sale(2), sale(3), sale(500)])
+        await db.commit()
+        key = ("S1", DAY)
+        auditor = {"user": "sales.auditor", "role": "analyst"}
+        assert (await unresolved_sequence_gap_counts(db, [day]))[key] == 496
+
+        result = await dismiss_sequence_gap_range(
+            "S1",
+            DAY,
+            "R1",
+            SequenceGapRangeDismissal(
+                transaction_number_from=1,
+                transaction_number_to=10_000,
+                reason="Register numbering jumped after a reset",
+            ),
+            db,
+            auditor,
+        )
+        assert result["transaction_number_from"] == 4
+        assert result["transaction_number_to"] == 499
+        assert result["dismissed"] == 496
+        assert (await unresolved_sequence_gap_counts(db, [day]))[key] == 0
+        events = (
+            (
+                await db.execute(
+                    select(AuditEvent).where(AuditEvent.object_type == "RegisterSequenceGap")
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert len(events) == 1 and events[0].after_state["reason"].startswith("Register numbering")
+
+        # A later single-number decision still wins over the range.
+        await decide_sequence_gap(
+            "S1",
+            DAY,
+            "R1",
+            250,
+            SequenceGapDecision(decision="restore", reason="Receipt 250 was found"),
+            db,
+            auditor,
+        )
+        assert (await unresolved_sequence_gap_counts(db, [day]))[key] == 1
+        listed = await store_day_sequence_gaps("S1", DAY, 1, 200, db, auditor)
+        assert listed["summary"]["active_gaps"] == 1
+        assert listed["summary"]["dismissed_gaps"] == 495
+
+        with pytest.raises(HTTPException) as nothing_open:
+            await dismiss_sequence_gap_range(
+                "S1",
+                DAY,
+                "R1",
+                SequenceGapRangeDismissal(
+                    transaction_number_from=4, transaction_number_to=200, reason="again"
+                ),
+                db,
+                auditor,
+            )
+        assert nothing_open.value.status_code == 409
+
+    run_with_db(scenario)
+
+
+def test_a_range_must_not_span_received_transactions():
+    from apps.store_days.sequence_gap_routes import (
+        SequenceGapRangeDismissal,
+        dismiss_sequence_gap_range,
+    )
+
+    async def scenario(db):
+        db.add(StoreDay(id="d", store_id="S1", business_date=DAY))
+        await db.flush()
+        await ingest(db, "POS", "d1", [sale(1), sale(5), sale(9)])
+        await db.commit()
+        auditor = {"user": "sales.auditor", "role": "analyst"}
+        with pytest.raises(HTTPException) as broken_run:
+            await dismiss_sequence_gap_range(
+                "S1",
+                DAY,
+                "R1",
+                SequenceGapRangeDismissal(
+                    transaction_number_from=2, transaction_number_to=8, reason="reset"
+                ),
+                db,
+                auditor,
+            )
+        assert broken_run.value.status_code == 409
+        with pytest.raises(HTTPException) as backwards:
+            await dismiss_sequence_gap_range(
+                "S1",
+                DAY,
+                "R1",
+                SequenceGapRangeDismissal(
+                    transaction_number_from=8, transaction_number_to=2, reason="reset"
+                ),
+                db,
+                auditor,
+            )
+        assert backwards.value.status_code == 422
+
+    run_with_db(scenario)

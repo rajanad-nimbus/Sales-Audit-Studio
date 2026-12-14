@@ -375,6 +375,10 @@ export default function StoreDayDetailPage({
   const [ioError, setIoError] = useState('');
   const [gapReasons, setGapReasons] = useState<Record<string, string>>({});
   const [gapNotice, setGapNotice] = useState('');
+  const [gapRanges, setGapRanges] = useState<
+    Record<string, { from: string; to: string; reason: string }>
+  >({});
+  const [gapRangeBusy, setGapRangeBusy] = useState('');
   const [gapBusyKeys, setGapBusyKeys] = useState<string[]>([]);
   const gapBusyKeysRef = useRef(new Set<string>());
   const gapLoadSequence = useRef(0);
@@ -952,6 +956,42 @@ export default function StoreDayDetailPage({
     } finally {
       gapBusyKeysRef.current.delete(key);
       setGapBusyKeys([...gapBusyKeysRef.current]);
+    }
+  };
+
+  const setGapRange = (registerId: string, field: 'from' | 'to' | 'reason', value: string) =>
+    setGapRanges((current) => ({
+      ...current,
+      [registerId]: {
+        ...(current[registerId] ?? { from: '', to: '', reason: '' }),
+        [field]: value,
+      },
+    }));
+
+  const dismissGapRange = async (registerId: string) => {
+    const range = gapRanges[registerId];
+    const from = Number(range?.from);
+    const to = Number(range?.to);
+    const reason = range?.reason?.trim();
+    if (!range?.from || !range?.to || !Number.isInteger(from) || !Number.isInteger(to) || !reason) {
+      toast('Enter the first and last number and why the range is not expected.', 'error');
+      return;
+    }
+    if (gapRangeBusy) return;
+    setGapRangeBusy(registerId);
+    setGapNotice('');
+    try {
+      const { data } = await api.post<{ dismissed: number }>(
+        `${dayApi({ store_id: storeId, business_date: date })}/sequence-gaps/${encodeURIComponent(registerId)}/dismiss-range`,
+        { transaction_number_from: from, transaction_number_to: to, reason }
+      );
+      await loadSequenceGaps(gapPagination.page, gapPagination.page_size);
+      setGapRanges((current) => ({ ...current, [registerId]: { from: '', to: '', reason: '' } }));
+      setGapNotice(`${formatNumber(data.dismissed)} gaps marked as not transactions.`);
+    } catch (e) {
+      toast(apiError(e, 'Could not dismiss the range.'), 'error');
+    } finally {
+      setGapRangeBusy('');
     }
   };
 
@@ -3230,6 +3270,59 @@ export default function StoreDayDetailPage({
                         Register {register.register_id}{' '}
                         <small className="act-sub">{formatNumber(register.count)} unresolved</small>
                       </h3>
+                      {canDecideSequenceGap && register.count > 1 && (
+                        <div
+                          className="toolbar sequence-gap-actions"
+                          role="group"
+                          aria-label={`Dismiss a range on register ${register.register_id}`}
+                        >
+                          <span className="hint">
+                            Numbering jump or reset? Dismiss one unbroken run of missing numbers
+                            with one reason.
+                          </span>
+                          {(['from', 'to'] as const).map((end) => (
+                            <input
+                              key={end}
+                              type="number"
+                              min={0}
+                              className="sequence-gap-reason"
+                              aria-label={
+                                end === 'from' ? 'First missing number' : 'Last missing number'
+                              }
+                              placeholder={end === 'from' ? 'First number' : 'Last number'}
+                              value={gapRanges[register.register_id]?.[end] ?? ''}
+                              onChange={(event) =>
+                                setGapRange(register.register_id, end, event.target.value)
+                              }
+                            />
+                          ))}
+                          <input
+                            className="sequence-gap-reason"
+                            aria-label="Reason the range is not expected"
+                            maxLength={2000}
+                            placeholder="Reason these numbers are not expected"
+                            value={gapRanges[register.register_id]?.reason ?? ''}
+                            onChange={(event) =>
+                              setGapRange(register.register_id, 'reason', event.target.value)
+                            }
+                          />
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={
+                              !!gapRangeBusy ||
+                              !gapRanges[register.register_id]?.from ||
+                              !gapRanges[register.register_id]?.to ||
+                              !gapRanges[register.register_id]?.reason?.trim()
+                            }
+                            onClick={() => void dismissGapRange(register.register_id)}
+                          >
+                            {gapRangeBusy === register.register_id
+                              ? 'Saving…'
+                              : 'Mark range not transactions'}
+                          </Button>
+                        </div>
+                      )}
                       {register.missing.length === 0 && register.dismissed.length === 0 ? (
                         <p className="cc-empty">No sequence gaps.</p>
                       ) : (
