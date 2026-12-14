@@ -1,5 +1,6 @@
 import asyncio
 import uuid
+from decimal import Decimal
 
 import pytest
 from apps.controls.foundation.models import FoundationReference
@@ -54,8 +55,11 @@ def refund(refund_id, order_id, qty, subtotal, tax, sku="SHIRT"):
     )
 
 
-def audit(*deliveries, catalog=(), product_catalog=()):
-    """Ingest each delivery and reconcile once at the end; return the line-rule exception types."""
+def audit(*deliveries, catalog=(), product_catalog=(), amounts=False):
+    """Ingest each delivery and reconcile once at the end; return the line-rule exception types.
+
+    With `amounts`, return each line-rule exception type with its recorded amounts instead.
+    """
 
     async def go():
         engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool)
@@ -86,6 +90,15 @@ def audit(*deliveries, catalog=(), product_catalog=()):
                     )
                     await service.ingest(db, source, f"d{number}", list(records))
                 await reconciliation.reconcile(db)
+                if amounts:
+                    rows = await db.execute(
+                        select(DBException.exception_type, DBException.exception_amount)
+                    )
+                    found = {}
+                    for exception_type, amount in rows:
+                        if exception_type in LINE_RULES:
+                            found.setdefault(exception_type, []).append(Decimal(str(amount)))
+                    return found
                 types = (await db.execute(select(DBException.exception_type))).scalars().all()
                 return sorted(set(types) & LINE_RULES)
         finally:
@@ -145,6 +158,17 @@ def test_inactive_product_overrides_an_active_legacy_item_with_the_same_code():
 def test_tax_that_does_not_match_the_rates_is_flagged():
     bad = order(tax_lines=[{"title": "Sales tax", "rate": 0.1, "price": "7.00"}], total="107.00")
     assert audit([bad]) == ["TAX_MISMATCH"]
+
+
+def test_under_charged_tax_reports_the_full_shortfall_not_less_the_rounding_allowance():
+    """$100 at 10% should carry $10.00; $7.00 is $3.00 short. Rounding only decides whether to flag."""
+    bad = order(tax_lines=[{"title": "Sales tax", "rate": 0.1, "price": "7.00"}], total="107.00")
+    assert audit([bad], amounts=True) == {"TAX_MISMATCH": [Decimal("3.00")]}
+
+
+def test_over_charged_tax_reports_the_full_excess():
+    bad = order(tax_lines=[{"title": "Sales tax", "rate": 0.1, "price": "13.00"}], total="113.00")
+    assert audit([bad], amounts=True) == {"TAX_MISMATCH": [Decimal("3.00")]}
 
 
 def test_taxable_line_with_expected_rate_and_zero_tax_is_flagged():

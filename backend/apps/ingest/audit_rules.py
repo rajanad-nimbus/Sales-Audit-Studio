@@ -1046,7 +1046,8 @@ async def flag_tax_mismatches(db, transactions, lines, flag):
         if tax > top + tolerance:
             flag("TAX_MISMATCH", tax - top, t)
         elif tax < floor:
-            flag("TAX_MISMATCH", floor - tax, t)
+            # The tolerance decides whether to flag; the amount is the full shortfall.
+            flag("TAX_MISMATCH", floor + tolerance - tax, t)
 
 
 async def flag_returns_over_sold(db, transactions, lines, flag):
