@@ -49,7 +49,7 @@ def test_assistant_only_accessible_to_roles_allowed_case_context(monkeypatch, ro
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=main.app), base_url="http://test"
         ) as client:
-            return await client.post("/api/chat", json={"message": "hello"})
+            return await client.post("/api/chat", json={"message": "which cases need a decision today"})
 
     response = asyncio.run(run())
     assert response.status_code == (200 if allowed else 403)
