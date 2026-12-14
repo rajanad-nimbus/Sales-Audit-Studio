@@ -463,10 +463,18 @@ def with_day_close(
 ) -> dict:
     """Expose the POS close marker separately from transaction/control-total completeness.
 
-    A store with a POS cutoff never sends Day Close, so the marker is not required for it.
+    A store with a POS cutoff never sends Day Close, so the marker is not required for it. Nor is it
+    required when POS sent nothing for the day (an online-only day), unless an expected register
+    roster says registers must close anyway; this matches `source_day_boundary_ready`.
     """
-    required = required and pos_cutoff is None
     events = counts["events"] if counts else 0
+    pos_expected = bool(
+        events
+        or pos_transactions
+        or pos_control
+        or (counts and counts.get("expected_register_ids"))
+    )
+    required = required and pos_cutoff is None and pos_expected
     markers = counts["markers"] if counts else 0
     registers = counts.get("registers", 0) if counts else 0
     closed_registers = counts.get("closed_registers", 0) if counts else 0

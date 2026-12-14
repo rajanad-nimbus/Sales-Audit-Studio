@@ -905,3 +905,28 @@ def test_the_expected_delivery_count_is_not_checked_for_a_trickle_pos_source():
             await engine.dispose()
 
     asyncio.run(scenario())
+
+
+def test_a_store_with_no_pos_activity_is_not_held_for_a_pos_day_close():
+    """An online-only day (no POS events, sales or control total) has no POS day to close."""
+    view = with_day_close(COMPLETE, None, required=True, pos_transactions=0)
+    assert view["state"] == "Complete"
+    assert view["day_close"]["required"] is False
+    assert "Day Close" not in view["detail"]
+
+
+def test_a_pos_control_total_alone_still_requires_the_marker():
+    view = with_day_close(COMPLETE, None, required=True, pos_control=True)
+    assert view["state"] == INCOMPLETE
+
+
+def test_an_expected_register_roster_requires_the_marker_without_activity():
+    counts = {
+        "events": 0,
+        "markers": 0,
+        "expected_register_ids": ["001"],
+        "missing_register_ids": ["001"],
+    }
+    view = with_day_close(COMPLETE, counts, required=True)
+    assert view["state"] == INCOMPLETE
+    assert "001" in view["detail"]
