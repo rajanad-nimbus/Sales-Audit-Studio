@@ -14,7 +14,10 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 POSTGRES_URL = os.getenv("ZETSA_TEST_POSTGRES_URL")
-pytestmark = pytest.mark.skipif(not POSTGRES_URL, reason="ZETSA_TEST_POSTGRES_URL not configured")
+pytestmark = [
+    pytest.mark.skipif(not POSTGRES_URL, reason="ZETSA_TEST_POSTGRES_URL not configured"),
+    pytest.mark.usefixtures("offline_investigation"),
+]
 
 DAY = "2026-10-01"
 VARIANCE = ("BANK_VARIANCE", "S1", DAY, Decimal("5.00"), [], "USD")

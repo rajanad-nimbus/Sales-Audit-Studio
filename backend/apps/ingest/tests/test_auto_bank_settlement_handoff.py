@@ -2,6 +2,7 @@ import asyncio
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
+import pytest
 from apps.ingest import auto_audit, reconciliation, service
 from apps.ingest.models import SourceSetting
 from apps.store_days import automation
@@ -9,6 +10,9 @@ from models import AuditEvent, Base, CanonicalTransaction, Case, StoreDay
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
+
+# Bank settlement checks investigate the cases they raise; keep that offline and deterministic.
+pytestmark = pytest.mark.usefixtures("offline_investigation")
 
 
 def test_processor_and_bank_imports_trigger_scoped_bank_settlement_reconciliation(monkeypatch):
@@ -31,6 +35,12 @@ def test_processor_and_bank_imports_trigger_scoped_bank_settlement_reconciliatio
         "reconcile_bank_settlements",
         reconcile_bank_settlements,
     )
+
+    async def investigate_bank_cases(_db, settlement_date, store_ids):
+        calls.append(("investigate", settlement_date, set(store_ids or ())))
+        return {"enabled": True, "new_cases_investigated": 0, "new_cases_failed": 0}
+
+    monkeypatch.setattr(auto_audit, "investigate_bank_cases", investigate_bank_cases)
 
     class Session:
         async def scalar(self, _query):
@@ -94,12 +104,20 @@ def test_processor_and_bank_imports_trigger_scoped_bank_settlement_reconciliatio
                 "store_ids": ["S1", "S2"],
                 "exceptions": {},
                 "cases_created": 0,
+                "case_investigation": {
+                    "enabled": True,
+                    "new_cases_investigated": 0,
+                    "new_cases_failed": 0,
+                },
             }
         ]
         assert bank_result["bank_settlement_runs"][0]["store_ids"] == ["S1"]
+        # Each committed bank check investigates the cases it raised, for the same scope.
         assert calls == [
             ("2026-10-02", {"S1", "S2"}),
+            ("investigate", "2026-10-02", {"S1", "S2"}),
             ("2026-10-02", {"S1"}),
+            ("investigate", "2026-10-02", {"S1"}),
         ]
 
     asyncio.run(scenario())
