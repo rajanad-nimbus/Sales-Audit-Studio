@@ -129,7 +129,7 @@ export default function Calculations() {
                     <small>
                       {calc.examples.length} worked{' '}
                       {calc.examples.length === 1 ? 'example' : 'examples'}
-                      <b aria-hidden="true">View calculation →</b>
+                      <b aria-hidden="true">View calculation</b>
                     </small>
                   </button>
                 ))}

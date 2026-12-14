@@ -152,7 +152,7 @@ export default function TotalCodes() {
             </span>
             <small>
               <code>{t.code}</code>
-              <b aria-hidden="true">View calculation →</b>
+              <b aria-hidden="true">View calculation</b>
             </small>
           </button>
         ))}

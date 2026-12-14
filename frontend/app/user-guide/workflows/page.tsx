@@ -24,19 +24,19 @@ export default function Workflows() {
             : 'Loading the guides for your role…'}
         </EmptyGuide>
       ) : (
-        <div className="guide-grid">
+        <ul className="gl-rows">
           {guide.workflows.map((workflow) => (
-            <Link
-              key={workflow.id}
-              href={workflowHref(workflow.id)}
-              className="guide-card guide-link-card"
-            >
-              <strong>{workflow.title}</strong>
-              <span>{workflow.summary}</span>
-              <small>{workflow.steps.length} steps</small>
-            </Link>
+            <li key={workflow.id}>
+              <Link href={workflowHref(workflow.id)}>
+                <span className="gl-rows-text">
+                  <b>{workflow.title}</b>
+                  <span>{workflow.summary}</span>
+                </span>
+                <small className="gl-rows-meta">{workflow.steps.length} steps</small>
+              </Link>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );

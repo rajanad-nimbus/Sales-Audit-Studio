@@ -1381,3 +1381,597 @@
 .guide-dialog-body .guide-formula + .guide-bullets {
   margin-top: var(--space-md);
 }
+
+/* Home: one signature element (the store-day rail); everything else flat and quiet. */
+.gh {
+  display: flex;
+  flex-direction: column;
+  gap: 3rem;
+  max-width: 1040px;
+}
+.gh-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.gh-intro h1 {
+  margin: 0 0 0.75rem;
+  max-width: 18ch;
+  font-size: clamp(2rem, 1.2rem + 2.6vw, 3.1rem);
+  line-height: 1.08;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--navy);
+}
+.gh-intro p {
+  margin: 0;
+  max-width: 64ch;
+  font-size: var(--text-lg);
+  line-height: 1.6;
+  color: var(--fg-secondary);
+}
+
+/* The rail: five stations on one line, because a store day really moves through them in order. */
+.gh-rail {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0 1.5rem;
+  position: relative;
+}
+.gh-rail li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 1.05rem;
+  left: 2.1rem;
+  right: -1.5rem;
+  height: 2px;
+  background: var(--navy);
+}
+.gh-rail li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.gh-rail-dot {
+  width: 2.1rem;
+  height: 2.1rem;
+  margin-bottom: 0.6rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--navy);
+  color: #fff;
+  font-weight: 700;
+  font-size: var(--text-sm);
+  box-shadow: 0 0 0 5px var(--bg);
+}
+.gh-rail li:last-child .gh-rail-dot {
+  background: var(--bg);
+  color: var(--navy);
+  border: 2px solid var(--navy);
+}
+.gh-rail strong {
+  font-size: var(--text-lg);
+  color: var(--navy);
+}
+.gh-rail p {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  color: var(--fg-secondary);
+}
+
+.gh-h2 {
+  margin: 0 0 1rem;
+  font-size: var(--text-xl, 1.25rem);
+  font-weight: 650;
+  color: var(--fg);
+}
+.gh-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 3rem;
+  padding-top: 2.5rem;
+  border-top: 1px solid var(--border);
+}
+
+.gh-index,
+.gl-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-secondary);
+  overflow: hidden;
+}
+.gh-index li + li,
+.gl-rows li + li {
+  border-top: 1px solid var(--border);
+}
+.gh-index a,
+.gl-rows a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.95rem 1.15rem;
+  color: var(--fg);
+  text-decoration: none;
+}
+.gh-index a:hover,
+.gl-rows a:hover {
+  background: var(--primary-light);
+  text-decoration: none;
+}
+.gh-index a:focus-visible,
+.gl-rows a:focus-visible,
+.gh-tasks a:focus-visible,
+.gh-more:focus-visible {
+  outline: 2px solid var(--navy);
+  outline-offset: 2px;
+}
+.gh-index-text,
+.gl-rows-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+.gh-index-text b,
+.gl-rows-text b {
+  color: var(--primary-text);
+}
+.gh-index-text span,
+.gl-rows-text span {
+  font-size: var(--text-sm);
+  color: var(--fg-secondary);
+}
+.gh-index-count {
+  min-width: 2.6rem;
+  text-align: right;
+  font-size: var(--text-xl, 1.25rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--navy);
+}
+
+.gh-tasks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.gh-tasks li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.2rem 1rem;
+  padding: 0.85rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.gh-tasks li:first-child {
+  padding-top: 0;
+}
+.gh-tasks a {
+  font-weight: 600;
+  color: var(--primary-text);
+}
+.gh-tasks span {
+  grid-column: 1;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--fg-secondary);
+}
+.gh-tasks small {
+  grid-column: 2;
+  grid-row: 1;
+  font-size: var(--text-xs);
+  color: var(--fg-tertiary);
+  white-space: nowrap;
+}
+.gh-more {
+  display: inline-block;
+  margin-top: 0.9rem;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--primary-text);
+}
+
+.gh-block {
+  padding-top: 2.5rem;
+  border-top: 1px solid var(--border);
+}
+.gh-lede {
+  margin: -0.4rem 0 1rem;
+  max-width: 70ch;
+  color: var(--fg-secondary);
+  line-height: 1.6;
+}
+.gh-roles {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--border);
+  overflow: hidden;
+}
+.gh-roles div {
+  padding: 1rem 1.15rem;
+  background: var(--bg-secondary);
+}
+.gh-roles dt {
+  margin-bottom: 0.3rem;
+  font-weight: 650;
+  color: var(--navy);
+}
+.gh-roles dd {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  color: var(--fg-secondary);
+}
+.gh-note {
+  margin: 0.9rem 0 0;
+  max-width: 75ch;
+  font-size: var(--text-sm);
+  color: var(--fg-secondary);
+}
+.gh-points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  columns: 2 22rem;
+  column-gap: 3rem;
+}
+.gh-points li {
+  break-inside: avoid;
+  position: relative;
+  padding: 0 0 0.9rem 1.1rem;
+  max-width: 62ch;
+  line-height: 1.55;
+}
+.gh-points li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.62em;
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+  background: var(--navy);
+}
+
+@media (max-width: 1100px) {
+  .gh-rail {
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+  }
+  .gh-rail li:not(:last-child)::before {
+    top: 2.1rem;
+    bottom: -1.25rem;
+    left: 1.05rem;
+    right: auto;
+    width: 2px;
+    height: auto;
+  }
+  .gh-rail li {
+    padding-left: 3.1rem;
+  }
+  .gh-rail-dot {
+    position: absolute;
+    left: 0;
+    top: 0;
+  }
+  .gh-split {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .gh-roles {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Shared treatment for every guide page (matches the home page):
+   navy display titles, hairline-separated sections instead of boxes,
+   row lists for indexes, a connected rail for real step sequences,
+   sentence-case labels, no decorative stripes or hover lifts. */
+.guide-head h2,
+.guide-article-head h2 {
+  margin: 0 0 0.5rem;
+  font-size: clamp(1.75rem, 1.3rem + 1.2vw, 2.3rem);
+  line-height: 1.12;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--navy);
+}
+.guide-head p,
+.guide-article-head p {
+  font-size: var(--text-lg);
+  line-height: 1.55;
+}
+.guide-head {
+  padding-bottom: 0.5rem;
+}
+.guide-group-title {
+  margin: 1.5rem 0 0.75rem;
+  font-size: var(--text-xl, 1.25rem);
+  font-weight: 650;
+  color: var(--fg);
+}
+.gl-rows-meta {
+  flex-shrink: 0;
+  font-size: var(--text-sm);
+  color: var(--fg-tertiary);
+  white-space: nowrap;
+}
+
+/* Sections: separated by a hairline, not boxed. */
+.guide-section {
+  padding-top: 1.75rem;
+  border-top: 1px solid var(--border);
+  scroll-margin-top: var(--space-lg);
+}
+.guide-section > h2 {
+  margin: 0 0 0.9rem;
+  font-size: var(--text-xl, 1.25rem);
+  font-weight: 650;
+}
+.guide-section p {
+  margin: 0 0 var(--space-sm);
+  line-height: 1.6;
+  max-width: 75ch;
+}
+.guide-tip {
+  border-left: 0;
+  background: none;
+}
+.guide-card.guide-tip {
+  border: 1px solid color-mix(in oklab, var(--navy) 18%, var(--border));
+  background: var(--primary-light);
+}
+.guide-done {
+  border-left: 0;
+  border-radius: var(--radius-md);
+  padding: 0.75rem 1rem;
+}
+
+/* Steps and workflow timelines: a connected rail, like the home page. */
+.guide-steps,
+.guide-timeline {
+  gap: 1.5rem;
+}
+.guide-steps li,
+.guide-timeline li {
+  position: relative;
+  grid-template-columns: 2.1rem minmax(0, 1fr);
+  gap: 1rem;
+}
+.guide-steps li::before,
+.guide-timeline-n {
+  width: 2.1rem;
+  height: 2.1rem;
+  background: var(--navy);
+  font-weight: 700;
+  box-shadow: 0 0 0 4px var(--bg);
+  position: relative;
+  z-index: 1;
+}
+.guide-steps li:not(:last-child)::after,
+.guide-timeline li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: calc(1.05rem - 1px);
+  top: 2.1rem;
+  bottom: -1.5rem;
+  width: 2px;
+  background: var(--navy);
+}
+.guide-steps li > div > p:first-child,
+.guide-timeline h3 {
+  padding-top: 0.3rem;
+}
+.guide-timeline li {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.guide-timeline h3 {
+  font-size: var(--text-lg);
+  color: var(--navy);
+}
+.guide-timeline a {
+  font-weight: 600;
+}
+.guide-shot img {
+  box-shadow: 0 1px 2px color-mix(in oklab, var(--navy) 10%, transparent);
+}
+
+/* Troubleshooting: rows, not boxes. */
+.guide-fixes {
+  gap: 0;
+}
+.guide-fixes > div {
+  padding: 0.9rem 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+}
+.guide-fixes > div:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.guide-fixes dt::before {
+  content: none;
+}
+.guide-fixes dt {
+  color: var(--fg);
+}
+
+/* Scenarios. */
+.guide-scn,
+.guide-calc-card {
+  border-top-width: 1px;
+  border-top-color: var(--border);
+}
+.guide-scn:hover,
+.guide-calc-card:hover,
+.guide-calc-card:focus-visible {
+  transform: none;
+  box-shadow: none;
+  border-color: var(--navy);
+}
+.guide-scn-full {
+  border-left-width: 1px;
+  background: var(--bg-secondary);
+}
+.guide-scn-theme,
+.guide-scn dt,
+.guide-toc b,
+.guide-kicker,
+.guide-term-example b,
+.guide-term-related b {
+  text-transform: none;
+  letter-spacing: 0;
+}
+.guide-toc b {
+  font-size: var(--text-sm);
+  font-weight: 650;
+  color: var(--fg);
+}
+.guide-term-example b,
+.guide-term-related b {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--fg);
+}
+.guide-pager a:hover {
+  border-color: var(--navy);
+  background: var(--primary-light);
+  text-decoration: none;
+}
+
+/* Glossary: a two-column definition list. */
+.guide-term-grid {
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 0 3rem;
+}
+.guide-term {
+  padding: 1rem 0 1.1rem;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+}
+.guide-term:target {
+  border-color: var(--border);
+  box-shadow: none;
+  background: var(--primary-light);
+  padding-inline: 0.75rem;
+}
+.guide-term h4 {
+  color: var(--navy);
+}
+
+/* Totals reference: one compact list, code and action on the right. */
+.guide-code-list {
+  grid-template-columns: 1fr;
+  gap: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-secondary);
+  overflow: hidden;
+}
+.guide-code-list .guide-code-button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 1.5rem;
+  row-gap: 0.25rem;
+  padding: 0.85rem 1.15rem;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.guide-code-list .guide-code-button:first-child {
+  border-top: 0;
+}
+.guide-code-list .guide-code-button:hover,
+.guide-code-list .guide-code-button:focus-visible {
+  background: var(--primary-light);
+  box-shadow: none;
+}
+.guide-code-list .guide-code-button > * {
+  grid-column: 1;
+}
+.guide-code-list .guide-code-button small {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  align-self: center;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.2rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+@media (max-width: 700px) {
+  .guide-code-list .guide-code-button {
+    grid-template-columns: 1fr;
+  }
+  .guide-code-list .guide-code-button small {
+    grid-column: 1;
+    grid-row: auto;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+  }
+}
+
+/* Search results group headings and worked scenarios inside a topic. */
+.guide-section > h3 {
+  margin: 0 0 0.75rem;
+  font-size: var(--text-lg);
+  font-weight: 650;
+  color: var(--fg);
+}
+.guide-section li a {
+  font-weight: 600;
+}
+.guide-scn-theme-title {
+  border-bottom-width: 1px;
+  border-bottom-color: var(--border);
+  color: var(--navy);
+}
+.guide-scn-full .guide-section {
+  padding-top: 0;
+  border-top: 0;
+}
+.guide-scn-full .guide-section > h2 {
+  margin-bottom: 0.4rem;
+  font-size: var(--text-base);
+  color: var(--navy);
+}
+.guide-scn-full .guide-section p {
+  font-size: var(--text-sm);
+  color: var(--fg-secondary);
+}
+.guide-open-link {
+  display: inline-block;
+  margin-top: 0.25rem;
+  font-size: var(--text-sm);
+}
+.guide-code-list .guide-code-side {
+  justify-self: start;
+}

@@ -49,22 +49,26 @@ export default function ScreenGuides() {
       {groups.map((group) => (
         <section key={group.title} aria-label={group.title}>
           <h3 className="guide-group-title">{group.title}</h3>
-          <div className="guide-grid">
+          <ul className="gl-rows">
             {group.topics.map((topic) => {
+              const n = count(topic.path);
               return (
-                <Link key={topic.path} href={topicHref(topic.path)} className="guide-screen-card">
-                  <strong>{guide.labelFor(topic.path) ?? topic.title}</strong>
-                  <span>{topic.summary}</span>
-                  <small className="guide-more">
-                    {count(topic.path)
-                      ? `${count(topic.path)} worked ${count(topic.path) === 1 ? 'scenario' : 'scenarios'} · `
-                      : ''}
-                    Read the guide →
-                  </small>
-                </Link>
+                <li key={topic.path}>
+                  <Link href={topicHref(topic.path)}>
+                    <span className="gl-rows-text">
+                      <b>{guide.labelFor(topic.path) ?? topic.title}</b>
+                      <span>{topic.summary}</span>
+                    </span>
+                    {n > 0 && (
+                      <small className="gl-rows-meta">
+                        {n} {n === 1 ? 'scenario' : 'scenarios'}
+                      </small>
+                    )}
+                  </Link>
+                </li>
               );
             })}
-          </div>
+          </ul>
         </section>
       ))}
     </div>

@@ -61,7 +61,7 @@ export default function Glossary() {
     <article className="guide-term" id={entry.id} key={entry.id}>
       <header>
         <h4>{highlight(entry.term)}</h4>
-        <span className="guide-term-group">{entry.group}</span>
+        {view !== 'category' && <span className="guide-term-group">{entry.group}</span>}
       </header>
       <p>{highlight(entry.meaning)}</p>
       {entry.example && (

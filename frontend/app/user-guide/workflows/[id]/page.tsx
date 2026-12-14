@@ -41,21 +41,27 @@ export default function WorkflowGuide() {
         </Link>
       </header>
       <ol className="guide-timeline">
-        {workflow.steps.map((step, index) => (
-          <li key={step.title}>
-            <span className="guide-timeline-n" aria-hidden="true">
-              {index + 1}
-            </span>
-            <div>
-              <h3>{step.title}</h3>
-              <p>{step.detail}</p>
-              {shotForPath(step.path) && <StepFigure shot={shotForPath(step.path)!} />}
-              <Link href={step.path}>
-                Open {guide.labelFor(step.path.split('#')[0]) ?? step.path}
-              </Link>
-            </div>
-          </li>
-        ))}
+        {workflow.steps.map((step, index) => {
+          // Show a screenshot only when it differs from the previous step's.
+          const shot = shotForPath(step.path);
+          const prevShot = index > 0 ? shotForPath(workflow.steps[index - 1].path) : undefined;
+          const showShot = shot && shot.src !== prevShot?.src;
+          return (
+            <li key={step.title}>
+              <span className="guide-timeline-n" aria-hidden="true">
+                {index + 1}
+              </span>
+              <div>
+                <h3>{step.title}</h3>
+                <p>{step.detail}</p>
+                {showShot && <StepFigure shot={shot} />}
+                <Link href={step.path} className="guide-open-link">
+                  Open {guide.labelFor(step.path.split('#')[0]) ?? step.path}
+                </Link>
+              </div>
+            </li>
+          );
+        })}
       </ol>
     </article>
   );
