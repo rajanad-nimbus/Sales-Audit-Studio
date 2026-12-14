@@ -67,6 +67,7 @@ def row_view(
             "user_references": tx.user_references,
             "paid_out_details": paid_out_details(tx, source),
             "register_id": tx.register_id,
+            "transaction_number": tx.transaction_number,
             "cashier_id": tx.cashier_id,
             "salesperson_id": tx.salesperson_id,
             "source_system": source.source_system if source else "Unknown",

@@ -87,6 +87,25 @@ describe('Transactions page: opening a row', () => {
     expect(calls('get', '/api/transactions/t1/brief')).toHaveLength(0);
   });
 
+  it('shows the POS transaction number beside the register when the source sent one', async () => {
+    mockApi(
+      routes({
+        'GET /api/transactions': {
+          items: [{ ...row('t1', 'S1'), transaction_number: '134' }],
+          total: 1,
+          page: 1,
+          pages: 1,
+          by_status: {},
+          net_amount: '0',
+        },
+      })
+    );
+    render(<TransactionsPage />);
+    const link = await screen.findByRole('link', { name: 't1' });
+    const tableRow = link.closest('tr') as HTMLElement;
+    expect(within(tableRow).getByText('Register R1 · No. 134 · Cashier —')).toBeInTheDocument();
+  });
+
   it('shows the transaction ID in the list and links it to the transaction', async () => {
     mockApi(routes());
     render(<TransactionsPage />);

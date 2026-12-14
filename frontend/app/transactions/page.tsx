@@ -28,6 +28,7 @@ interface Row {
   event_timestamp: string;
   store_id: string;
   register_id: string | null;
+  transaction_number?: string | null;
   cashier_id: string | null;
   salesperson_id: string | null;
   source_system: string;
@@ -175,11 +176,14 @@ const COLUMNS: Column<Row>[] = [
       <>
         <span>{r.store_id}</span>
         <div className="act-sub">
-          Register {r.register_id ?? '—'} · Cashier {r.cashier_id ?? '—'}
+          {`Register ${r.register_id ?? '—'}${
+            r.transaction_number ? ` · No. ${r.transaction_number}` : ''
+          } · Cashier ${r.cashier_id ?? '—'}`}
         </div>
       </>
     ),
-    csvValue: (r) => `${r.store_id} / ${r.register_id ?? ''} / ${r.cashier_id ?? ''}`,
+    csvValue: (r) =>
+      `${r.store_id} / ${r.register_id ?? ''} / ${r.transaction_number ?? ''} / ${r.cashier_id ?? ''}`,
   },
   {
     key: 'type',
