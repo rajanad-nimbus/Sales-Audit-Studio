@@ -343,6 +343,13 @@ export function OverShortReport() {
           `${r.store_id}|${r.register_id}|${r.cashier_id}|${r.business_date}|${r.currency}`
         }
         emptyTitle="No cash declarations in this range"
+        emptyHint={
+          <>
+            This report counts drawer declarations entered in Cash Office. Cash the POS declared in
+            its register feed is balanced on each Store Day&apos;s totals; see{' '}
+            <Link href="/store-days">Store Days &amp; Totals</Link>.
+          </>
+        }
         columns={[
           {
             key: 'who',
