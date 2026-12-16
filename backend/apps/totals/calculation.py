@@ -49,6 +49,9 @@ DRAFT_STATUS = "Worksheet"
 PENDING_APPROVAL_STATUS = "Pending Approval"
 # Revisions in these states are stored and audited but never used in calculation.
 NOT_LIVE_STATUSES = (DRAFT_STATUS, PENDING_APPROVAL_STATUS)
+# A deleted Worksheet is kept for the audit trail; it is never calculated or offered again.
+DELETED_STATUS = "Deleted"
+UNUSED_STATUSES = (*NOT_LIVE_STATUSES, DELETED_STATUS)
 
 
 def applies_on(definition: AuditTotalDefinition, business_date: str) -> bool:
@@ -86,7 +89,7 @@ async def effective_definitions(
     revisions = (
         select(AuditTotalDefinition.name, func.max(AuditTotalDefinition.revision).label("revision"))
         .where(
-            AuditTotalDefinition.status.not_in(NOT_LIVE_STATUSES),
+            AuditTotalDefinition.status.not_in(UNUSED_STATUSES),
             (AuditTotalDefinition.start_date.is_(None))
             | (AuditTotalDefinition.start_date <= business_date),
             (AuditTotalDefinition.end_date.is_(None))

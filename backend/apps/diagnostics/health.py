@@ -14,6 +14,8 @@ from apps.exports.models import ExportBatch
 from apps.operations.batch_routes import status as batch_status
 from apps.security.authentication import AUTH_ENABLED
 from apps.store_days.models import StoreDay
+from apps.totals.required import required_total_problems
+from apps.totals.trait_coverage import trait_coverage_problems
 from apps.transactions.models import CanonicalTransaction
 
 OK, WARNING, CRITICAL = "ok", "warning", "critical"
@@ -359,6 +361,22 @@ async def system_health(db: AsyncSession, now: datetime | None = None) -> dict:
             else "No approved Sales Audit rule release is loaded; audit and Store Day re-total actions are unavailable",
         ),
     ]
+    problems = await required_total_problems(db)
+    checks.append(
+        check(
+            "Required totals",
+            CRITICAL if problems else OK,
+            " ".join(problems) or "OVRSHT_S, and OVRSHT_B where balancing needs it, are live",
+        )
+    )
+    trait_problems = await trait_coverage_problems(db)
+    checks.append(
+        check(
+            "Total location traits",
+            WARNING if trait_problems else OK,
+            " ".join(trait_problems) or "Every location trait on a live total reaches a store",
+        )
+    )
     checks += await pipeline_checks(db, now)
     checks += await audit_work_checks(db, now)
     checks += await audit_job_checks(db, now)
