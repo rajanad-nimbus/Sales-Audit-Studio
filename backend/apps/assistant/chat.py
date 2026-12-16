@@ -61,7 +61,7 @@ async def case_context(db, c: Case) -> dict:
         .scalars()
         .all()
     )
-    od = ontology.get(exc[0].exception_type) if exc else None
+    od = ontology.definition_for(exc[0]) if exc else None
     return {
         "id": c.id,
         "case_number": c.case_number,

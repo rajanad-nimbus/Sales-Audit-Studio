@@ -1196,3 +1196,79 @@ describe('TotalDefinitions: a second approver', () => {
     expect(onChanged).toHaveBeenCalled();
   });
 });
+
+describe('searching, deleting and retiring totals', () => {
+  const CASH = revision({ id: 'cash', name: 'Cash', total_id: 'CASH', level: 'Register' });
+
+  it('filters the list by text, status and level', async () => {
+    await renderAs(
+      <TotalDefinitions revisions={[LIVE, DRAFT, CASH]} onChanged={vi.fn()} />,
+      ME('finance', 'editor')
+    );
+    expect(screen.getByText('2 of 2 totals')).toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText('Search totals'), 'cas');
+    expect(screen.getByText('1 of 2 totals')).toBeInTheDocument();
+    expect(screen.queryByText('Sales')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    await userEvent.selectOptions(screen.getByLabelText('Filter by status'), 'worksheet');
+    expect(screen.getByText('1 of 2 totals')).toBeInTheDocument();
+    expect(screen.getByText('Sales')).toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByLabelText('Filter by status'), '');
+    await userEvent.selectOptions(screen.getByLabelText('Filter by balancing level'), 'Register');
+    expect(screen.getByText('1 of 2 totals')).toBeInTheDocument();
+    expect(screen.getByText('Cash')).toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText('Search totals'), 'nothing');
+    expect(screen.getByText('No totals match this search.')).toBeInTheDocument();
+  });
+
+  it('deletes a worksheet after confirmation', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { onChanged, drawer } = await openTotal([LIVE, DRAFT], ME('finance', 'editor'), {
+      'DELETE /api/total-definitions/draft': { id: 'draft', status: 'Deleted' },
+    });
+
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Delete worksheet' }));
+
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(calls('delete', '/api/total-definitions/draft')).toHaveLength(1);
+  });
+
+  it('does not delete when the confirmation is declined', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const { drawer } = await openTotal([LIVE, DRAFT], ME('finance', 'editor'));
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Delete worksheet' }));
+    expect(calls('delete', '/api/total-definitions/draft')).toHaveLength(0);
+  });
+
+  it('starts a retire draft for a live total instead of changing it directly', async () => {
+    const { onChanged, drawer } = await openTotal([LIVE], ME('finance', 'editor'), {
+      'PUT /api/total-definitions/live': revision({
+        id: 'retire',
+        revision: 2,
+        status: 'Worksheet',
+      }),
+    });
+
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Retire this total' }));
+
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    const [sent] = calls('put', '/api/total-definitions/live');
+    expect(sent[1]).toMatchObject({ active: false, status: 'Worksheet', name: 'Sales' });
+  });
+
+  it('hides retire for system-required totals', async () => {
+    const required = revision({ required_by_system: true });
+    const { drawer } = await openTotal([required], ME('finance', 'editor'));
+    expect(within(drawer).queryByRole('button', { name: 'Retire this total' })).toBeNull();
+  });
+
+  it('hides the delete and retire actions from users who cannot edit', async () => {
+    const { drawer } = await openTotal([LIVE, DRAFT], ME('it', 'viewer'));
+    expect(within(drawer).queryByRole('button', { name: 'Delete worksheet' })).toBeNull();
+    expect(within(drawer).queryByRole('button', { name: 'Retire this total' })).toBeNull();
+  });
+});

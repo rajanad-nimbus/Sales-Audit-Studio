@@ -53,6 +53,21 @@ def claude_sdk_stub(monkeypatch):
     return sdk
 
 
+@pytest.fixture
+def offline_investigation(monkeypatch):
+    """Run case investigations without the model: deterministic evidence and outcome only.
+
+    For tests of flows that investigate as a side effect; the model itself is tested elsewhere.
+    """
+    from apps.agents import investigation_service
+
+    async def nothing(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(investigation_service.investigator, "run", nothing)
+    monkeypatch.setattr(investigation_service.llm, "narrate", nothing)
+
+
 @pytest.fixture(autouse=True)
 def middleware_database(monkeypatch, tmp_path_factory):
     """Give middleware tests an isolated DB that is safe across their separate asyncio.run loops."""

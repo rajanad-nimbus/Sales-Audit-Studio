@@ -29,7 +29,9 @@ def audit_control(code, **config):
 
 # The policy limits every approved release must define before Nimbus will evaluate anything.
 LIMITS = [
-    audit_control("NSA-LIMIT-AUTONOMY", family="policy_limit", limit="autonomy_limit", amount="1000"),
+    audit_control(
+        "NSA-LIMIT-AUTONOMY", family="policy_limit", limit="autonomy_limit", amount="1000"
+    ),
     audit_control(
         "NSA-LIMIT-TIMING-AUTONOMY",
         family="policy_limit",
@@ -211,15 +213,22 @@ def test_prompt_includes_governed_rules_without_changing_tool_permissions():
 
 def test_agent_levels_in_an_approved_release_reach_the_agent():
     levels = [
-        audit_control("L-1", family="agent_level", exception_type="DUPLICATE_SALES", level="propose")
+        audit_control(
+            "L-1", family="agent_level", exception_type="DUPLICATE_SALES", level="propose"
+        )
     ]
 
     def handle(request):
         rows = None
         if request.url.path.endswith("business-rules"):
-            rows = [
-                {"ruleCode": code, "expression": "governed control"} for code in sorted(RULE_CODES)
-            ] + LIMITS + levels
+            rows = (
+                [
+                    {"ruleCode": code, "expression": "governed control"}
+                    for code in sorted(RULE_CODES)
+                ]
+                + LIMITS
+                + levels
+            )
         return response(request, rows=rows)
 
     async def go():

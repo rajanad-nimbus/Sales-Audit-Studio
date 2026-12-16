@@ -175,7 +175,7 @@ async def get_case_detail(
         .order_by(HumanDecision.created_at.desc(), HumanDecision.id.desc()),
         db,
     )
-    primary_definition = ontology.get(exceptions[0].exception_type) if exceptions else None
+    primary_definition = ontology.definition_for(exceptions[0]) if exceptions else None
     required_evidence = (
         primary_definition.get("evidence", ontology.DEFAULT_EVIDENCE)
         if primary_definition
@@ -505,31 +505,39 @@ async def review_cleared_rule(
     pending_validation = None
     if case.status == "Pending Validation":
         active_workflows = (
-            await db.execute(
-                select(Workflow)
-                .where(
-                    Workflow.case_id == case.id,
-                    Workflow.state.in_(("Pending", "Reported", "Executed")),
+            (
+                await db.execute(
+                    select(Workflow)
+                    .where(
+                        Workflow.case_id == case.id,
+                        Workflow.state.in_(("Pending", "Reported", "Executed")),
+                    )
+                    .order_by(Workflow.created_at.desc(), Workflow.id)
+                    .with_for_update()
                 )
-                .order_by(Workflow.created_at.desc(), Workflow.id)
-                .with_for_update()
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         if len(active_workflows) == 1 and active_workflows[0].state in {"Reported", "Executed"}:
             executed_workflow = active_workflows[0]
             pending_validation = (
-                await db.execute(
-                    select(ValidationObligation)
-                    .where(
-                        ValidationObligation.case_id == case.id,
-                        ValidationObligation.workflow_id == executed_workflow.id,
-                        ValidationObligation.status != "Complete",
+                (
+                    await db.execute(
+                        select(ValidationObligation)
+                        .where(
+                            ValidationObligation.case_id == case.id,
+                            ValidationObligation.workflow_id == executed_workflow.id,
+                            ValidationObligation.status != "Complete",
+                        )
+                        .order_by(ValidationObligation.created_at.desc(), ValidationObligation.id)
+                        .limit(1)
+                        .with_for_update()
                     )
-                    .order_by(ValidationObligation.created_at.desc(), ValidationObligation.id)
-                    .limit(1)
-                    .with_for_update()
                 )
-            ).scalars().first()
+                .scalars()
+                .first()
+            )
     if case.status not in {"Open", "In Review", "Pending Validation"} or (
         case.status == "Pending Validation"
         and (executed_workflow is None or pending_validation is None)
@@ -557,9 +565,7 @@ async def review_cleared_rule(
     exceptions = (
         (
             await db.execute(
-                select(DBException)
-                .where(DBException.case_id == case.id)
-                .with_for_update()
+                select(DBException).where(DBException.case_id == case.id).with_for_update()
             )
         )
         .scalars()
@@ -590,13 +596,19 @@ async def review_cleared_rule(
     if (rule.start_date and rule.start_date > case.business_date) or (
         rule.end_date and rule.end_date < case.business_date
     ):
-        raise HTTPException(status_code=409, detail="The approved rule does not cover this business date")
+        raise HTTPException(
+            status_code=409, detail="The approved rule does not cover this business date"
+        )
     if rule.location_traits:
         traits = await store_location_traits(db, case.store_id)
         if not set(rule.location_traits).intersection(traits):
-            raise HTTPException(status_code=409, detail="The approved rule does not apply to this store")
+            raise HTTPException(
+                status_code=409, detail="The approved rule does not apply to this store"
+            )
     if rule.threshold_currency and case.currency != rule.threshold_currency:
-        raise HTTPException(status_code=409, detail="The approved rule currency does not match the case")
+        raise HTTPException(
+            status_code=409, detail="The approved rule currency does not match the case"
+        )
     observation_query = select(AuditTotal).where(
         AuditTotal.store_day_id == day.id,
         AuditTotal.audit_version == day.audit_version,
@@ -604,16 +616,8 @@ async def review_cleared_rule(
         AuditTotal.level == rule.balance_level,
     )
     if rule.threshold_currency:
-        observation_query = observation_query.where(
-            AuditTotal.currency == rule.threshold_currency
-        )
-    observations = (
-        (
-            await db.execute(observation_query)
-        )
-        .scalars()
-        .all()
-    )
+        observation_query = observation_query.where(AuditTotal.currency == rule.threshold_currency)
+    observations = (await db.execute(observation_query)).scalars().all()
     if not observations:
         raise HTTPException(
             status_code=409, detail="The current total observations for this rule are missing"

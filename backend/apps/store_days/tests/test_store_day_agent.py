@@ -1075,6 +1075,11 @@ def test_scheduled_reconciliation_retries_recent_bank_settlements_without_store_
                 "settlement_date": "2026-10-10",
                 "exceptions": {},
                 "cases_created": 0,
+                "case_investigation": {
+                    "enabled": True,
+                    "new_cases_investigated": 0,
+                    "new_cases_failed": 0,
+                },
                 "store_ids": ["S2"],
             },
         ]

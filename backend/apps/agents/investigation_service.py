@@ -402,7 +402,11 @@ async def _case_is_non_transactional(db: AsyncSession, case: Case) -> bool:
     if not case_id:
         return False
     families = set(
-        (await db.execute(select(DBException.exception_family).where(DBException.case_id == case_id)))
+        (
+            await db.execute(
+                select(DBException.exception_family).where(DBException.case_id == case_id)
+            )
+        )
         .scalars()
         .all()
     )
@@ -1183,7 +1187,11 @@ async def _investigation_narrative(
                 None,
             )
             partial_capture_finding = next(
-                (finding for finding in fallback_findings if finding.get("cause") == "Processor reported a partial capture"),
+                (
+                    finding
+                    for finding in fallback_findings
+                    if finding.get("cause") == "Processor reported a partial capture"
+                ),
                 None,
             )
             store_reference_finding = next(
@@ -1412,9 +1420,7 @@ def _safe_fallback_observation(tool_name: str, result: dict) -> dict | None:
                 return []
             return [
                 {
-                    field: row[field][:240]
-                    if isinstance(row.get(field), str)
-                    else row[field]
+                    field: row[field][:240] if isinstance(row.get(field), str) else row[field]
                     for field in allowed
                     if field in row and isinstance(row.get(field), (str, bool, int, float))
                 }
@@ -1548,8 +1554,7 @@ def _safe_fallback_observation(tool_name: str, result: dict) -> dict | None:
                 safe["configuration"] = {
                     key: value[:240] if isinstance(value, str) else value
                     for key, value in configuration.items()
-                    if key in safe_configuration_keys
-                    and isinstance(value, (str, bool, int, float))
+                    if key in safe_configuration_keys and isinstance(value, (str, bool, int, float))
                 }
             tax_codes.append(safe)
         return {
@@ -1878,12 +1883,14 @@ def _partial_capture_fallback_findings(steps: list[dict], exception_types: set[s
         and step["observation"].get("truncated") is not True
     ]
     pos_records = [
-        record for record in observations
+        record
+        for record in observations
         if str(record.get("source_system") or "").upper() == "POS"
         and isinstance(record.get("source_context"), dict)
     ]
     processor_records = [
-        record for record in observations
+        record
+        for record in observations
         if str(record.get("source_system") or "").upper() == "PROCESSOR"
         and isinstance(record.get("source_context"), dict)
     ]
@@ -1923,33 +1930,35 @@ def _partial_capture_fallback_findings(steps: list[dict], exception_types: set[s
         cited_ids = [pos.get("source_record_id"), processor.get("source_record_id")]
         if not all(cited_ids):
             continue
-        findings.extend([
-            {
-                "cause": "Processor reported a partial capture",
-                "verdict": "supported",
-                "reasoning": (
-                    f"The linked POS sale records {expected:.2f}, and the processor payload explicitly "
-                    f"reports PARTIAL capture of {captured:.2f} against {expected:.2f}. This supports a "
-                    "processor-side partial capture; it does not establish that the POS sale is wrong."
-                ),
-                "cited_ids": cited_ids,
-                "producer": "evidence-validation-fallback",
-            },
-            {
-                "cause": "Tip or surcharge not in POS",
-                "verdict": "inconclusive",
-                "reasoning": "The linked records do not identify a tip or surcharge amount; the partial-capture status alone cannot establish one.",
-                "cited_ids": cited_ids,
-                "producer": "evidence-validation-fallback",
-            },
-            {
-                "cause": "Keying error",
-                "verdict": "inconclusive",
-                "reasoning": "The linked records do not identify who entered an incorrect amount; the partial-capture status alone cannot establish a keying error.",
-                "cited_ids": cited_ids,
-                "producer": "evidence-validation-fallback",
-            },
-        ])
+        findings.extend(
+            [
+                {
+                    "cause": "Processor reported a partial capture",
+                    "verdict": "supported",
+                    "reasoning": (
+                        f"The linked POS sale records {expected:.2f}, and the processor payload explicitly "
+                        f"reports PARTIAL capture of {captured:.2f} against {expected:.2f}. This supports a "
+                        "processor-side partial capture; it does not establish that the POS sale is wrong."
+                    ),
+                    "cited_ids": cited_ids,
+                    "producer": "evidence-validation-fallback",
+                },
+                {
+                    "cause": "Tip or surcharge not in POS",
+                    "verdict": "inconclusive",
+                    "reasoning": "The linked records do not identify a tip or surcharge amount; the partial-capture status alone cannot establish one.",
+                    "cited_ids": cited_ids,
+                    "producer": "evidence-validation-fallback",
+                },
+                {
+                    "cause": "Keying error",
+                    "verdict": "inconclusive",
+                    "reasoning": "The linked records do not identify who entered an incorrect amount; the partial-capture status alone cannot establish a keying error.",
+                    "cited_ids": cited_ids,
+                    "producer": "evidence-validation-fallback",
+                },
+            ]
+        )
         break
     return findings
 
@@ -3090,9 +3099,7 @@ async def run_evidence_fallback(
             and row.get("source_record_id")
         ]
         payment_references = {
-            str(row.get("payment_reference"))
-            for row in linked_rows
-            if row.get("payment_reference")
+            str(row.get("payment_reference")) for row in linked_rows if row.get("payment_reference")
         }
         source_ids = {
             row.get("source_record_id")
@@ -3110,16 +3117,20 @@ async def run_evidence_fallback(
         }
         for source_record_id in sorted(source_ids)[:MAX_SOURCE_EVIDENCE_ROWS_PER_SCOPE]:
             if "get_source_record" not in allowed:
-                steps.append({
-                    "tool": "get_source_record",
-                    "input_summary": "Linked POS and processor records for the amount mismatch",
-                    "status": "not_permitted",
-                    "reason": "The configured evidence tools do not allow source-record lookup.",
-                })
+                steps.append(
+                    {
+                        "tool": "get_source_record",
+                        "input_summary": "Linked POS and processor records for the amount mismatch",
+                        "status": "not_permitted",
+                        "reason": "The configured evidence tools do not allow source-record lookup.",
+                    }
+                )
                 break
             try:
                 async with db.begin_nested():
-                    result = await tools.call("get_source_record", {"source_record_id": source_record_id})
+                    result = await tools.call(
+                        "get_source_record", {"source_record_id": source_record_id}
+                    )
                 step = {
                     "tool": "get_source_record",
                     "input_summary": "Linked POS and processor records for the amount mismatch",
@@ -3132,12 +3143,14 @@ async def run_evidence_fallback(
                     step["observation"] = _safe_fallback_observation("get_source_record", result)
                 steps.append(step)
             except Exception as error:
-                steps.append({
-                    "tool": "get_source_record",
-                    "input_summary": "Linked POS and processor records for the amount mismatch",
-                    "status": "failed",
-                    "error": type(error).__name__,
-                })
+                steps.append(
+                    {
+                        "tool": "get_source_record",
+                        "input_summary": "Linked POS and processor records for the amount mismatch",
+                        "status": "failed",
+                        "error": type(error).__name__,
+                    }
+                )
     return steps
 
 
@@ -3207,7 +3220,7 @@ async def run_investigation(
 
     await integration.refresh()
     ontology_context = integration.context()
-    exception_definition = ontology.get(exceptions[0].exception_type)
+    exception_definition = ontology.definition_for(exceptions[0])
     agent_run_id = str(uuid.uuid4())
     agent_run_recorded = {}
     narrative = await _investigation_narrative(
@@ -3510,7 +3523,7 @@ async def resume_waiting_cases(
             exceptions = exceptions_by_case.get(case_id, [])
             if case is None or not exceptions:
                 continue
-            definition = ontology.get(exceptions[0].exception_type)
+            definition = ontology.definition_for(exceptions[0])
             requirements = definition["evidence"] if definition else ontology.DEFAULT_EVIDENCE
             rows = await evidence_cache.source_rows(case, requirements)
             totals, totals_stale, totals_audited = await evidence_cache.store_day_totals(case)

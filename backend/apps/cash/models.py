@@ -4,7 +4,21 @@ from datetime import datetime
 from decimal import Decimal
 
 from model_base import Base, utcnow
-from sqlalchemy import JSON, Boolean, CheckConstraint, DateTime, Index, Integer, Numeric, String
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    UniqueConstraint,
+    false,
+    text,
+    true,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 
@@ -79,7 +93,9 @@ class ACHAdjustment(Base):
         Index("ix_ach_adjustments_bank_day", "bank_id", "business_date"),
         Index("ix_ach_adjustments_store_day", "store_id", "business_date"),
         CheckConstraint("record_type IN ('Bank', 'Store')", name="ck_ach_adjustment_type"),
-        CheckConstraint("status IN ('Active', 'Reversed', 'Deleted')", name="ck_ach_adjustment_status"),
+        CheckConstraint(
+            "status IN ('Active', 'Reversed', 'Deleted')", name="ck_ach_adjustment_status"
+        ),
         CheckConstraint(
             "(record_type = 'Bank' AND store_id IS NULL) OR (record_type = 'Store' AND store_id IS NOT NULL)",
             name="ck_ach_adjustment_scope",
@@ -120,3 +136,48 @@ class ACHTransferConfiguration(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     updated_by: Mapped[str | None] = mapped_column(String(255))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Bank(Base):
+    """A bank the retailer deposits with. Account credentials never live here."""
+
+    __tablename__ = "banks"
+    bank_id: Mapped[str] = mapped_column(String(50), primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    updated_by: Mapped[str | None] = mapped_column(String(255))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class BankStore(Base):
+    """One store's account at one bank. The consolidating account is where its ACH transfer lands.
+
+    ``account_reference`` names the account in the deployment secret manager; the account and
+    routing numbers themselves are never stored or shown here.
+    """
+
+    __tablename__ = "bank_stores"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    bank_id: Mapped[str] = mapped_column(String(50), ForeignKey("banks.bank_id"))
+    store_id: Mapped[str] = mapped_column(String(50))
+    account_type: Mapped[str] = mapped_column(String(10))
+    consolidating: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    account_reference: Mapped[str] = mapped_column(String(100))
+    partner_country: Mapped[str] = mapped_column(String(2))
+    partner_currency: Mapped[str] = mapped_column(String(3))
+    updated_by: Mapped[str | None] = mapped_column(String(255))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("bank_id", "store_id", name="uq_bank_store"),
+        CheckConstraint("account_type IN ('Checking', 'Savings')", name="ck_bank_store_type"),
+        Index("ix_bank_stores_store", "store_id"),
+        # A store has at most one consolidating account.
+        Index(
+            "uq_bank_store_consolidating",
+            "store_id",
+            unique=True,
+            sqlite_where=text("consolidating"),
+            postgresql_where=text("consolidating"),
+        ),
+    )

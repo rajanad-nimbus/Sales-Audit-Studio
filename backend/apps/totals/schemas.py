@@ -7,6 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from apps.cash.bank_lookup import BANK_TOKENS, unknown_bank_tokens
 from apps.totals.identifiers import derive_total_id
 from apps.totals.sources import normalize_source_system
 
@@ -187,7 +188,13 @@ class TotalUsageBody(BaseModel):
     @classmethod
     def normalize_uar_reference(cls, value: str | None) -> str | None:
         value = value.strip() if value else None
+        unknown = unknown_bank_tokens(value)
+        if unknown:
+            raise ValueError(
+                f"Unknown reference token {unknown[0]}. Use {', '.join(BANK_TOKENS)} or plain text."
+            )
         return value or None
+
 
 class TotalDefinitionBody(BaseModel):
     name: str = Field(min_length=1, max_length=100)
@@ -278,7 +285,9 @@ class TotalDefinitionBody(BaseModel):
 
     @model_validator(mode="after")
     def enforce_metadata_size(self):
-        self.reporting_category = (self.reporting_category or self.category).strip() or self.category
+        self.reporting_category = (
+            self.reporting_category or self.category
+        ).strip() or self.category
         if self.total_id is None:
             self.total_id = derive_total_id(self.name)
         if self.calculation_basis == "Combined":

@@ -5,7 +5,7 @@ import { api } from '@/lib/api';
 import { apiError } from '@/lib/storeDays';
 import { codeLabel, humanizeKey } from '@/lib/humanize';
 import ControlsTable from '@/components/settings/ControlsTable';
-import { Alert, Badge, Card } from '@/components/ui';
+import { Alert, Badge, Card, FilterField, Toolbar } from '@/components/ui';
 import { RuleManagementNotice } from '@/components/settings/RuleManagementNotice';
 
 type Condition = { field: string; operator: string; value: string | null };
@@ -17,6 +17,7 @@ type TransactionRule = {
   conditions: Condition[];
   match_mode: 'Match' | 'No Match';
   evaluation_scope: 'Transaction' | 'TransactionLine' | 'StoreDayAbsence';
+  description?: string | null;
   start_date: string | null;
   end_date: string | null;
   location_traits: string[];
@@ -58,6 +59,17 @@ function conditionLabel(condition: Condition): string {
 export function TransactionRules() {
   const [rules, setRules] = useState<TransactionRule[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [scopeFilter, setScopeFilter] = useState('');
+  const needle = search.trim().toLowerCase();
+  const shown = rules.filter(
+    (rule) =>
+      (!scopeFilter || rule.evaluation_scope === scopeFilter) &&
+      (!needle ||
+        [rule.name, rule.id, rule.description, rule.error_code, rule.record_type].some((text) =>
+          (text ?? '').toLowerCase().includes(needle)
+        ))
+  );
   const unscopedAbsenceRules = rules.filter(
     (rule) => rule.evaluation_scope === 'StoreDayAbsence' && rule.location_traits.length === 0
   );
@@ -101,6 +113,29 @@ export function TransactionRules() {
         </Alert>
       )}
       {error && <Alert tone="error">{error}</Alert>}
+      <Toolbar count={`${shown.length} of ${rules.length} rules`}>
+        <FilterField label="Search">
+          <input
+            type="search"
+            placeholder="Name, error, record or description"
+            aria-label="Search transaction rules"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </FilterField>
+        <FilterField label="Scope">
+          <select
+            aria-label="Filter by scope"
+            value={scopeFilter}
+            onChange={(e) => setScopeFilter(e.target.value)}
+          >
+            <option value="">All</option>
+            <option value="Transaction">Each transaction</option>
+            <option value="TransactionLine">Each Sale item line</option>
+            <option value="StoreDayAbsence">Store Day absence</option>
+          </select>
+        </FilterField>
+      </Toolbar>
       <ControlsTable
         widths={['18%', '18%', '16%', '23%', '13%', '12%']}
         headers={[
@@ -111,10 +146,11 @@ export function TransactionRules() {
           'Execution',
           'Approved release',
         ]}
-        rows={rules.map((rule) => [
+        rows={shown.map((rule) => [
           <div key={`${rule.id}-rule`} className="audit-control-cell">
             <strong>{rule.name}</strong>
             <small>{rule.record_type ?? 'All record types'}</small>
+            {rule.description && <small>{rule.description}</small>}
           </div>,
           <div key={`${rule.id}-scope`} className="audit-control-cell">
             <strong>
@@ -162,7 +198,11 @@ export function TransactionRules() {
             </small>
           </div>,
         ])}
-        emptyTitle="No transaction rules in the approved release"
+        emptyTitle={
+          rules.length
+            ? 'No transaction rules match this search'
+            : 'No transaction rules in the approved release'
+        }
         emptyHint="After rules are approved in Ontology Studio, refresh this view to see the active definitions."
       />
     </Card>

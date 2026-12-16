@@ -198,9 +198,7 @@ def investigate(
             ]
             product_code_suppressed_by_pos = bool(suppression_findings)
             suppression_source_ids.update(
-                cited_id
-                for finding in suppression_findings
-                for cited_id in finding["cited_ids"]
+                cited_id for finding in suppression_findings for cited_id in finding["cited_ids"]
             )
         human_assertions = [
             {
@@ -255,8 +253,7 @@ def investigate(
         for human in human_assertions:
             for agent_finding in linked_findings:
                 if (
-                    human["cause"].strip().casefold()
-                    != agent_finding["cause"].strip().casefold()
+                    human["cause"].strip().casefold() != agent_finding["cause"].strip().casefold()
                     or human["verdict"] == agent_finding["verdict"]
                 ):
                     continue

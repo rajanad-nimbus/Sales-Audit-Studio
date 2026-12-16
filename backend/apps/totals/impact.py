@@ -16,7 +16,7 @@ from apps.security import scope
 from apps.store_days.models import StoreDay, StoreDayClosureRequest
 from apps.store_days.rule_evaluation import current_controls, rule_breaches
 from apps.totals.calculation import (
-    NOT_LIVE_STATUSES,
+    UNUSED_STATUSES,
     calculate_store_day,
     effective_definitions,
     effective_level,
@@ -39,7 +39,7 @@ async def live_revision(
             select(AuditTotalDefinition)
             .where(
                 AuditTotalDefinition.name == draft.name,
-                AuditTotalDefinition.status.not_in(NOT_LIVE_STATUSES),
+                AuditTotalDefinition.status.not_in(UNUSED_STATUSES),
                 AuditTotalDefinition.revision < draft.revision,
             )
             .order_by(AuditTotalDefinition.revision.desc())

@@ -3,14 +3,13 @@
 import hashlib
 import json
 import uuid
-from datetime import UTC, datetime
 from typing import Literal
 
 from database import get_db
 from fastapi import APIRouter, Depends, HTTPException
 from model_base import utcnow
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -61,8 +60,7 @@ from apps.system.options import (
 from apps.system.options import (
     default_chain as configured_default_chain,
 )
-from apps.totals.calculation import DRAFT_STATUS, PENDING_APPROVAL_STATUS
-from apps.totals.models import AuditTotalDefinition
+from apps.totals.required import BALANCING_LEVEL_REQUIRED, required_total_is_live
 
 router = APIRouter(prefix="/api/system-options/package", tags=["System options"])
 
@@ -71,41 +69,7 @@ async def balancing_level_errors(db: AsyncSession, level: str) -> list[dict[str,
     """Require Oracle's system-required Over/Short total for register/cashier balancing."""
     if level == "Store":
         return []
-
-    today = datetime.now(UTC).date().isoformat()
-    latest = (
-        select(
-            AuditTotalDefinition.name,
-            func.max(AuditTotalDefinition.revision).label("revision"),
-        )
-        .where(
-            AuditTotalDefinition.name == "OVRSHT_B",
-            AuditTotalDefinition.status.not_in((DRAFT_STATUS, PENDING_APPROVAL_STATUS)),
-            (AuditTotalDefinition.start_date.is_(None))
-            | (AuditTotalDefinition.start_date <= today),
-            (AuditTotalDefinition.end_date.is_(None))
-            | (AuditTotalDefinition.end_date >= today),
-        )
-        .group_by(AuditTotalDefinition.name)
-        .subquery()
-    )
-    definition = (
-        await db.execute(
-            select(AuditTotalDefinition)
-            .join(
-                latest,
-                (AuditTotalDefinition.name == latest.c.name)
-                & (AuditTotalDefinition.revision == latest.c.revision),
-            )
-            .limit(1)
-        )
-    ).scalar_one_or_none()
-    if (
-        definition is not None
-        and definition.active
-        and definition.status == "Active"
-        and definition.required_by_system
-    ):
+    if await required_total_is_live(db, BALANCING_LEVEL_REQUIRED):
         return []
     return [
         {
@@ -362,9 +326,7 @@ async def apply_system_options_package(
                 detail="Resolve duplicate Oracle Partner IDs before enabling this option.",
             )
 
-    level_errors = await balancing_level_errors(
-        db, preview["proposed"]["balancing_level"]
-    )
+    level_errors = await balancing_level_errors(db, preview["proposed"]["balancing_level"])
     if level_errors:
         raise HTTPException(status_code=409, detail=level_errors[0]["message"])
 

@@ -1119,6 +1119,7 @@ async def reconcile_recent_bank_settlements(db: AsyncSession, today: date) -> di
             .order_by(CanonicalTransaction.settlement_date, CanonicalTransaction.store_id)
         )
     ).all()
+    from apps.ingest.auto_audit import investigate_bank_cases
     from apps.jobs.models import SWEEP
     from apps.jobs.store_day_jobs import enqueue_bank_settlement_jobs, jobs_pipeline
 
@@ -1143,6 +1144,9 @@ async def reconcile_recent_bank_settlements(db: AsyncSession, today: date) -> di
                 db, settlement_date, store_ids=store_ids
             )
             await db.commit()
+            result["case_investigation"] = await investigate_bank_cases(
+                db, settlement_date, store_ids
+            )
             runs.append({**result, "store_ids": sorted(store_ids)})
         except Exception as exc:
             await db.rollback()

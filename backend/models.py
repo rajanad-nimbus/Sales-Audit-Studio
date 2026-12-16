@@ -35,6 +35,8 @@ from apps.cash.models import (
     ACHAdjustment,
     ACHStoreEstimate,
     ACHTransferConfiguration,
+    Bank,
+    BankStore,
     CashControl,
     CashDeposit,
 )
@@ -144,6 +146,8 @@ __all__ = [
     "ACHAdjustment",
     "ACHStoreEstimate",
     "ACHTransferConfiguration",
+    "Bank",
+    "BankStore",
     "CashControl",
     "CashDeposit",
     "FoundationReference",

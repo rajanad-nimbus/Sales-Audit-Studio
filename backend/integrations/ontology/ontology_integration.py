@@ -197,7 +197,9 @@ class OntologyIntegration:
                 if not RULE_CODES <= codes:
                     raise ValueError("Approved release is missing required Sales Audit controls")
                 controls = parse_controls(
-                    snapshot["ontology"].get("releaseId"), snapshot["definitions"]["business-rules"]
+                    snapshot["ontology"].get("releaseId"),
+                    snapshot["definitions"]["business-rules"],
+                    snapshot["ontology"].get("version"),
                 )
                 self._snapshot, self.rule_codes, self._controls = snapshot, codes, controls
                 self.last_success_at = datetime.now(UTC)

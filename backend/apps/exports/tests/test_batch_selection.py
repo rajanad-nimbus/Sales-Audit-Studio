@@ -393,6 +393,7 @@ def test_audited_totals_require_an_audited_day():
                     store_day_id="day",
                     audit_version=3,
                     total_name="Net Sales",
+                    definition_revision=4,
                     calculated_amount=Decimal("125.00"),
                     currency="USD",
                 )
@@ -421,6 +422,8 @@ def test_audited_totals_require_an_audited_day():
                 assert len(records) == len(items) == 1
                 assert records[0]["total_name"] == "Net Sales"
                 assert records[0]["audit_version"] == 3
+                # the delivered value says which revision of the definition calculated it
+                assert records[0]["definition_revision"] == 4
         finally:
             await engine.dispose()
 

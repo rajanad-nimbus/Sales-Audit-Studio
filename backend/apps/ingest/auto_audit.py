@@ -68,6 +68,31 @@ async def reconcile_store_scope(
     return result
 
 
+async def investigate_bank_cases(
+    db: AsyncSession, settlement_date: str, store_ids: set[str] | None
+) -> dict:
+    """Investigate the cases a committed bank settlement check raised.
+
+    A bank case is dated by its settlement date, so it is investigated as soon as the check that
+    raised it commits, as cases from a Store Day audit are. Per-case failures are isolated.
+    """
+    from apps.agents import agent_settings, investigation_service
+
+    enabled = (await agent_settings.load(db))["auto_investigate"]
+    outcomes: dict[str, int] = {}
+    investigated = 0
+    if enabled:
+        investigated = await investigation_service.auto_investigate(
+            db, settlement_date, store_ids=store_ids, outcomes=outcomes
+        )
+        await db.commit()
+    return {
+        "enabled": enabled,
+        "new_cases_investigated": investigated,
+        "new_cases_failed": outcomes.get("failed", 0),
+    }
+
+
 async def after_reconciliation(
     db: AsyncSession,
     business_date: str,
@@ -90,26 +115,24 @@ async def after_reconciliation(
     }
     if investigation_enabled:
         waiting_outcomes: dict[str, int] = {}
-        result["case_investigation"]["waiting_cases_resumed"] = (
-            await investigation_service.resume_waiting_cases(
-                db, business_date, store_ids=store_ids, outcomes=waiting_outcomes
-            )
+        result["case_investigation"][
+            "waiting_cases_resumed"
+        ] = await investigation_service.resume_waiting_cases(
+            db, business_date, store_ids=store_ids, outcomes=waiting_outcomes
         )
-        result["case_investigation"]["waiting_cases_failed"] = waiting_outcomes.get(
-            "failed", 0
-        )
+        result["case_investigation"]["waiting_cases_failed"] = waiting_outcomes.get("failed", 0)
         # Fresh reconciliation cases otherwise remain Pending until a later batch or a
         # user opens them. Only investigate new cases after source reconciliation ran;
         # an open Store Day is explicitly deferred and must not be treated as audited.
         if reconciled:
             investigation_outcomes: dict[str, int] = {}
-            result["case_investigation"]["new_cases_investigated"] = (
-                await investigation_service.auto_investigate(
-                    db,
-                    business_date,
-                    store_ids=store_ids,
-                    outcomes=investigation_outcomes,
-                )
+            result["case_investigation"][
+                "new_cases_investigated"
+            ] = await investigation_service.auto_investigate(
+                db,
+                business_date,
+                store_ids=store_ids,
+                outcomes=investigation_outcomes,
             )
             result["case_investigation"]["new_cases_failed"] = investigation_outcomes.get(
                 "failed", 0
@@ -222,6 +245,9 @@ async def reconcile_after_import(
                 db, settlement_date, store_ids=store_ids
             )
             await db.commit()
+            result["case_investigation"] = await investigate_bank_cases(
+                db, settlement_date, store_ids
+            )
             bank_settlement_runs.append(
                 {
                     "settlement_date": settlement_date,

@@ -18,6 +18,7 @@ import {
   FilterField,
   MetricGrid,
   MetricTile,
+  Toolbar,
 } from '@/components/ui';
 import type { Column } from '@/components/ui';
 import { formatDateTime, formatNumber } from '@/lib/preferences';
@@ -400,6 +401,43 @@ function locationTraits(row: TotalRevision | null) {
     : [];
 }
 
+type TotalState = 'live' | 'retired' | 'worksheet' | 'pending';
+const TOTAL_STATES: [TotalState, string][] = [
+  ['worksheet', 'Worksheet (draft)'],
+  ['pending', 'Awaiting approval'],
+  ['live', 'Live'],
+  ['retired', 'Retired'],
+];
+
+/** A total matches when its text, status and level match on any of its revisions. */
+function matchesSearch(
+  group: TotalGroup,
+  revisions: TotalRevision[],
+  search: string,
+  state: TotalState | '',
+  level: string
+) {
+  const needle = search.trim().toLowerCase();
+  const rows = revisions.filter((row) => row.name === group.name);
+  if (
+    needle &&
+    !rows.some((row) =>
+      [row.name, row.label, row.short_code, row.total_id, row.description, row.display_description]
+        .filter(Boolean)
+        .some((text) => String(text).toLowerCase().includes(needle))
+    )
+  )
+    return false;
+  if (level && !rows.some((row) => row.level === level)) return false;
+  if (!state) return true;
+  return {
+    worksheet: group.draft?.status === DRAFT,
+    pending: group.draft?.status === PENDING,
+    live: !!group.live?.active,
+    retired: !!group.live && !group.live.active,
+  }[state];
+}
+
 export function TotalDefinitions({
   revisions,
   onChanged,
@@ -412,6 +450,15 @@ export function TotalDefinitions({
   const toast = useToast();
   const { me } = useMe();
   const groups = useMemo(() => groupRevisions(revisions), [revisions]);
+  const [search, setSearch] = useState('');
+  const [stateFilter, setStateFilter] = useState<TotalState | ''>('');
+  const [levelFilter, setLevelFilter] = useState('');
+  const visibleGroups = useMemo(
+    () =>
+      groups.filter((group) => matchesSearch(group, revisions, search, stateFilter, levelFilter)),
+    [groups, revisions, search, stateFilter, levelFilter]
+  );
+  const filtering = Boolean(search.trim() || stateFilter || levelFilter);
   const totalsById = revisions;
   const canEdit = me?.role === 'finance';
   const canReview = me?.role === 'finance' || me?.role === 'it';
@@ -635,12 +682,64 @@ export function TotalDefinitions({
         </div>
       )}
       <div className="mt-md">
+        <Toolbar count={`${visibleGroups.length} of ${groups.length} totals`}>
+          <FilterField label="Search">
+            <input
+              type="search"
+              placeholder="Name, Total ID or description"
+              aria-label="Search totals"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </FilterField>
+          <FilterField label="Status">
+            <select
+              aria-label="Filter by status"
+              value={stateFilter}
+              onChange={(e) => setStateFilter(e.target.value as TotalState | '')}
+            >
+              <option value="">All</option>
+              {TOTAL_STATES.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </FilterField>
+          <FilterField label="Level">
+            <select
+              aria-label="Filter by balancing level"
+              value={levelFilter}
+              onChange={(e) => setLevelFilter(e.target.value)}
+            >
+              <option value="">All</option>
+              {LEVELS.map((level) => (
+                <option key={level} value={level}>
+                  {level}
+                </option>
+              ))}
+            </select>
+          </FilterField>
+          {filtering && (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setSearch('');
+                setStateFilter('');
+                setLevelFilter('');
+              }}
+            >
+              Clear
+            </Button>
+          )}
+        </Toolbar>
         <DataTable
           className="total-definitions-table"
-          rows={groups}
+          rows={visibleGroups}
           rowKey={(group) => group.name}
           onRowClick={(group) => setOpenName(group.name)}
-          emptyTitle="No totals defined."
+          emptyTitle={filtering ? 'No totals match this search.' : 'No totals defined.'}
           columns={[
             {
               key: 'name',
@@ -811,7 +910,9 @@ function TotalDrawer({
   const canReview = me?.role === 'finance' || me?.role === 'it';
   const [editing, setEditing] = useState(false);
   const [impact, setImpact] = useState<Impact | null>(null);
-  const [busy, setBusy] = useState<'preview' | 'submit' | 'activate' | 'return' | null>(null);
+  const [busy, setBusy] = useState<
+    'preview' | 'submit' | 'activate' | 'return' | 'delete' | 'retire' | null
+  >(null);
   const [error, setError] = useState<string | null>(null);
   const [returnReason, setReturnReason] = useState('');
   const [testStore, setTestStore] = useState('');
@@ -891,6 +992,57 @@ function TotalDrawer({
     }
   };
 
+  const deleteWorksheet = async () => {
+    if (!draft || draft.status !== DRAFT) return;
+    if (
+      !window.confirm(
+        `Delete worksheet r${draft.revision} of ${group.name}? It stays in the revision history.`
+      )
+    )
+      return;
+    setBusy('delete');
+    setError(null);
+    try {
+      await api.delete(`/api/total-definitions/${draft.id}`);
+      setImpact(null);
+      await onChanged();
+      toast(`${group.name} worksheet r${draft.revision} was deleted.`, 'success');
+    } catch (e) {
+      setError(detail(e, 'Could not delete the worksheet.'));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  // Retiring is a change like any other: a draft that clears "In use", then the usual impact
+  // preview, submission and second approval.
+  const retire = async () => {
+    const live = group.live;
+    if (!live || draft) return;
+    setBusy('retire');
+    setError(null);
+    try {
+      const carried = Object.fromEntries(
+        Object.entries(live).filter(([key]) => !SERVER_FIELDS.includes(key))
+      );
+      await api.put(`/api/total-definitions/${live.id}`, {
+        ...carried,
+        active: false,
+        status: DRAFT,
+      });
+      setImpact(null);
+      await onChanged();
+      toast(
+        `A retire draft for ${group.name} was saved. Preview its impact and submit it.`,
+        'success'
+      );
+    } catch (e) {
+      setError(detail(e, 'Could not start retiring this total.'));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const sendBack = async () => {
     if (!draft) return;
     setBusy('return');
@@ -944,6 +1096,26 @@ function TotalDrawer({
           {canEdit && (
             <Button size="sm" onClick={() => setEditing(true)}>
               {pending ? 'Revise' : draft ? 'Edit draft' : 'Start a draft'}
+            </Button>
+          )}
+          {canEdit && draft?.status === DRAFT && (
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={busy !== null}
+              onClick={() => void deleteWorksheet()}
+            >
+              {busy === 'delete' ? 'Deleting…' : 'Delete worksheet'}
+            </Button>
+          )}
+          {canEdit && !draft && group.live?.active && !group.live.required_by_system && (
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={busy !== null}
+              onClick={() => void retire()}
+            >
+              {busy === 'retire' ? 'Starting…' : 'Retire this total'}
             </Button>
           )}
           {draft && canReview && (
@@ -2701,6 +2873,11 @@ function DraftForm({
                 <div className="cluster">
                   <p className="hint" role="note">
                     UAR usage: {destination.uar_usage_type ?? 'not configured'}
+                  </p>
+                  <p className="hint">
+                    A reference can use {'{bank_id}'}, {'{bank_name}'}, {'{bank_account_reference}'}{' '}
+                    or {'{bank_account_type}'}, filled in from each store&apos;s consolidating bank
+                    account.
                   </p>
                   {([1, 2, 3] as const).map((number) => {
                     const field = `uar_reference_${number}` as const;

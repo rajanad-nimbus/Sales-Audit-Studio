@@ -202,8 +202,12 @@ async def enqueue_bank_settlement_jobs(
 
 
 async def run_bank_settlement(db: AsyncSession, job: AuditJob) -> None:
-    """Reconcile one store's bank evidence for one settlement date, in one transaction."""
+    """Reconcile one store's bank evidence for one settlement date, in one transaction.
+
+    The cases it raises are then investigated, as they are after a Store Day audit.
+    """
     from apps.ingest import reconciliation
+    from apps.ingest.auto_audit import investigate_bank_cases
 
     try:
         await reconciliation.reconcile_bank_settlements(
@@ -220,6 +224,7 @@ async def run_bank_settlement(db: AsyncSession, job: AuditJob) -> None:
         )
         raise
     await db.commit()
+    await investigate_bank_cases(db, job.business_date, {job.store_id})
 
 
 async def _trickle_days(db: AsyncSession, page: list, lineages: set[str]) -> set[tuple[str, str]]:

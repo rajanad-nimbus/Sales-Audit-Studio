@@ -3,6 +3,7 @@
 import asyncio
 from datetime import UTC, date, datetime
 
+import pytest
 from apps.ingest import auto_audit, reconciliation, service
 from apps.jobs.models import EVENT, SWEEP, AuditJob
 from apps.jobs.store_day_jobs import BANK_SETTLEMENT, run_bank_settlement
@@ -50,6 +51,10 @@ DEPOSITS = [
         "settlement_reference": "batch-1",
     }
 ]
+
+
+# A bank job investigates the cases it raises; keep that offline and deterministic.
+pytestmark = pytest.mark.usefixtures("offline_investigation")
 
 
 def scenario(go, *, jobs_mode: bool):
@@ -157,3 +162,16 @@ def test_the_recent_settlement_sweep_enqueues_bank_jobs_in_jobs_mode():
     assert (result["runs"], result["bank_settlement_jobs_enqueued"]) == ([], 2)
     assert jobs == [("S1", SETTLED, SWEEP), ("S2", SETTLED, SWEEP)]
     assert findings == []
+
+
+def test_a_bank_job_investigates_the_cases_it_raises():
+    async def go(db):
+        await settled_deliveries(db)
+        job = AuditJob(id="job-S1", kind=BANK_SETTLEMENT, store_id="S1", business_date=SETTLED)
+        await run_bank_settlement(db, job)
+        rows = await db.execute(select(Case.store_id, Case.investigation_status))
+        return sorted(rows.all())
+
+    cases = scenario(go, jobs_mode=True)
+
+    assert cases and all(status != "Pending" for _store, status in cases), cases

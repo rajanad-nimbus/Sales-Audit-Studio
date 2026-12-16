@@ -5,6 +5,7 @@ from collections import defaultdict
 from fastapi import HTTPException
 from sqlalchemy import String, cast, false, not_, select
 
+from apps.cash.bank_lookup import consolidating_mappings, expand_bank_tokens, has_bank_tokens
 from apps.controls.foundation.models import FoundationReference
 from apps.exports.eligibility import store_day_export_invalid
 from apps.exports.models import ExportBatch, ExportDestination, ExportItem
@@ -156,6 +157,25 @@ async def build_uar_totals(
             ),
         )
 
+    bank_by_store = {
+        mapping["store_id"]: mapping for mapping in await consolidating_mappings(db, stores)
+    }
+
+    def reference(usage: dict, field: str, store_id: str) -> str:
+        text = usage.get(field) or ""
+        if not has_bank_tokens(text):
+            return text
+        mapping = bank_by_store.get(store_id)
+        if mapping is None:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"Store {store_id} has no consolidating bank account, which this UAR "
+                    "reference needs. Add it under Foundation data, Bank stores."
+                ),
+            )
+        return expand_bank_tokens(text, mapping)
+
     records: list[dict] = []
     items: list[tuple] = []
     sequence_by_day: dict[str, int] = defaultdict(int)
@@ -169,10 +189,10 @@ async def build_uar_totals(
                 "audit_version": day.audit_version,
                 "amount": str(total.calculated_amount),
                 "total_code": "1" if total.calculated_amount < 0 else "2",
-                "reference_1": usage.get("uar_reference_1") or "",
+                "reference_1": reference(usage, "uar_reference_1", day.store_id),
                 "total_sequence": sequence_by_day[day.id],
-                "reference_2": usage.get("uar_reference_2") or "",
-                "reference_3": usage.get("uar_reference_3") or "",
+                "reference_2": reference(usage, "uar_reference_2", day.store_id),
+                "reference_3": reference(usage, "uar_reference_3", day.store_id),
                 "state": state_by_store.get(day.store_id, ""),
                 "account": total.total_name,
                 "currency": total.currency,

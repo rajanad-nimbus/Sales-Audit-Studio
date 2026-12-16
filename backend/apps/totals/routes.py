@@ -7,11 +7,11 @@ from decimal import Decimal
 from typing import Literal
 
 from database import get_db
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from integrations.ontology.nimbus import audit
 from model_base import utcnow
 from pydantic import BaseModel, Field, ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,6 +22,7 @@ from apps.security import scope
 from apps.security.authentication import require_role
 from apps.store_days.freshness import invalidate_configuration, lock_configuration
 from apps.totals.calculation import (
+    DELETED_STATUS,
     DRAFT_STATUS,
     NOT_LIVE_STATUSES,
     PENDING_APPROVAL_STATUS,
@@ -115,7 +116,7 @@ async def validate_combined_references(
     if (
         len(references) != len(body.combined_total_ids)
         or len({row.name for row in references}) != len(body.combined_total_ids)
-        or any(row.name == name for row in references)
+        or any(row.name == name or row.status == DELETED_STATUS for row in references)
     ):
         raise HTTPException(
             status_code=422,
@@ -641,7 +642,8 @@ async def require_latest(db: AsyncSession, draft: AuditTotalDefinition) -> None:
     latest = (
         await db.execute(
             select(func.max(AuditTotalDefinition.revision)).where(
-                AuditTotalDefinition.name == draft.name
+                AuditTotalDefinition.name == draft.name,
+                AuditTotalDefinition.status != DELETED_STATUS,
             )
         )
     ).scalar()
@@ -729,16 +731,46 @@ def json_safe(value: object) -> object:
 
 @router.get("")
 async def list_definitions(
-    db: AsyncSession = Depends(get_db), _: dict = Depends(require_role("finance", "it"))
+    q: str | None = Query(default=None, max_length=100),
+    status: Literal["Worksheet", "Pending Approval", "Active"] | None = None,
+    category: str | None = Query(default=None, max_length=50),
+    level: str | None = Query(default=None, max_length=24),
+    in_use: bool | None = None,
+    db: AsyncSession = Depends(get_db),
+    _: dict = Depends(require_role("finance", "it")),
 ):
-    return [
-        labeled_view(row)
-        for row in (
-            await db.execute(select(AuditTotalDefinition).order_by(AuditTotalDefinition.name))
+    """Search totals. A total matches when any of its revisions does, and comes back whole.
+
+    Returning every revision of a matching total keeps its live revision beside the worksheet
+    that matched, so "show me the worksheets" still shows what each one would replace.
+    Deleted worksheets are never listed; the revision history still shows them.
+    """
+    conditions = []
+    if q and q.strip():
+        needle = q.strip().lower()
+        conditions.append(
+            or_(
+                func.lower(AuditTotalDefinition.name).contains(needle, autoescape=True),
+                func.lower(AuditTotalDefinition.total_id).contains(needle, autoescape=True),
+                func.lower(AuditTotalDefinition.description).contains(needle, autoescape=True),
+            )
         )
-        .scalars()
-        .all()
-    ]
+    if status:
+        conditions.append(AuditTotalDefinition.status == status)
+    if category:
+        conditions.append(AuditTotalDefinition.category == category)
+    if level:
+        conditions.append(AuditTotalDefinition.level == level)
+    if in_use is not None:
+        conditions.append(AuditTotalDefinition.active.is_(in_use))
+    statement = select(AuditTotalDefinition).where(AuditTotalDefinition.status != DELETED_STATUS)
+    if conditions:
+        matching = select(AuditTotalDefinition.name).where(
+            AuditTotalDefinition.status != DELETED_STATUS, *conditions
+        )
+        statement = statement.where(AuditTotalDefinition.name.in_(matching))
+    rows = (await db.execute(statement.order_by(AuditTotalDefinition.name))).scalars().all()
+    return [labeled_view(row) for row in rows]
 
 
 @router.get("/package")
@@ -749,9 +781,9 @@ async def export_definition_package(
     definitions = (
         (
             await db.execute(
-                select(AuditTotalDefinition).order_by(
-                    AuditTotalDefinition.name, AuditTotalDefinition.revision
-                )
+                select(AuditTotalDefinition)
+                .where(AuditTotalDefinition.status != DELETED_STATUS)
+                .order_by(AuditTotalDefinition.name, AuditTotalDefinition.revision)
             )
         )
         .scalars()
@@ -1028,6 +1060,8 @@ async def update_definition(
     await validate_total_identifier(db, body.total_id, current.name)
     await validate_total_usages(body, db)
     await validate_combined_references(body, db, name=current.name, allow_draft_references=True)
+    # Revision numbers are never reused, so a deleted worksheet still counts for numbering; it
+    # does not make the revision it was drafted from stale.
     latest = (
         await db.execute(
             select(func.max(AuditTotalDefinition.revision)).where(
@@ -1035,10 +1069,28 @@ async def update_definition(
             )
         )
     ).scalar() or current.revision
-    if current.revision != latest:
+    latest_kept = (
+        await db.execute(
+            select(func.max(AuditTotalDefinition.revision)).where(
+                AuditTotalDefinition.name == current.name,
+                AuditTotalDefinition.status != DELETED_STATUS,
+            )
+        )
+    ).scalar() or current.revision
+    if current.status == DELETED_STATUS:
+        raise HTTPException(status_code=409, detail="A deleted worksheet cannot be edited")
+    if current.revision != latest_kept:
         raise HTTPException(
             status_code=409,
             detail="This total definition revision is stale; load the latest revision before updating",
+        )
+    if current.required_by_system and not (body.active and body.required_by_system):
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"{current.name} is required by the system; it must stay in use and "
+                "required by the system"
+            ),
         )
     payload = body.model_dump(exclude={"revision", "name"})
     row = AuditTotalDefinition(
@@ -1318,6 +1370,69 @@ async def return_activation_group(
         "status": group.status,
         "definitions": [view(draft) for draft in drafts],
     }
+
+
+@router.delete("/{definition_id}")
+async def delete_definition(
+    definition_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: dict = Depends(require_role("finance")),
+):
+    """Delete a Worksheet revision. Anything submitted or approved is never deleted.
+
+    The row is kept, marked Deleted, so the audit trail and revision numbering stay whole. A
+    submitted revision must first be returned; a live total is retired with a new revision.
+    """
+    await lock_configuration(db, exclusive=True)
+    row = (
+        await db.execute(
+            select(AuditTotalDefinition).where(AuditTotalDefinition.id == definition_id)
+        )
+    ).scalar_one_or_none()
+    if not row or row.status == DELETED_STATUS:
+        raise HTTPException(status_code=404, detail="Total definition not found")
+    if row.status != DRAFT_STATUS:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Only a Worksheet revision can be deleted. Return a submitted revision first; "
+                "retire a live total with a new revision."
+            ),
+        )
+    combined = (
+        (
+            await db.execute(
+                select(AuditTotalDefinition).where(
+                    AuditTotalDefinition.calculation_basis == "Combined",
+                    AuditTotalDefinition.status != DELETED_STATUS,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    dependents = sorted(
+        {other.name for other in combined if row.id in (other.combined_total_ids or [])}
+    )
+    if dependents:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Combined total(s) {', '.join(dependents)} use this worksheet; change them first",
+        )
+    actor = user["user"] or "ontology.user"
+    row.status, row.active = DELETED_STATUS, False
+    audit(
+        db,
+        "TOTAL_DEFINITION_DELETED",
+        None,
+        "AuditTotalDefinition",
+        row.id,
+        f"Deleted worksheet {row.name} revision {row.revision}",
+        actor=actor,
+        after={"revision": row.revision, "status": DELETED_STATUS},
+    )
+    await db.commit()
+    return {"id": row.id, "name": row.name, "revision": row.revision, "status": DELETED_STATUS}
 
 
 @router.post("/{definition_id}/submit")

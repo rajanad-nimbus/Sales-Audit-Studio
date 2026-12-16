@@ -4,15 +4,14 @@ from database import get_db
 from fastapi import APIRouter, Depends, HTTPException
 from integrations.ontology.nimbus import audit
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.audit.models import AuditEvent
 from apps.ingest.sequence import (
-    GAP_DECISION_EVENTS,
+    GAP_DISMISSED,
+    GAP_RESTORED,
     MAX_GAP_SPAN,
     find_gaps,
-    latest_gap_decisions,
+    load_gap_decisions,
 )
 from apps.security import scope
 from apps.security.authentication import require_role
@@ -54,20 +53,14 @@ async def decide_sequence_gap(
     if transaction_number not in current.get(register_id, []):
         raise HTTPException(status_code=409, detail="This transaction number is no longer a gap")
 
-    latest = (await latest_decisions_for_day(db, day.id)).get(
-        (day.id, register_id, transaction_number)
-    )
-    is_dismissed = latest is not None and latest.event_type == "REGISTER_SEQUENCE_GAP_DISMISSED"
+    decisions = await load_gap_decisions(db, [day.id])
+    is_dismissed = decisions.is_dismissed(day.id, register_id, transaction_number)
     if body.decision == "dismiss" and is_dismissed:
         raise HTTPException(status_code=409, detail="This gap is already marked not a transaction")
     if body.decision == "restore" and not is_dismissed:
         raise HTTPException(status_code=409, detail="This sequence gap is not dismissed")
 
-    event_type = (
-        "REGISTER_SEQUENCE_GAP_DISMISSED"
-        if body.decision == "dismiss"
-        else "REGISTER_SEQUENCE_GAP_RESTORED"
-    )
+    event_type = GAP_DISMISSED if body.decision == "dismiss" else GAP_RESTORED
     audit(
         db,
         event_type,
@@ -91,25 +84,6 @@ async def decide_sequence_gap(
         "transaction_number": transaction_number,
         "status": "Dismissed" if body.decision == "dismiss" else "Missing",
     }
-
-
-async def latest_decisions_for_day(db: AsyncSession, day_id: str) -> dict:
-    events = (
-        (
-            await db.execute(
-                select(AuditEvent)
-                .where(
-                    AuditEvent.object_type == "RegisterSequenceGap",
-                    AuditEvent.object_id == day_id,
-                    AuditEvent.event_type.in_(GAP_DECISION_EVENTS),
-                )
-                .order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc())
-            )
-        )
-        .scalars()
-        .all()
-    )
-    return latest_gap_decisions(events)
 
 
 class SequenceGapRangeDismissal(BaseModel):
@@ -152,27 +126,27 @@ async def dismiss_sequence_gap_range(
     current = (await find_gaps(db, business_date, store_id=store_id)).get(
         (store_id, business_date), {}
     )
-    latest = await latest_decisions_for_day(db, day.id)
+    decisions = await load_gap_decisions(db, [day.id])
     open_numbers = [
         number
         for number in current.get(register_id, [])
-        if low <= number <= high
-        and getattr(latest.get((day.id, register_id, number)), "event_type", None)
-        != "REGISTER_SEQUENCE_GAP_DISMISSED"
+        if low <= number <= high and not decisions.is_dismissed(day.id, register_id, number)
     ]
     if not open_numbers:
         raise HTTPException(status_code=409, detail="No open gaps in this range")
     first, last = min(open_numbers), max(open_numbers)
     # One decision covers first..last, so it must not reach a number that was received: a later
     # deletion of that transaction would otherwise be dismissed without anyone looking at it.
-    if last - first + 1 != len(open_numbers):
+    # Numbers already dismissed inside the run are still missing, so they do not break it.
+    missing = set(current.get(register_id, []))
+    if any(number not in missing for number in range(first, last + 1)):
         raise HTTPException(
             status_code=409,
             detail="The open gaps in this range are not one unbroken run; dismiss them separately",
         )
     audit(
         db,
-        "REGISTER_SEQUENCE_GAP_DISMISSED",
+        GAP_DISMISSED,
         None,
         "RegisterSequenceGap",
         day.id,
