@@ -497,6 +497,9 @@ async def build(
                 "business_date": day.business_date,
                 "audit_version": day.audit_version,
                 "total_name": total.total_name,
+                # The revision that calculated this value, so the delivery shows which definition
+                # it came from even after the total is revised.
+                "definition_revision": total.definition_revision,
                 "level": total.level,
                 "dimension": total.dimension_key,
                 "rollup_key": total.rollup_key,
