@@ -13,5 +13,6 @@ READERS = ("finance", "it", "analyst", "admin")
 async def list_register_event_rules(_: dict = Depends(require_role(*READERS))):
     current = controls()
     return [
-        register_event_rule_view(rule, current.release_id) for rule in current.register_event_rules
+        register_event_rule_view(rule, current.release_id, current.release_version)
+        for rule in current.register_event_rules
     ]

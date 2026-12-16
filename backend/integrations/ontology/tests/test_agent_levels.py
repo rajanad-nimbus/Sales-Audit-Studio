@@ -38,7 +38,11 @@ def test_a_bad_level_rejects_the_release():
     with pytest.raises(AuditRulesUnavailable):
         parse_controls(
             "r",
-            [*LIMITS, _level("A1", "DUPLICATE_SALES", "act"), _level("A2", "DUPLICATE_SALES", "collect")],
+            [
+                *LIMITS,
+                _level("A1", "DUPLICATE_SALES", "act"),
+                _level("A2", "DUPLICATE_SALES", "collect"),
+            ],
         )
 
 

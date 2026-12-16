@@ -226,10 +226,7 @@ def test_missing_product_pos_suppression_recommends_revalidation_without_closing
     assert "request" not in workflow
     assert "if it conflicts with receipt evidence, propose an approved line correction" in workflow
     assert "create it in the product table" not in workflow
-    assert (
-        "re-audit and recalculate Store Day totals".lower()
-        in workflow
-    )
+    assert "re-audit and recalculate Store Day totals".lower() in workflow
     finding = next(row for row in db.added if getattr(row, "finding_type", None) == "Evidence Gap")
     assert "Product-table existence" in finding.supporting_rationale
     assert (

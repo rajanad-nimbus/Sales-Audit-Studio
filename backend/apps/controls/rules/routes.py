@@ -1,6 +1,7 @@
 """Audit rules over calculated totals, read from Ontology Studio (read-only)."""
 
 from datetime import date
+from typing import Annotated
 
 from database import get_db
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -8,7 +9,7 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.controls.foundation.models import StoreLocationTrait
-from apps.controls.rules.ontology_view import controls, read_only, total_rule_view
+from apps.controls.rules.ontology_view import controls, filter_rules, read_only, total_rule_view
 from apps.ingest.manifests import validate_business_date
 from apps.security import scope
 from apps.security.authentication import require_role
@@ -20,9 +21,24 @@ READERS = ("finance", "it", "analyst", "admin")
 
 
 @router.get("")
-async def list_rules(_: dict = Depends(require_role(*READERS))):
+async def list_rules(
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    total_name: Annotated[str | None, Query(max_length=150)] = None,
+    location_trait: Annotated[str | None, Query(max_length=100)] = None,
+    status: Annotated[str | None, Query(max_length=24)] = None,
+    _: dict = Depends(require_role(*READERS)),
+):
     current = controls()
-    return [total_rule_view(rule, current.release_id) for rule in current.total_rules]
+    return filter_rules(
+        [
+            total_rule_view(rule, current.release_id, current.release_version)
+            for rule in current.total_rules
+        ],
+        q=q,
+        total_name=total_name,
+        location_trait=location_trait,
+        status=status,
+    )
 
 
 @router.get("/{rule_id}/preview")
@@ -47,11 +63,7 @@ async def preview_rule(
         raise HTTPException(status_code=422, detail="Rule preview range may not exceed 366 days")
 
     rule = next(
-        (
-            candidate
-            for candidate in controls().total_rules
-            if candidate.id == rule_id
-        ),
+        (candidate for candidate in controls().total_rules if candidate.id == rule_id),
         None,
     )
     if rule is None:
@@ -139,9 +151,7 @@ async def preview_rule(
             "currency": currency,
             "dimension": dimension,
             "observed": str(observed),
-            "would_breach": rule_breaches(
-                observed, rule.threshold, rule.comparison
-            ),
+            "would_breach": rule_breaches(observed, rule.threshold, rule.comparison),
         }
         for store, business_date, currency, dimension, observed in rows
     ]
@@ -175,9 +185,7 @@ async def _count_rule_breaches(db, grouped, rule) -> int:
         if rule.comparison == "ABS_GT"
         else _comparison_predicate(grouped.c.observed, rule.threshold, rule.comparison)
     )
-    return await db.scalar(
-        select(func.count()).select_from(grouped).where(predicate)
-    ) or 0
+    return await db.scalar(select(func.count()).select_from(grouped).where(predicate)) or 0
 
 
 def _comparison_predicate(observed, threshold, comparison):

@@ -111,6 +111,8 @@ class TotalRule:
     revision: int = 1
     enabled: bool = True
     status: str = "Active"
+    description: str | None = None
+    error_code: str | None = None  # optional: the audit error this rule raises
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,6 +133,7 @@ class TransactionRule:
     revision: int = 1
     enabled: bool = True
     status: str = "Active"
+    description: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,6 +155,7 @@ class RegisterEventRule:
     revision: int = 1
     enabled: bool = True
     status: str = "Active"
+    description: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,6 +185,7 @@ class AuditControls:
     limits: dict[str, Decimal] = field(default_factory=dict)
     limit_currency: str = "USD"
     levels: dict[str, str] = field(default_factory=dict)
+    release_version: int | None = None
 
     def level_for(self, exception_type: str) -> str:
         """The agent level the approved release gives a failure class, else the documented default."""
@@ -219,6 +224,14 @@ def _day(value, label: str) -> str | None:
     return value
 
 
+def _optional_error_code(value) -> str | None:
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str) or len(value) > 100:
+        raise ValueError("error_code must be a code of at most 100 characters")
+    return value
+
+
 def _common(config: dict) -> dict:
     traits = config.get("location_traits") or []
     order = config.get("execution_order", 100)
@@ -249,7 +262,9 @@ def _transaction_condition(condition, evaluation_scope: str) -> dict:
     operator = condition.get("operator")
     if field_name == "discount_total" and operator == "gt_transaction_amount":
         if evaluation_scope != "Transaction" or condition.get("value") is not None:
-            raise ValueError("discount_total comparison requires Transaction scope and an empty value")
+            raise ValueError(
+                "discount_total comparison requires Transaction scope and an empty value"
+            )
         return {"field": field_name, "operator": operator, "value": None}
     if evaluation_scope == "TransactionLine":
         if field_name in TRANSACTION_LINE_NUMERIC_FIELDS:
@@ -308,7 +323,9 @@ def _transaction_condition(condition, evaluation_scope: str) -> dict:
     return {"field": field_name, "operator": operator, "value": value}
 
 
-def parse_controls(release_id, rules: list[dict]) -> AuditControls:
+def parse_controls(
+    release_id, rules: list[dict], release_version: int | None = None
+) -> AuditControls:
     """Build controls from approved ontology rules; any malformed control rejects the release."""
     totals: list[TotalRule] = []
     transactions: list[TransactionRule] = []
@@ -333,6 +350,15 @@ def parse_controls(release_id, rules: list[dict]) -> AuditControls:
             name = rule.get("name")
             if not isinstance(name, str) or not name:
                 raise ValueError("no name")
+            # The plain-language text a person reads: the rule's description, else its statement.
+            description = next(
+                (
+                    text.strip()
+                    for text in (rule.get("description"), rule.get("statement"))
+                    if isinstance(text, str) and text.strip()
+                ),
+                None,
+            )
             family = config.get("family")
             if family == "policy_limit":
                 limit = config.get("limit")
@@ -369,6 +395,8 @@ def parse_controls(release_id, rules: list[dict]) -> AuditControls:
                         threshold_currency=config.get("threshold_currency", "USD"),
                         severity=config.get("severity", "Medium"),
                         owner=owner,
+                        description=description,
+                        error_code=_optional_error_code(config.get("error_code")),
                         **_common(config),
                     )
                 )
@@ -400,8 +428,14 @@ def parse_controls(release_id, rules: list[dict]) -> AuditControls:
                     _transaction_condition(condition, evaluation_scope)
                     for condition in raw_conditions
                 )
-                if any(condition["operator"] == "gt_transaction_amount" for condition in conditions):
-                    if evaluation_scope != "Transaction" or record_type != "Sale" or match_mode != "Match":
+                if any(
+                    condition["operator"] == "gt_transaction_amount" for condition in conditions
+                ):
+                    if (
+                        evaluation_scope != "Transaction"
+                        or record_type != "Sale"
+                        or match_mode != "Match"
+                    ):
                         raise ValueError(
                             "discount total comparisons require Transaction scope, record_type Sale and match_mode Match"
                         )
@@ -419,6 +453,7 @@ def parse_controls(release_id, rules: list[dict]) -> AuditControls:
                         match_mode=match_mode,
                         evaluation_scope=evaluation_scope,
                         owner=owner,
+                        description=description,
                         **_common(config),
                     )
                 )
@@ -446,6 +481,7 @@ def parse_controls(release_id, rules: list[dict]) -> AuditControls:
                         comparison=config.get("comparison", "GT"),
                         threshold=_count(config.get("threshold"), "threshold"),
                         owner=owner,
+                        description=description,
                         start_date=start_date,
                         end_date=end_date,
                         location_traits=scope["location_traits"],
@@ -507,4 +543,5 @@ def parse_controls(release_id, rules: list[dict]) -> AuditControls:
         limits=limits,
         limit_currency=currencies.pop(),
         levels=levels,
+        release_version=release_version if isinstance(release_version, int) else None,
     )

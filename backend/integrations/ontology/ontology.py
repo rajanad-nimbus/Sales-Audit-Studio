@@ -822,3 +822,11 @@ EVIDENCE_SOURCES: dict[str, dict | None] = {
 
 def get(exception_type: str) -> dict | None:
     return EXCEPTION_TYPES.get(exception_type)
+
+
+def definition_for(exception) -> dict | None:
+    """The definition of an exception: its specific error code when known, else its type."""
+    code = getattr(exception, "error_code", None)
+    return (EXCEPTION_TYPES.get(code) if code else None) or EXCEPTION_TYPES.get(
+        exception.exception_type
+    )

@@ -37,9 +37,13 @@ async def export_rule_package(
         "ontology_release": current.release_id,
         "rules": [
             {
-                key: (str(getattr(rule, key)) if key == "threshold" else (
-                    list(getattr(rule, key)) if key == "location_traits" else getattr(rule, key)
-                ))
+                key: (
+                    str(getattr(rule, key))
+                    if key == "threshold"
+                    else (
+                        list(getattr(rule, key)) if key == "location_traits" else getattr(rule, key)
+                    )
+                )
                 for key in PACKAGED_FIELDS
             }
             for rule in current.total_rules

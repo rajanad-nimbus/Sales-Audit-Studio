@@ -1,4 +1,5 @@
 import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
 import { ME, calls, renderAs } from '@/test/utils';
 import { TransactionRules } from '@/components/settings/TransactionRules';
@@ -189,4 +190,32 @@ it('does not warn on a Store Day absence rule scoped to selected location traits
   expect(
     screen.queryByText('Review Store Day absence rules with all-store scope')
   ).not.toBeInTheDocument();
+});
+
+it('searches the approved rules and shows each rule’s description', async () => {
+  const OTHER = {
+    ...APPROVED,
+    id: 'rule-line',
+    name: 'Sale item without price',
+    error_code: 'PRICE_MISSING',
+    evaluation_scope: 'TransactionLine',
+    description: 'Every sold item needs a selling price.',
+  };
+  await renderAs(<TransactionRules />, ME('finance', 'reviewer'), {
+    'GET /api/transaction-audit-rules': [APPROVED, OTHER],
+  });
+  expect(await screen.findByText('Every sold item needs a selling price.')).toBeInTheDocument();
+  expect(screen.getByText('2 of 2 rules')).toBeInTheDocument();
+
+  await userEvent.type(screen.getByLabelText('Search transaction rules'), 'price_missing');
+  expect(screen.getByText('1 of 2 rules')).toBeInTheDocument();
+  expect(screen.queryByText('North high-value sale')).not.toBeInTheDocument();
+
+  await userEvent.clear(screen.getByLabelText('Search transaction rules'));
+  await userEvent.selectOptions(screen.getByLabelText('Filter by scope'), 'Transaction');
+  expect(screen.getByText('1 of 2 rules')).toBeInTheDocument();
+  expect(screen.queryByText('Sale item without price')).not.toBeInTheDocument();
+
+  await userEvent.type(screen.getByLabelText('Search transaction rules'), 'zzz');
+  expect(screen.getByText('No transaction rules match this search')).toBeInTheDocument();
 });

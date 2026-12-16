@@ -27,6 +27,8 @@ class Exception(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     case_id: Mapped[str] = mapped_column(String(36), ForeignKey("cases.id"), index=True)
     exception_type: Mapped[str] = mapped_column(String(100), index=True)
+    # Specific audit error code when a rule names one (total rules); definitions look this up first.
+    error_code: Mapped[str | None] = mapped_column(String(100))
     exception_family: Mapped[str] = mapped_column(String(100))
     source_system: Mapped[str] = mapped_column(String(50))
     detection_origin: Mapped[str] = mapped_column(String(50))

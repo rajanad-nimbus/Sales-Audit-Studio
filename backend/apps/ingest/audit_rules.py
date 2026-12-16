@@ -481,10 +481,18 @@ async def run_configured_transaction_rules(
     *,
     business_date: str | None = None,
     store_ids: set[str] | None = None,
+    only_rule_ids: set[str] | None = None,
 ) -> None:
-    """Run approved transaction predicates and Store Day presence/absence rules."""
+    """Run approved transaction predicates and Store Day presence/absence rules.
+
+    `only_rule_ids` narrows the run to those rules (used by the read-only dry run).
+    """
     controls = integration.audit_controls()
-    rules = list(controls.transaction_rules)
+    rules = [
+        rule
+        for rule in controls.transaction_rules
+        if only_rule_ids is None or rule.id in only_rule_ids
+    ]
     if not rules:
         return
     by_day: dict[tuple[str, str], list] = defaultdict(list)

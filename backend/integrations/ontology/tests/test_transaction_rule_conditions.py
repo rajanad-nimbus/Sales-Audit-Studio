@@ -92,7 +92,11 @@ LIMITS = [
         ),
         (
             {"field": "unit_price", "operator": "lt", "value": "0"},
-            {"evaluation_scope": "TransactionLine", "record_type": "Sale", "match_mode": "No Match"},
+            {
+                "evaluation_scope": "TransactionLine",
+                "record_type": "Sale",
+                "match_mode": "No Match",
+            },
             "Match",
         ),
         (
@@ -159,9 +163,7 @@ def test_accepts_sale_line_price_rule_scope():
     configured = controls.transaction_rules[0]
     assert configured.evaluation_scope == "TransactionLine"
     assert configured.record_type == "Sale"
-    assert configured.conditions == (
-        {"field": "unit_price", "operator": "lt", "value": "0"},
-    )
+    assert configured.conditions == ({"field": "unit_price", "operator": "lt", "value": "0"},)
 
 
 def test_accepts_discount_total_comparison_only_for_sale_transactions():
