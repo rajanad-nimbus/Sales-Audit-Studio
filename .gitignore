@@ -91,3 +91,9 @@ TLOG/
 # Keep versioned RTLOG test fixtures
 !/fixtures/rtlog/*.DAT
 .pnpm-store/
+
+# Generated RTLog scale feeds (rebuild with each folder's generate.py)
+fixtures/rtlog/scale-clean/*
+fixtures/rtlog/scale-failing/*
+!fixtures/rtlog/scale-clean/generate.py
+!fixtures/rtlog/scale-failing/generate.py

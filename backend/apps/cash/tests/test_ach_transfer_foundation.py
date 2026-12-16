@@ -283,18 +283,30 @@ def test_ach_adjustment_can_be_edited_and_deleted_with_audited_history():
     async def scenario(db):
         entry = await add_adjustment(
             ACHAdjustmentBody(
-                record_type="Store", store_id="S1", bank_id="BANK-1",
-                account_reference="ACCT-1", business_date=DAY,
-                adjustment_amount=Decimal("10.00"), note="Initial amount",
-            ), db, FINANCE,
+                record_type="Store",
+                store_id="S1",
+                bank_id="BANK-1",
+                account_reference="ACCT-1",
+                business_date=DAY,
+                adjustment_amount=Decimal("10.00"),
+                note="Initial amount",
+            ),
+            db,
+            FINANCE,
         )
         updated = await update_adjustment(
             entry["id"],
             ACHAdjustmentUpdateBody(
-                record_type="Store", store_id="S1", bank_id="BANK-2",
-                account_reference="ACCT-2", business_date=DAY,
-                adjustment_amount=Decimal("12.00"), note="Corrected amount",
-            ), db, FINANCE,
+                record_type="Store",
+                store_id="S1",
+                bank_id="BANK-2",
+                account_reference="ACCT-2",
+                business_date=DAY,
+                adjustment_amount=Decimal("12.00"),
+                note="Corrected amount",
+            ),
+            db,
+            FINANCE,
         )
         assert updated["bank_id"] == "BANK-2"
         assert updated["account_reference"] == "ACCT-2"
@@ -302,6 +314,10 @@ def test_ach_adjustment_can_be_edited_and_deleted_with_audited_history():
         deleted = await delete_adjustment(entry["id"], "Entered in error", db, FINANCE)
         assert deleted["status"] == "Deleted"
         events = set((await db.execute(select(AuditEvent.event_type))).scalars().all())
-        assert events == {"ACH_ADJUSTMENT_ADDED", "ACH_ADJUSTMENT_UPDATED", "ACH_ADJUSTMENT_DELETED"}
+        assert events == {
+            "ACH_ADJUSTMENT_ADDED",
+            "ACH_ADJUSTMENT_UPDATED",
+            "ACH_ADJUSTMENT_DELETED",
+        }
 
     run_db(scenario)

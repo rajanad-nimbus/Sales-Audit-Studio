@@ -1015,8 +1015,7 @@ async def import_references(
                 "Foundation",
                 [],
                 extra_scopes={
-                    (business_date, store_id)
-                    for store_id, business_date in affected_product_days
+                    (business_date, store_id) for store_id, business_date in affected_product_days
                 },
             )
         except Exception:

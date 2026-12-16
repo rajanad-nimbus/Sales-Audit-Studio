@@ -102,16 +102,20 @@ async def effective_cash_controls(
     """
     await ensure_store_day_currency(db, store_id, business_date)
     controls = (
-        await db.execute(
-            select(CashControl)
-            .where(
-                CashControl.store_id == store_id,
-                CashControl.business_date == business_date,
-                CashControl.tender_type == "Cash",
+        (
+            await db.execute(
+                select(CashControl)
+                .where(
+                    CashControl.store_id == store_id,
+                    CashControl.business_date == business_date,
+                    CashControl.tender_type == "Cash",
+                )
+                .order_by(CashControl.created_at, CashControl.id)
             )
-            .order_by(CashControl.created_at, CashControl.id)
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     latest_by_scope: dict[tuple[str | None, str | None], CashControl] = {}
     for control in controls:
         latest_by_scope[(control.register_id, control.cashier_id)] = control

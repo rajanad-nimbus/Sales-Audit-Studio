@@ -32,9 +32,7 @@ def test_catalog_lists_all_guide_template_names_and_compatibility():
 
 
 def test_reference_field_template_download_is_a_valid_foundation_contract():
-    response = asyncio.run(
-        download_manage_data_template("Reference Fields", _={"role": "finance"})
-    )
+    response = asyncio.run(download_manage_data_template("Reference Fields", _={"role": "finance"}))
     assert response.media_type == "text/csv"
     rows, errors = parse_foundation_csv(
         "category,code,name,active,attr_level,attr_description\r\n"

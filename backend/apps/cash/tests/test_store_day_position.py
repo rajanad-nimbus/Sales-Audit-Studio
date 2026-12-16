@@ -26,7 +26,11 @@ def test_recount_replaces_the_earlier_declaration_in_the_position():
                 await connection.run_sync(Base.metadata.create_all)
             sessions = async_sessionmaker(engine, expire_on_commit=False)
             async with sessions() as db:
-                db.add(StoreDay(id="day-1", store_id="S1", business_date="2026-10-01", status="Auditing"))
+                db.add(
+                    StoreDay(
+                        id="day-1", store_id="S1", business_date="2026-10-01", status="Auditing"
+                    )
+                )
                 when = datetime(2026, 10, 1, tzinfo=UTC)
                 db.add(
                     CanonicalTransaction(
