@@ -648,6 +648,11 @@ export function SettingsView({ scope }: { scope: 'general' | 'integrations' }) {
                       }
                     />
                   </Field>
+                  <p className="hint">
+                    This list holds each store&apos;s consolidating account. To add a bank, add a
+                    store to it, or remove one, use{' '}
+                    <Link href="/foundation/bank-stores">Bank stores</Link>.
+                  </p>
                   <Field label="Store and bank mappings (JSON)">
                     <textarea
                       aria-label="ACH bank mappings"

@@ -530,6 +530,11 @@ export function FoundationData({ view = 'data' }: { view?: 'data' | 'import' }) 
                 </Button>
               </div>
             )}
+            {group.id === 'accounts' && (
+              <Link className="btn-secondary" href="/foundation/bank-stores">
+                Manage bank stores
+              </Link>
+            )}
             {canUploadBatch && (
               <Link
                 className="btn-secondary"

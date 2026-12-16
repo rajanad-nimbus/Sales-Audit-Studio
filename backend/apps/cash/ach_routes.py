@@ -13,7 +13,12 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.audit.models import AuditEvent
-from apps.cash.models import ACHAdjustment, ACHStoreEstimate, ACHTransferConfiguration
+from apps.cash.bank_routes import consolidating_mappings, replace_consolidating_mappings
+from apps.cash.models import (
+    ACHAdjustment,
+    ACHStoreEstimate,
+    ACHTransferConfiguration,
+)
 from apps.csv_export import csv_row
 from apps.ingest.manifests import validate_business_date
 from apps.security import scope
@@ -117,7 +122,7 @@ def _mask_secret(value: str | None) -> str | None:
     return f"••••{value[-4:]}" if value else None
 
 
-def ach_configuration_view(row: ACHTransferConfiguration | None) -> dict:
+def ach_configuration_view(row: ACHTransferConfiguration | None, banks: list[dict]) -> dict:
     if row is None:
         return {
             "revision": 0,
@@ -125,15 +130,15 @@ def ach_configuration_view(row: ACHTransferConfiguration | None) -> dict:
             "configured": False,
             "originator_name": None,
             "originator_id": None,
-            "banks": [],
+            "banks": banks,
         }
     return {
         "revision": row.revision,
         "enabled": row.enabled,
-        "configured": bool(row.originator_name and row.originator_id and row.banks),
+        "configured": bool(row.originator_name and row.originator_id and banks),
         "originator_name": row.originator_name,
         "originator_id": row.originator_id,
-        "banks": row.banks or [],
+        "banks": banks,
     }
 
 
@@ -216,11 +221,7 @@ async def transfer_readiness(
         )
     ).all()
     adjustment_totals = {(store, currency): amount for store, currency, amount in store_adjustments}
-    bank_map = (
-        {bank.get("store_id"): bank for bank in (configuration.banks or [])}
-        if configuration
-        else {}
-    )
+    bank_map = {bank["store_id"]: bank for bank in await consolidating_mappings(db)}
     for item in items:
         estimate = estimates.get(item["store_id"])
         item["estimated_deposit"] = estimate.estimated_deposit if estimate else None
@@ -319,7 +320,7 @@ async def get_transfer_configuration(
             select(ACHTransferConfiguration).where(ACHTransferConfiguration.id == "default")
         )
     ).scalar_one_or_none()
-    return ach_configuration_view(row)
+    return ach_configuration_view(row, await consolidating_mappings(db))
 
 
 @router.put("/transfer-configuration")
@@ -340,7 +341,7 @@ async def put_transfer_configuration(
         raise HTTPException(
             status_code=409, detail="ACH configuration changed. Reload before saving."
         )
-    before = ach_configuration_view(row)
+    before = ach_configuration_view(row, await consolidating_mappings(db))
     if row is None:
         row = ACHTransferConfiguration(id="default", revision=1, banks=[])
         db.add(row)
@@ -348,10 +349,11 @@ async def put_transfer_configuration(
         row.revision += 1
     row.originator_name = body.originator_name
     row.originator_id = body.originator_id
-    row.banks = [bank.model_dump(mode="json") for bank in body.banks]
     row.enabled = body.enabled
     row.updated_by = user.get("user") or "ontology.user"
     row.updated_at = datetime.now(UTC)
+    await replace_consolidating_mappings(db, body.banks, row.updated_by)
+    row.banks = await consolidating_mappings(db)
     db.add(
         AuditEvent(
             id=str(uuid.uuid4()),
@@ -361,12 +363,12 @@ async def put_transfer_configuration(
             object_id="default",
             action_description="ACH transfer metadata updated; bank account credentials remain in the deployment secret manager",
             before_state=before,
-            after_state=ach_configuration_view(row),
+            after_state=ach_configuration_view(row, row.banks),
         )
     )
     await db.commit()
     await db.refresh(row)
-    return ach_configuration_view(row)
+    return ach_configuration_view(row, await consolidating_mappings(db))
 
 
 @router.post("/estimates", status_code=201)
@@ -735,13 +737,25 @@ async def update_adjustment(
     before = view(row)
     for field, value in body.model_dump().items():
         setattr(row, field, value)
-    db.add(AuditEvent(
-        id=str(uuid.uuid4()), event_type="ACH_ADJUSTMENT_UPDATED",
-        actor=user.get("user") or "ontology.user", object_type="ACHAdjustment",
-        object_id=row.id, action_description="ACH adjustment updated",
-        before_state={key: value.isoformat() if isinstance(value, datetime) else str(value) if isinstance(value, Decimal) else value for key, value in before.items()},
-        after_state={**body.model_dump(mode="json"), "status": row.status},
-    ))
+    db.add(
+        AuditEvent(
+            id=str(uuid.uuid4()),
+            event_type="ACH_ADJUSTMENT_UPDATED",
+            actor=user.get("user") or "ontology.user",
+            object_type="ACHAdjustment",
+            object_id=row.id,
+            action_description="ACH adjustment updated",
+            before_state={
+                key: value.isoformat()
+                if isinstance(value, datetime)
+                else str(value)
+                if isinstance(value, Decimal)
+                else value
+                for key, value in before.items()
+            },
+            after_state={**body.model_dump(mode="json"), "status": row.status},
+        )
+    )
     await db.commit()
     await db.refresh(row)
     return view(row)
@@ -773,13 +787,25 @@ async def delete_adjustment(
     actor = user.get("user") or "ontology.user"
     before = view(row)
     row.status = "Deleted"
-    db.add(AuditEvent(
-        id=str(uuid.uuid4()), event_type="ACH_ADJUSTMENT_DELETED", actor=actor,
-        object_type="ACHAdjustment", object_id=row.id,
-        action_description=f"ACH adjustment deleted: {reason}",
-        before_state={key: value.isoformat() if isinstance(value, datetime) else str(value) if isinstance(value, Decimal) else value for key, value in before.items()},
-        after_state={"status": "Deleted", "reason": reason},
-    ))
+    db.add(
+        AuditEvent(
+            id=str(uuid.uuid4()),
+            event_type="ACH_ADJUSTMENT_DELETED",
+            actor=actor,
+            object_type="ACHAdjustment",
+            object_id=row.id,
+            action_description=f"ACH adjustment deleted: {reason}",
+            before_state={
+                key: value.isoformat()
+                if isinstance(value, datetime)
+                else str(value)
+                if isinstance(value, Decimal)
+                else value
+                for key, value in before.items()
+            },
+            after_state={"status": "Deleted", "reason": reason},
+        )
+    )
     await db.commit()
     await db.refresh(row)
     return view(row)
