@@ -25,37 +25,70 @@ def test_product_and_store_rows_apply_as_one_reviewed_erp_batch_and_invalidate_d
         Session = async_sessionmaker(engine, expire_on_commit=False)
         now = utcnow()
         async with Session() as db:
-            db.add_all([
-                SystemOption(
-                    key=AUDIT_PIPELINE_KEY, value="jobs", updated_by="test", updated_at=now
-                ),
-                StoreDay(id="product-day", store_id="S1", business_date="2026-10-01", audit_version=1),
-                StoreDay(
-                    id="closed-product-day", store_id="S2", business_date="2026-10-01",
-                    status="Closed", audit_version=1,
-                ),
-                StoreDay(id="store-day", store_id="S9", business_date="2026-10-01", audit_version=1),
-                CanonicalTransaction(
-                    id="transaction", business_date="2026-10-01", transaction_date=now,
-                    event_timestamp=now, processing_timestamp=now, settlement_date="2026-10-01",
-                    transaction_type="Sale", source_lineage="POS", signed_amount=12,
-                    store_id="S1", channel_id="Store",
-                ),
-                TransactionLine(
-                    id="line", transaction_id="transaction", line_no=1, item_code="SKU-NEW",
-                    quantity=1, unit_price=12, gross_amount=12,
-                ),
-                CanonicalTransaction(
-                    id="closed-transaction", business_date="2026-10-01", transaction_date=now,
-                    event_timestamp=now, processing_timestamp=now, settlement_date="2026-10-01",
-                    transaction_type="Sale", source_lineage="POS", signed_amount=12,
-                    store_id="S2", channel_id="Store",
-                ),
-                TransactionLine(
-                    id="closed-line", transaction_id="closed-transaction", line_no=1,
-                    item_code="SKU-NEW", quantity=1, unit_price=12, gross_amount=12,
-                ),
-            ])
+            db.add_all(
+                [
+                    SystemOption(
+                        key=AUDIT_PIPELINE_KEY, value="jobs", updated_by="test", updated_at=now
+                    ),
+                    StoreDay(
+                        id="product-day", store_id="S1", business_date="2026-10-01", audit_version=1
+                    ),
+                    StoreDay(
+                        id="closed-product-day",
+                        store_id="S2",
+                        business_date="2026-10-01",
+                        status="Closed",
+                        audit_version=1,
+                    ),
+                    StoreDay(
+                        id="store-day", store_id="S9", business_date="2026-10-01", audit_version=1
+                    ),
+                    CanonicalTransaction(
+                        id="transaction",
+                        business_date="2026-10-01",
+                        transaction_date=now,
+                        event_timestamp=now,
+                        processing_timestamp=now,
+                        settlement_date="2026-10-01",
+                        transaction_type="Sale",
+                        source_lineage="POS",
+                        signed_amount=12,
+                        store_id="S1",
+                        channel_id="Store",
+                    ),
+                    TransactionLine(
+                        id="line",
+                        transaction_id="transaction",
+                        line_no=1,
+                        item_code="SKU-NEW",
+                        quantity=1,
+                        unit_price=12,
+                        gross_amount=12,
+                    ),
+                    CanonicalTransaction(
+                        id="closed-transaction",
+                        business_date="2026-10-01",
+                        transaction_date=now,
+                        event_timestamp=now,
+                        processing_timestamp=now,
+                        settlement_date="2026-10-01",
+                        transaction_type="Sale",
+                        source_lineage="POS",
+                        signed_amount=12,
+                        store_id="S2",
+                        channel_id="Store",
+                    ),
+                    TransactionLine(
+                        id="closed-line",
+                        transaction_id="closed-transaction",
+                        line_no=1,
+                        item_code="SKU-NEW",
+                        quantity=1,
+                        unit_price=12,
+                        gross_amount=12,
+                    ),
+                ]
+            )
             await db.commit()
 
         app = FastAPI()
@@ -72,7 +105,7 @@ def test_product_and_store_rows_apply_as_one_reviewed_erp_batch_and_invalidate_d
         app.dependency_overrides[current_user] = identity
         csv_text = (
             "category,code,name,active,attr_effective_from,attributes_json\r\n"
-            'Product,SKU-NEW,New product,true,2026-10-01,{}\r\n'
+            "Product,SKU-NEW,New product,true,2026-10-01,{}\r\n"
             'Store,S9,North store,true,,{"location_traits":["North"]}\r\n'
         )
         async with httpx.AsyncClient(
@@ -121,7 +154,8 @@ def test_product_and_store_rows_apply_as_one_reviewed_erp_batch_and_invalidate_d
             assert applied.status_code == 200, applied.text
             result = applied.json()
             assert {
-                key: result[key] for key in ("created", "updated", "unchanged", "affected_store_days")
+                key: result[key]
+                for key in ("created", "updated", "unchanged", "affected_store_days")
             } == {
                 "created": 2,
                 "updated": 0,
@@ -159,7 +193,7 @@ def test_product_and_store_rows_apply_as_one_reviewed_erp_batch_and_invalidate_d
         monkeypatch.setattr(auto_audit, "reconcile_after_import", fail_handoff)
         revised_csv = (
             "category,code,name,active,attr_effective_from,attributes_json\r\n"
-            'Product,SKU-NEW,Updated product,true,2026-10-01,{}\r\n'
+            "Product,SKU-NEW,Updated product,true,2026-10-01,{}\r\n"
         )
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://test"

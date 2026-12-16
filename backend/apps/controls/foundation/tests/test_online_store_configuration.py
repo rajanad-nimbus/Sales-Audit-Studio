@@ -22,7 +22,11 @@ def test_online_store_configuration_is_synced_from_erp_instead_of_edited_directl
         async with Session() as db:
             db.add(
                 FoundationReference(
-                    id="store-1", category="Store", code="S1", name="Store 1", active=True,
+                    id="store-1",
+                    category="Store",
+                    code="S1",
+                    name="Store 1",
+                    active=True,
                     attributes={"source": "Shopify", "shopify_id": 1, "online_store": False},
                 )
             )

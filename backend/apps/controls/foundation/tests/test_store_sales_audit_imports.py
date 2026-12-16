@@ -63,9 +63,7 @@ def test_store_sales_import_configuration_requires_an_erp_sync_batch():
             assert denied.status_code == 403
 
             app.dependency_overrides[current_user] = current_identity
-            invalid_reason = await client.put(
-                endpoint, json={"systems": ["OMS"], "reason": "   "}
-            )
+            invalid_reason = await client.put(endpoint, json={"systems": ["OMS"], "reason": "   "})
             duplicate_system = await client.put(
                 endpoint,
                 json={"systems": ["POS", "POS"], "reason": "Duplicate source setup"},

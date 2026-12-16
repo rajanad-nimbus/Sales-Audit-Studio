@@ -48,11 +48,7 @@ async def duplicate_partner_ids(
         value = partner_id(attributes)
         if value:
             codes_by_id[value].append(code)
-    return {
-        value: sorted(codes)
-        for value, codes in codes_by_id.items()
-        if len(codes) > 1
-    }
+    return {value: sorted(codes) for value, codes in codes_by_id.items() if len(codes) > 1}
 
 
 async def partner_id_uniqueness_errors(
@@ -64,9 +60,7 @@ async def partner_id_uniqueness_errors(
     """Validate proposed Partner rows when the Oracle uniqueness option is enabled."""
     if not await partner_id_unique_across_types_enabled(db):
         return []
-    target_codes = {
-        row["code"] for row in proposed_rows if row.get("category") == "Partner"
-    }
+    target_codes = {row["code"] for row in proposed_rows if row.get("category") == "Partner"}
     if not target_codes:
         return []
     conflicts = await duplicate_partner_ids(db, proposed_rows, excluded_codes=excluded_codes)

@@ -95,7 +95,9 @@ def item_check(catalog: dict, code: str, business_date: str) -> str | None:
     return "Item is not in the item catalog"
 
 
-def resolve_transaction_item(catalog: dict, code: str, business_date: str) -> tuple[str | None, str]:
+def resolve_transaction_item(
+    catalog: dict, code: str, business_date: str
+) -> tuple[str | None, str]:
     """Map a sold code to its transaction-level SKU.
 
     Returns (sku_code, role): the code itself for a SKU, the parent SKU for a Barcode,

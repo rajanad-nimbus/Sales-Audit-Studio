@@ -57,9 +57,7 @@ def test_legacy_package_apply_is_rejected_without_changing_tenders():
         wanted = package(tender("Cash", "Changed cash"), tender("Card", "Card"))
         with pytest.raises(HTTPException) as caught:
             await packages.apply_tender_package(
-                packages.ApplyRequest(
-                    package=wanted, preview_token="a" * 64, reason=REASON
-                ),
+                packages.ApplyRequest(package=wanted, preview_token="a" * 64, reason=REASON),
                 FINANCE,
             )
         assert caught.value.status_code == 405
