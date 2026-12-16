@@ -38,6 +38,7 @@ import {
   Tabs,
   Toolbar,
 } from '@/components/ui';
+import { OverShortTotals } from '@/components/totals/OverShortTotals';
 import type { Column, CsvColumn } from '@/components/ui';
 import {
   apiError,
@@ -63,7 +64,15 @@ import type {
 } from '@/lib/storeDays';
 
 type DetailTab =
-  'totals' | 'analysis' | 'closure' | 'cases' | 'errors' | 'history' | 'io' | 'missing';
+  | 'totals'
+  | 'overshort'
+  | 'analysis'
+  | 'closure'
+  | 'cases'
+  | 'errors'
+  | 'history'
+  | 'io'
+  | 'missing';
 
 interface DayIoLog {
   controls: {
@@ -707,9 +716,17 @@ export default function StoreDayDetailPage({
       const requestedTab = new URLSearchParams(window.location.search).get('tab');
       if (
         requestedTab &&
-        ['totals', 'analysis', 'closure', 'cases', 'errors', 'history', 'io', 'missing'].includes(
-          requestedTab
-        )
+        [
+          'totals',
+          'overshort',
+          'analysis',
+          'closure',
+          'cases',
+          'errors',
+          'history',
+          'io',
+          'missing',
+        ].includes(requestedTab)
       ) {
         setTab(requestedTab as DetailTab);
       }
@@ -1887,6 +1904,7 @@ export default function StoreDayDetailPage({
               onChange={(id) => selectTab(id as DetailTab)}
               items={[
                 { id: 'totals', label: 'Totals', count: totals.length },
+                { id: 'overshort', label: 'Over/Short' },
                 { id: 'analysis', label: 'Analysis' },
                 { id: 'closure', label: 'Closure', count: closures.length },
                 { id: 'cases', label: 'Cases', count: cases.length },
@@ -1904,6 +1922,12 @@ export default function StoreDayDetailPage({
                 },
               ]}
             />
+
+            {tab === 'overshort' && (
+              <div className="sd-pane">
+                <OverShortTotals totals={totals} />
+              </div>
+            )}
 
             {tab === 'analysis' && (
               <div className="sd-pane">
